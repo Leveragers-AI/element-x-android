@@ -31,12 +31,13 @@ object LeveragersConfig {
     const val CAN_CREATE_POLLS = false
 
     /**
-     * Whether users can be blocked and rooms or messages reported. Our agents and colleagues share the same organisation.
-     * Hides "Report" in the message menu, "Report room" in the room list menu and in room details, "Decline and block"
-     * for invitations (room list and invite screen), "Block user" in DM details and member details, and the blocked
-     * users list in the settings.
+     * Whether users can be blocked and rooms or messages reported. When false, hides "Report" in the message menu,
+     * "Report room" in the room list menu and in room details, "Decline and block" for invitations (room list and invite
+     * screen), "Block user" in DM details and member details, and the blocked users list in the settings.
+     * True since 28/11/2026: Google Play's User Generated Content policy requires in-app reporting of content and users
+     * and blocking of users, even for an app used only within one company. Reports go to the chat server's admin room.
      */
-    const val ALLOWS_BLOCKING_AND_REPORTING = false
+    const val ALLOWS_BLOCKING_AND_REPORTING = true
 
     /**
      * Whether "Invite people" is offered in the details of a direct message. It would turn the conversation with an
@@ -149,4 +150,11 @@ object LeveragersConfig {
      * A truly public room is not offered: our web app forbids it and the server refuses it. Creating a space is unchanged.
      */
     const val HAS_SIMPLIFIED_ROOM_CREATION = true
+
+    /**
+     * Whether the app asks for full-screen notifications, which Element uses to ring for incoming calls (banner on the
+     * home screen, entry in the notification settings). Agents has no calls and does not declare the permission (see
+     * app/src/main/AndroidManifest.xml): Google Play only allows it for calling and alarm apps.
+     */
+    const val ASKS_FOR_FULL_SCREEN_NOTIFICATIONS = false
 }
