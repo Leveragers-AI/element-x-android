@@ -98,3 +98,14 @@ data class RoomListSection(
         }
     }
 }
+
+/** The section's tag in Element Web, which remembers its collapsed sections by it too. */
+val RoomListSection.Kind.webTag: String
+    get() = when (this) {
+        RoomListSection.Kind.Invites -> "m.invite"
+        RoomListSection.Kind.Favourites -> "m.favourite"
+        RoomListSection.Kind.DirectMessages -> WebRoomListSections.DIRECT_MESSAGES_TAG
+        RoomListSection.Kind.Rooms -> "im.vector.fake.recent"
+        RoomListSection.Kind.LowPriority -> "m.lowpriority"
+        is RoomListSection.Kind.Custom -> tag
+    }

@@ -10,21 +10,25 @@ package io.element.android.features.home.impl.components
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
@@ -32,12 +36,16 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.unit.dp
@@ -60,10 +68,12 @@ import io.element.android.features.home.impl.roomlist.RoomListEvent
 import io.element.android.features.home.impl.roomlist.toRoomListBanner
 import io.element.android.features.home.impl.spacefilters.SpaceFiltersState
 import io.element.android.features.home.impl.spacefilters.anUnselectedSpaceFiltersState
+import io.element.android.libraries.designsystem.atomic.atoms.UnreadIndicatorAtom
 import io.element.android.libraries.designsystem.preview.ElementPreview
 import io.element.android.libraries.designsystem.preview.PreviewsDayNight
 import io.element.android.libraries.designsystem.theme.components.Button
 import io.element.android.libraries.designsystem.theme.components.HorizontalDivider
+import io.element.android.libraries.designsystem.theme.components.Icon
 import io.element.android.libraries.designsystem.theme.components.IconSource
 import io.element.android.libraries.designsystem.theme.components.Text
 import io.element.android.libraries.designsystem.utils.OnVisibleRangeChangeEffect
@@ -339,10 +349,17 @@ private fun LazyListScope.roomListSections(
     eventSink: (RoomListEvent) -> Unit,
 ) {
     sections.forEach { section ->
+        val isCollapsed = section.kind in state.collapsedSections
         // String keys: the keys of a LazyColumn are saved in a Bundle.
         item(key = "section:${section.kind}", contentType = "section_title") {
-            RoomListSectionTitle(section.kind)
+            RoomListSectionTitle(
+                section = section,
+                isCollapsed = isCollapsed,
+                showUnreadCount = state.showUnreadCount,
+                onClick = { eventSink(RoomListEvent.ToggleSection(section.kind)) },
+            )
         }
+        if (isCollapsed) return@forEach
         items(
             items = section.rooms,
             key = { room -> room.roomId.value },
@@ -362,24 +379,68 @@ private fun LazyListScope.roomListSections(
     }
 }
 
+/**
+ * Leveragers: the title of a section, which collapses or expands it like on Element Web, with a chevron on the right to
+ * keep the titles aligned on the avatars, as in the iOS app. A collapsed section shows its unread messages.
+ */
 @Composable
-private fun RoomListSectionTitle(kind: RoomListSection.Kind) {
-    Text(
-        text = when (kind) {
-            RoomListSection.Kind.Invites -> stringResource(R.string.screen_roomlist_filter_invites)
-            RoomListSection.Kind.Favourites -> stringResource(R.string.screen_roomlist_filter_favourites)
-            RoomListSection.Kind.DirectMessages -> stringResource(R.string.screen_roomlist_section_direct_messages)
-            RoomListSection.Kind.Rooms -> stringResource(R.string.screen_roomlist_filter_rooms)
-            RoomListSection.Kind.LowPriority -> stringResource(R.string.screen_roomlist_filter_low_priority)
-            is RoomListSection.Kind.Custom -> kind.name
-        },
-        style = ElementTheme.typography.fontBodySmMedium,
-        color = ElementTheme.colors.textSecondary,
+private fun RoomListSectionTitle(
+    section: RoomListSection,
+    isCollapsed: Boolean,
+    showUnreadCount: Boolean,
+    onClick: () -> Unit,
+) {
+    val unreadRooms = remember(section) { section.rooms.filter { it.isHighlighted } }
+    val showsUnread = isCollapsed && unreadRooms.isNotEmpty()
+    val chevronRotation by animateFloatAsState(targetValue = if (isCollapsed) 0f else 90f, label = "sectionChevron")
+    val stateDescription = stringResource(if (isCollapsed) CommonStrings.a11y_state_collapsed else CommonStrings.a11y_state_expanded)
+    Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clickable(onClick = onClick)
             .padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 4.dp)
-            .semantics { heading() },
-    )
+            .semantics(mergeDescendants = true) {
+                heading()
+                this.stateDescription = stateDescription
+            },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = sectionTitle(section.kind),
+            style = ElementTheme.typography.fontBodySmMedium,
+            color = if (showsUnread) ElementTheme.colors.textPrimary else ElementTheme.colors.textSecondary,
+            modifier = Modifier.weight(1f),
+        )
+        if (showsUnread) {
+            val notificationCount = unreadRooms.sumOf { it.numberOfUnreadNotifications }
+            UnreadIndicatorAtom(
+                count = if (showUnreadCount) notificationCount else 0,
+                dotIndicatorSize = 9.dp,
+                contentDescription = stringResource(CommonStrings.a11y_notifications_new_messages),
+            )
+        }
+        Icon(
+            imageVector = CompoundIcons.ChevronRight(),
+            contentDescription = null,
+            tint = ElementTheme.colors.iconTertiary,
+            modifier = Modifier
+                .size(16.dp)
+                .rotate(chevronRotation),
+        )
+    }
+}
+
+@Composable
+private fun sectionTitle(kind: RoomListSection.Kind): String {
+    return when (kind) {
+        RoomListSection.Kind.Invites -> stringResource(R.string.screen_roomlist_filter_invites)
+        RoomListSection.Kind.Favourites -> stringResource(R.string.screen_roomlist_filter_favourites)
+        RoomListSection.Kind.DirectMessages -> stringResource(R.string.screen_roomlist_section_direct_messages)
+        RoomListSection.Kind.Rooms -> stringResource(R.string.screen_roomlist_filter_rooms)
+        RoomListSection.Kind.LowPriority -> stringResource(R.string.screen_roomlist_filter_low_priority)
+        is RoomListSection.Kind.Custom -> kind.name
+    }
 }
 
 /**

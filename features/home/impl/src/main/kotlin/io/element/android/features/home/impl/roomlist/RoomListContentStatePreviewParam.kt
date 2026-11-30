@@ -19,6 +19,7 @@ import io.element.android.libraries.push.api.battery.BatteryOptimizationState
 import io.element.android.libraries.push.api.battery.aBatteryOptimizationState
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toImmutableSet
 
 open class RoomListContentStatePreviewParam : PreviewParameterProvider<RoomListContentState> {
@@ -43,6 +44,18 @@ open class RoomListContentStatePreviewParam : PreviewParameterProvider<RoomListC
                         spaceRoomIds = null,
                         webSections = WebRoomListSections.EMPTY,
                     ),
+                )
+            },
+            // Leveragers: a collapsed section, with its unread messages.
+            aRoomsContentState().let { state ->
+                val sections = RoomListSection.sections(
+                    rooms = state.summaries,
+                    spaceRoomIds = null,
+                    webSections = WebRoomListSections.EMPTY,
+                )
+                state.copy(
+                    sections = sections,
+                    collapsedSections = persistentSetOf(sections.last().kind),
                 )
             },
         )

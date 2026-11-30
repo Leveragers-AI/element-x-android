@@ -8,6 +8,7 @@
 
 package io.element.android.features.home.impl.roomlist
 
+import io.element.android.features.home.impl.leveragers.RoomListSection
 import io.element.android.features.home.impl.model.RoomListRoomSummary
 import io.element.android.libraries.matrix.api.core.RoomId
 
@@ -18,6 +19,9 @@ sealed interface RoomListEvent {
     data object DismissNewNotificationSoundBanner : RoomListEvent
     data object DismissSwipeAvatarBanner : RoomListEvent
     data object ToggleSearchResults : RoomListEvent
+
+    /** Leveragers: collapses or expands a section of the home screen. */
+    data class ToggleSection(val kind: RoomListSection.Kind) : RoomListEvent
     data class ShowContextMenu(val roomSummary: RoomListRoomSummary) : RoomListEvent
 
     data class AcceptInvite(val roomSummary: RoomListRoomSummary) : RoomListEvent
