@@ -36,33 +36,11 @@ echo "signed-in check (POLL_NOW=${POLL_NOW:-0}): $SIGNED_IN"
 # Google Play screenshots (STORE_SCREENSHOTS=1): the app in French (per-app language, Android 13) and a clean status
 # bar (System UI demo mode: fixed time, full battery and signal, no notification icons).
 if [ "${STORE_SCREENSHOTS:-0}" = "1" ]; then
-  # The app may stay on the spinning sign-in button after the hand-back although the session exists (seen with
-  # Element's official app too): reopen it, as a user would, before switching it to French.
+  # Everything that changes the display comes before the first home screen: on 30/11 the emulator's graphics stopped
+  # ("bad color buffer") each time the app was closed once its home screen had been shown.
   adb shell am force-stop "$PKG"
-  # The review account confirms its identity with its recovery key (app still in English). Maestro's own files of this
-  # flow go to a folder deleted right after, and the app is closed before any capture.
-  if [ -n "${RECOVERY_KEY:-}" ]; then
-    adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
-    sleep 20
-    KEY_DEBUG="$(mktemp -d)"
-    ~/.maestro/bin/maestro test --debug-output "$KEY_DEBUG" -e RECOVERY_KEY="$RECOVERY_KEY" .maestro-leveragers/enter-recovery-key.yaml
-    KEY_STATUS=$?
-    echo "recovery key: $KEY_STATUS"
-    rm -rf "$KEY_DEBUG"
-    adb shell am force-stop "$PKG"
-    [ "$STATUS" = "0" ] && STATUS=$KEY_STATUS
-    # No key is on screen any more (the app was closed): what the reopened app shows, in English.
-    adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
-    sleep 30
-    adb exec-out screencap -p > shots/06-after-key.png
-    echo "emulator after the key step: $(adb get-state 2>&1); free: $(free -m | awk 'NR==2{print $7}') MB"
-    sudo dmesg 2>/dev/null | grep -i -E 'killed process|out of memory|segfault|qemu' | tail -3
-    adb shell am force-stop "$PKG"
-  fi
   adb shell wm size 1440x2880
   adb shell cmd locale set-app-locales "$PKG" --locales fr-FR
-  adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
-  sleep 30
   adb shell settings put global sysui_demo_allowed 1
   adb shell am broadcast -a com.android.systemui.demo -e command enter >/dev/null
   adb shell am broadcast -a com.android.systemui.demo -e command clock -e hhmm 0941 >/dev/null
@@ -70,9 +48,36 @@ if [ "${STORE_SCREENSHOTS:-0}" = "1" ]; then
   adb shell am broadcast -a com.android.systemui.demo -e command network -e wifi show -e level 4 >/dev/null
   adb shell am broadcast -a com.android.systemui.demo -e command network -e mobile show -e datatype none -e level 4 >/dev/null
   adb shell am broadcast -a com.android.systemui.demo -e command notifications -e visible false >/dev/null
-  sleep 5
+  # The app may stay on the spinning sign-in button after the hand-back although the session exists: reopen it.
+  adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+  sleep 30
+  # The review account confirms its identity with its recovery key. Maestro's own files of this flow go to a folder
+  # deleted right after; pictures only once the key screen is gone (the flow's last check passed).
+  if [ -n "${RECOVERY_KEY:-}" ]; then
+    KEY_DEBUG="$(mktemp -d)"
+    ~/.maestro/bin/maestro test --debug-output "$KEY_DEBUG" -e RECOVERY_KEY="$RECOVERY_KEY" .maestro-leveragers/enter-recovery-key.yaml
+    KEY_STATUS=$?
+    echo "recovery key: $KEY_STATUS"
+    rm -rf "$KEY_DEBUG"
+    [ "$STATUS" = "0" ] && STATUS=$KEY_STATUS
+    if [ "$KEY_STATUS" = "0" ]; then
+      for s in 10 40 70; do
+        [ "$s" = "10" ] && sleep 10 || sleep 30
+        adb exec-out screencap -p > "shots/06-after-key-${s}s.png"
+        adb shell dumpsys activity activities | grep -E 'topResumedActivity' | head -1
+      done
+      echo "--- app crashes ---"; adb logcat -d -b crash | tail -15
+    fi
+    # Still not on the home screen: reopen the app, as a person would.
+    adb shell am force-stop "$PKG"
+    adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+    sleep 30
+  fi
   ~/.maestro/bin/maestro test .maestro-leveragers/store-screenshots.yaml
-  echo "store screenshots: $?"
+  STORE=$?
+  echo "store screenshots: $STORE"
+  echo "emulator: $(adb get-state 2>&1)"
+  [ "$STATUS" = "0" ] && STATUS=$STORE
 fi
 capture() {
   adb exec-out screencap -p > "shots/$1.png"
