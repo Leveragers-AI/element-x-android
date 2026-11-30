@@ -389,7 +389,7 @@ class TimelinePresenterTest {
         val timeline = FakeTimeline(timelineItems = timelineItems)
         val presenter = createTimelinePresenter(
             timeline = timeline,
-            featureFlagService = FakeFeatureFlagService(initialState = mapOf(FeatureFlags.JumpToUnread.key to true)),
+            featureFlagService = FakeFeatureFlagService(initialState = mapOf(FeatureFlags.JumpToUnread.key to true, NO_COMPOSE_RENDERER)),
         )
         presenter.test {
             awaitFirstItem()
@@ -418,7 +418,7 @@ class TimelinePresenterTest {
         val timeline = FakeTimeline(timelineItems = timelineItems)
         val presenter = createTimelinePresenter(
             timeline = timeline,
-            featureFlagService = FakeFeatureFlagService(initialState = mapOf(FeatureFlags.JumpToUnread.key to true)),
+            featureFlagService = FakeFeatureFlagService(initialState = mapOf(FeatureFlags.JumpToUnread.key to true, NO_COMPOSE_RENDERER)),
         )
         presenter.test {
             awaitFirstItem()
@@ -443,7 +443,7 @@ class TimelinePresenterTest {
         val timeline = FakeTimeline(timelineItems = timelineItems)
         val presenter = createTimelinePresenter(
             timeline = timeline,
-            featureFlagService = FakeFeatureFlagService(initialState = mapOf(FeatureFlags.JumpToUnread.key to false)),
+            featureFlagService = FakeFeatureFlagService(initialState = mapOf(FeatureFlags.JumpToUnread.key to false, NO_COMPOSE_RENDERER)),
         )
         presenter.test {
             awaitFirstItem()
@@ -597,7 +597,7 @@ class TimelinePresenterTest {
         val timeline = FakeTimeline(timelineItems = timelineItems)
         val presenter = createTimelinePresenter(
             timeline = timeline,
-            featureFlagService = FakeFeatureFlagService(initialState = mapOf(FeatureFlags.JumpToUnread.key to true)),
+            featureFlagService = FakeFeatureFlagService(initialState = mapOf(FeatureFlags.JumpToUnread.key to true, NO_COMPOSE_RENDERER)),
         )
         presenter.test {
             awaitFirstItem()
@@ -629,7 +629,7 @@ class TimelinePresenterTest {
         val presenter = createTimelinePresenter(
             timeline = timeline,
             room = room,
-            featureFlagService = FakeFeatureFlagService(initialState = mapOf(FeatureFlags.JumpToUnread.key to true)),
+            featureFlagService = FakeFeatureFlagService(initialState = mapOf(FeatureFlags.JumpToUnread.key to true, NO_COMPOSE_RENDERER)),
         )
         presenter.test {
             awaitFirstItem()
@@ -666,7 +666,7 @@ class TimelinePresenterTest {
         val presenter = createTimelinePresenter(
             timeline = timeline,
             room = room,
-            featureFlagService = FakeFeatureFlagService(initialState = mapOf(FeatureFlags.JumpToUnread.key to true)),
+            featureFlagService = FakeFeatureFlagService(initialState = mapOf(FeatureFlags.JumpToUnread.key to true, NO_COMPOSE_RENDERER)),
         )
         presenter.test {
             awaitFirstItem()
@@ -703,7 +703,7 @@ class TimelinePresenterTest {
         val presenter = createTimelinePresenter(
             timeline = timeline,
             room = room,
-            featureFlagService = FakeFeatureFlagService(initialState = mapOf(FeatureFlags.JumpToUnread.key to true)),
+            featureFlagService = FakeFeatureFlagService(initialState = mapOf(FeatureFlags.JumpToUnread.key to true, NO_COMPOSE_RENDERER)),
         )
         presenter.test {
             awaitFirstItem()
@@ -737,7 +737,7 @@ class TimelinePresenterTest {
         val presenter = createTimelinePresenter(
             timeline = timeline,
             room = room,
-            featureFlagService = FakeFeatureFlagService(initialState = mapOf(FeatureFlags.JumpToUnread.key to true)),
+            featureFlagService = FakeFeatureFlagService(initialState = mapOf(FeatureFlags.JumpToUnread.key to true, NO_COMPOSE_RENDERER)),
         )
         presenter.test {
             awaitFirstItem()
@@ -769,7 +769,7 @@ class TimelinePresenterTest {
         val presenter = createTimelinePresenter(
             timeline = timeline,
             room = room,
-            featureFlagService = FakeFeatureFlagService(initialState = mapOf(FeatureFlags.JumpToUnread.key to true)),
+            featureFlagService = FakeFeatureFlagService(initialState = mapOf(FeatureFlags.JumpToUnread.key to true, NO_COMPOSE_RENDERER)),
         )
         presenter.test {
             val initialState = awaitFirstItem()
@@ -797,7 +797,7 @@ class TimelinePresenterTest {
         val presenter = createTimelinePresenter(
             timeline = timeline,
             room = room,
-            featureFlagService = FakeFeatureFlagService(initialState = mapOf(FeatureFlags.JumpToUnread.key to false)),
+            featureFlagService = FakeFeatureFlagService(initialState = mapOf(FeatureFlags.JumpToUnread.key to false, NO_COMPOSE_RENDERER)),
         )
         presenter.test {
             awaitFirstItem()
@@ -828,7 +828,7 @@ class TimelinePresenterTest {
         val presenter = createTimelinePresenter(
             timeline = timeline,
             room = room,
-            featureFlagService = FakeFeatureFlagService(initialState = mapOf(FeatureFlags.JumpToUnread.key to true)),
+            featureFlagService = FakeFeatureFlagService(initialState = mapOf(FeatureFlags.JumpToUnread.key to true, NO_COMPOSE_RENDERER)),
         )
         presenter.test {
             awaitFirstItem()
@@ -865,7 +865,7 @@ class TimelinePresenterTest {
         val presenter = createTimelinePresenter(
             timeline = timeline,
             room = room,
-            featureFlagService = FakeFeatureFlagService(initialState = mapOf(FeatureFlags.JumpToUnread.key to true)),
+            featureFlagService = FakeFeatureFlagService(initialState = mapOf(FeatureFlags.JumpToUnread.key to true, NO_COMPOSE_RENDERER)),
         )
         presenter.test {
             awaitFirstItem()
@@ -1859,7 +1859,7 @@ class TimelinePresenterTest {
 
     @Test
     fun `present - entering selection mode is ignored when the flag is off`() = runTest {
-        val featureFlagService = FakeFeatureFlagService(initialState = mapOf(FeatureFlags.MessageMultiSelect.key to false))
+        val featureFlagService = FakeFeatureFlagService(initialState = mapOf(FeatureFlags.MessageMultiSelect.key to false, NO_COMPOSE_RENDERER))
         val presenter = createTimelinePresenter(featureFlagService = featureFlagService)
         presenter.test {
             val initialState = awaitFirstItem()
@@ -2053,7 +2053,7 @@ class TimelinePresenterTest {
         sendPollResponseAction: SendPollResponseAction = FakeSendPollResponseAction(),
         sessionPreferencesStore: InMemorySessionPreferencesStore = InMemorySessionPreferencesStore(),
         timelineItemIndexer: TimelineItemIndexer = TimelineItemIndexer(),
-        featureFlagService: FakeFeatureFlagService = FakeFeatureFlagService(),
+        featureFlagService: FakeFeatureFlagService = FakeFeatureFlagService(initialState = mapOf(NO_COMPOSE_RENDERER)),
         liveLocationShareManager: FakeActiveLiveLocationShareManager = FakeActiveLiveLocationShareManager(),
         markAsFullyRead: MarkAsFullyRead = FakeMarkAsFullyRead { _, _ -> },
         timelineProtectionPresenter: Presenter<TimelineProtectionState> = { aTimelineProtectionState() },
@@ -2092,3 +2092,6 @@ class TimelinePresenterTest {
         )
     }
 }
+
+// Leveragers: the Compose message renderer is on by default (LeveragersConfig.HAS_WEB_MESSAGE_FORMATTING), these tests are about Element's.
+private val NO_COMPOSE_RENDERER = FeatureFlags.NewTimelineEventRenderer.key to false
