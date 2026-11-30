@@ -118,6 +118,13 @@ object LeveragersConfig {
     const val CLOSES_KEYBOARD_ON_TIMELINE_TAP = true
 
     /**
+     * Whether notices (`m.notice`, the agents' system messages) look like on Element Web, as in the iOS app: a short
+     * one is small grey text without a bubble, a formatted one (bold or several lines) sits on a white card with a fine
+     * beige border.
+     */
+    const val HAS_WEB_NOTICE_STYLE = true
+
+    /**
      * Whether "… is typing" is a bubble with the avatars of the people typing and Element Web's animated dots,
      * without the names (still read by screen readers), as in the iOS app and the Element Web config.
      */
