@@ -134,10 +134,10 @@ class UpdateGateRulesTest {
     }
 
     @Test
-    fun `the file is read at most once an hour`() {
+    fun `the file is read at most once a minute`() {
         assertThat(UpdateGateRules.isCheckDue(lastCheckAt = null, now = NOW)).isTrue()
-        assertThat(UpdateGateRules.isCheckDue(lastCheckAt = NOW, now = NOW + HOUR - 1)).isFalse()
-        assertThat(UpdateGateRules.isCheckDue(lastCheckAt = NOW, now = NOW + HOUR)).isTrue()
+        assertThat(UpdateGateRules.isCheckDue(lastCheckAt = NOW, now = NOW + 60_000L - 1)).isFalse()
+        assertThat(UpdateGateRules.isCheckDue(lastCheckAt = NOW, now = NOW + 60_000L)).isTrue()
         // A clock set back does not stop the reads.
         assertThat(UpdateGateRules.isCheckDue(lastCheckAt = NOW, now = NOW - 1)).isTrue()
     }

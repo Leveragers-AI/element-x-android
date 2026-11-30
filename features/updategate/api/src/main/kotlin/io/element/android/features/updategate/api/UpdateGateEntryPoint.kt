@@ -15,7 +15,7 @@ import androidx.compose.runtime.Composable
  */
 interface UpdateGateEntryPoint {
     /**
-     * Reads the update file again, at most once an hour. Called each time the app comes to the foreground, launch
+     * Reads the update file again, at most once a minute. Called each time the app comes to the foreground, launch
      * included.
      */
     fun check()

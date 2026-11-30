@@ -35,11 +35,12 @@ data class UpdateGateState(
  * An own build of null means the app could not read its versionCode: then nothing is shown.
  */
 object UpdateGateRules {
-    private const val HOUR_MILLIS = 60 * 60 * 1000L
+    private const val MINUTE_MILLIS = 60 * 1000L
+    private const val HOUR_MILLIS = 60 * MINUTE_MILLIS
     private const val DAY_MILLIS = 24 * HOUR_MILLIS
 
     /** The update file is read at most once in this time. */
-    const val CHECK_INTERVAL_MILLIS = HOUR_MILLIS
+    const val CHECK_INTERVAL_MILLIS = MINUTE_MILLIS
 
     /** "Later" hides the dialog for this time... */
     const val SNOOZE_MILLIS = 3 * DAY_MILLIS

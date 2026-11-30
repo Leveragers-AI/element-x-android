@@ -59,12 +59,12 @@ class DefaultUpdateGateEntryPointTest {
     }
 
     @Test
-    fun `the file is read at most once an hour, across launches`() = runTest {
+    fun `the file is read at most once a minute, across launches`() = runTest {
         launchApp().refresh()
-        clock.epochMillisResult = NOW + HOUR - 1
+        clock.epochMillisResult = NOW + 60_000L - 1
         launchApp().refresh()
         assertThat(fetcher.fetchCount).isEqualTo(1)
-        clock.epochMillisResult = NOW + HOUR
+        clock.epochMillisResult = NOW + 60_000L
         launchApp().refresh()
         assertThat(fetcher.fetchCount).isEqualTo(2)
     }

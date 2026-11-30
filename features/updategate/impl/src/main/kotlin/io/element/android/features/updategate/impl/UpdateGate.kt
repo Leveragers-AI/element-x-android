@@ -25,7 +25,7 @@ fun UpdateGate(content: @Composable () -> Unit) {
     updateGateEntryPoint.Render(content)
 }
 
-/** Leveragers: reads the update file again, at most once an hour. MainActivity calls it in onResume. */
+/** Leveragers: reads the update file again, at most once a minute. MainActivity calls it in onResume. */
 fun Context.checkForAppUpdate() {
     bindings<UpdateGateBindings>().updateGateEntryPoint().check()
 }
