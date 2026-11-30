@@ -3,6 +3,15 @@
 appId: com.leveragers.agents
 ---
 - extendedWaitUntil:
+    visible: "Terminé|Done|by Leveragers"
+    timeout: 60000
+- takeScreenshot: shots/06-after-key
+- runFlow:
+    when:
+      visible: "Terminé|Done"
+    commands:
+      - tapOn: "Terminé|Done"
+- extendedWaitUntil:
     visible: "by Leveragers"
     timeout: 60000
 - waitForAnimationToEnd

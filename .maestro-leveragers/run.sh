@@ -52,7 +52,8 @@ if [ "${STORE_SCREENSHOTS:-0}" = "1" ]; then
   adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
   sleep 30
   # The review account confirms its identity with its recovery key. Maestro's own files of this flow go to a folder
-  # deleted right after; pictures only once the key screen is gone (the flow's last check passed).
+  # deleted right after. The app then shows "Session vérifiée" ("Terminé"): store-screenshots.yaml goes on from there,
+  # without closing the app (the emulator's graphics stopped each time on 30/11).
   if [ -n "${RECOVERY_KEY:-}" ]; then
     KEY_DEBUG="$(mktemp -d)"
     ~/.maestro/bin/maestro test --debug-output "$KEY_DEBUG" -e RECOVERY_KEY="$RECOVERY_KEY" .maestro-leveragers/enter-recovery-key.yaml
@@ -60,18 +61,6 @@ if [ "${STORE_SCREENSHOTS:-0}" = "1" ]; then
     echo "recovery key: $KEY_STATUS"
     rm -rf "$KEY_DEBUG"
     [ "$STATUS" = "0" ] && STATUS=$KEY_STATUS
-    if [ "$KEY_STATUS" = "0" ]; then
-      for s in 10 40 70; do
-        [ "$s" = "10" ] && sleep 10 || sleep 30
-        adb exec-out screencap -p > "shots/06-after-key-${s}s.png"
-        adb shell dumpsys activity activities | grep -E 'topResumedActivity' | head -1
-      done
-      echo "--- app crashes ---"; adb logcat -d -b crash | tail -15
-    fi
-    # Still not on the home screen: reopen the app, as a person would.
-    adb shell am force-stop "$PKG"
-    adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
-    sleep 30
   fi
   ~/.maestro/bin/maestro test .maestro-leveragers/store-screenshots.yaml
   STORE=$?
