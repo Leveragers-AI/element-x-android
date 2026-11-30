@@ -191,9 +191,10 @@ jobs:
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         continue-on-error: true
         env:
-          # The account's address, typed in the app's email screen (a screenshot shows it): the test front door answers
-          # 404, so the app signs in to the pro server (chat.leveragers.com) with this address as login hint.
-          APP_EMAIL: essai-android-1@essai.invalid
+          # Typed in the app's email screen (a screenshot shows it): the username, no "@", so the app signs in to the
+          # pro server (chat.leveragers.com) without a login hint and the chat page asks for the username (rule of
+          # 30/11/2026). The account's address would open no sign-in on that page.
+          APP_EMAIL: essai-android-1
           # The username: the sign-in page no longer opens a password sign-in from this account's e-mail address.
           TEST_EMAIL: essai-android-1
           TEST_PASSWORD: ${{ secrets.TEST_ACCOUNT_PASSWORD }}

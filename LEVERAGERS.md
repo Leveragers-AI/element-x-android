@@ -65,7 +65,7 @@ touchés, `assembleGplayRelease` (APK par architecture + APK universel) puis `bu
 artefact `agents-aab` avec le `mapping.txt` de R8), signature par notre clé (clé d'envoi : Google re-signe l'AAB avec la
 clé de l'app qu'il garde), sommes SHA-256, permissions et manifeste fusionné de l'APK (`permissions.txt`, `manifest.txt`) ;
 puis, sur demande, connexion à chat.leveragers.com sur un émulateur (API 33) avec le compte jetable du secret
-`TEST_ACCOUNT_*` : son adresse sur l'écran d'e-mail de l'app, puis son identifiant sur la page de chat.leveragers.com.
+`TEST_ACCOUNT_*` : son identifiant sur l'écran d'e-mail de l'app (sans « @ » : serveur pro, sans `login_hint`), puis à nouveau sur la page de chat.leveragers.com ; « connecté » = l'accueil de l'app visible ET l'app au premier plan (la page de chat dans Chrome affiche aussi « by Leveragers »).
 L'émulateur installe un APK de test, construit après l'envoi des APK et de l'AAB (artefact `agents-emulator-test-apk`,
 signé par la clé de débogage d'Element, jamais à distribuer) : la propriété Gradle
 `leveragersFrontDoorTestUrl=http://10.0.2.2:8080` y remplace la porte d'entrée par un dossier vide servi sur le runner

@@ -1,5 +1,5 @@
-# Leveragers: sign in to chat.leveragers.com with the throwaway test account (Agents app): its email on the start
-# screen (the test front door started by run.sh sends it to chat.leveragers.com), then the chat sign-in page. What
+# Leveragers: sign in to chat.leveragers.com with the throwaway test account (Agents app): its username on the start
+# screen (no "@": the pro server, chat.leveragers.com, without a login hint), then the chat sign-in page. What
 # the app shows afterwards is captured by run.sh (screenshots and visible texts), before and after a relaunch.
 appId: com.leveragers.agents
 ---

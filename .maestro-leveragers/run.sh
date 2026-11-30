@@ -25,6 +25,12 @@ echo "maestro status: $STATUS"
 [ "${POLL_NOW:-0}" = "1" ] || sleep 20
 ~/.maestro/bin/maestro test -e APP_ID="$PKG" .maestro-leveragers/assert-signed-in.yaml
 SIGNED_IN=$?
+# The chat sign-in page in Chrome also shows "by Leveragers" (run 46366409614): signed in only with the app itself in
+# front, not the Chrome tab.
+if [ "$SIGNED_IN" = "0" ] && ! adb shell dumpsys activity activities | grep 'topResumedActivity' | grep -q " $PKG/"; then
+  echo "signed-in check: the app is not in front"
+  SIGNED_IN=1
+fi
 echo "signed-in check (POLL_NOW=${POLL_NOW:-0}): $SIGNED_IN"
 [ "$STATUS" = "0" ] && STATUS=$SIGNED_IN
 # Google Play screenshots (STORE_SCREENSHOTS=1): the app in French (per-app language, Android 13) and a clean status

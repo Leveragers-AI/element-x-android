@@ -11,7 +11,9 @@ appId: ${APP_ID}
 - takeScreenshot: shots/02-email-page
 - tapOn:
     id: "email"
-# The page may show the app's login_hint (the address typed in the app) in the field: the username replaces it.
+# The app is given the username (no "@"), so no login_hint and the field starts empty; eraseText only clears what
+# Chrome may have filled in. With an address typed in the app, the page pre-fills it and the tap can put the cursor
+# mid-text: eraseText (backspace) then leaves the end of the address (run 46366409614).
 - eraseText: 80
 - inputText: ${TEST_EMAIL}
 # On a small screen the keyboard hides the button, and Chrome then leaves it out of what Maestro sees.

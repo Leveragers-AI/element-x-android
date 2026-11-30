@@ -91,9 +91,9 @@ jobs:
         continue-on-error: true
         env:
           POLL_NOW: ${{ inputs.poll_now && '1' || '0' }}
-          # Typed in the app's email screen (Agents): the test front door answers 404, so the app signs in to the pro
-          # server (chat.leveragers.com) with this address as login hint; the chat page then takes the username.
-          APP_EMAIL: ${{ format('{0}@essai.invalid', inputs.account == 'review' && 'apple-review' || inputs.email || 'essai-android-1') }}
+          # Typed in the app's email screen (Agents): the username, no "@", so the app signs in to the pro server
+          # (chat.leveragers.com) without a login hint and the chat page asks for the username (rule of 30/11/2026).
+          APP_EMAIL: ${{ inputs.account == 'review' && 'apple-review' || inputs.email || 'essai-android-1' }}
           TEST_EMAIL: ${{ inputs.account == 'review' && 'apple-review' || inputs.email || 'essai-android-1' }}
           TEST_PASSWORD: ${{ inputs.account == 'review' && secrets.REVIEW_ACCOUNT_PASSWORD || secrets.TEST_ACCOUNT_PASSWORD }}
           STORE_SCREENSHOTS: ${{ inputs.store_screenshots && '1' || '0' }}
