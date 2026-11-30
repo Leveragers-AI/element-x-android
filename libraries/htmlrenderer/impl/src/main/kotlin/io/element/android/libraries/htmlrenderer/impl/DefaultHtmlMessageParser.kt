@@ -28,6 +28,8 @@ import io.element.android.libraries.htmlrenderer.api.ListNode
 import io.element.android.libraries.htmlrenderer.api.MentionNodeContent
 import io.element.android.libraries.htmlrenderer.api.ParagraphNode
 import io.element.android.libraries.htmlrenderer.api.QuoteNode
+import io.element.android.libraries.htmlrenderer.api.TableCellNode
+import io.element.android.libraries.htmlrenderer.api.TableNode
 import io.element.android.libraries.htmlrenderer.api.spans.InlineCodeSpanStyle
 import io.element.android.libraries.matrix.api.permalink.PermalinkBuilder
 import io.element.android.libraries.matrix.api.permalink.PermalinkData
@@ -89,6 +91,7 @@ class DefaultHtmlMessageParser(
         TAG_P -> buildParagraph(element.childNodes())
         TAG_PRE -> CodeBlockNode(code = element.wholeText().trimEnd('\n'), language = codeLanguage(element))
         TAG_HR -> HorizontalRuleNode
+        TAG_TABLE -> buildTable(element)
         TAG_BLOCKQUOTE -> QuoteNode(children = parseBlocks(element))
         TAG_UL -> buildList(element, ordered = false)
         TAG_OL -> buildList(element, ordered = true)
@@ -102,6 +105,36 @@ class DefaultHtmlMessageParser(
         return code.classNames()
             .firstNotNullOfOrNull { className -> className.removePrefix(LANGUAGE_CLASS_PREFIX).takeIf { it != className } }
             ?.let { CODE_LANGUAGE_NAMES[it.lowercase()] }
+    }
+
+    /**
+     * Leveragers: a table as cells for a grid. Its rows may sit in `<thead>`, `<tbody>` or `<tfoot>`; the first row is
+     * the header when all its cells are `<th>`.
+     */
+    private fun buildTable(element: Element): TableNode? {
+        val rowElements = element.children().flatMap { section ->
+            if (section.tagName() == TAG_TR) listOf(section) else section.children().filter { it.tagName() == TAG_TR }
+        }
+        var header: List<TableCellNode>? = null
+        val rows = mutableListOf<List<TableCellNode>>()
+        rowElements.forEachIndexed { index, rowElement ->
+            val cellElements = rowElement.children().filter { it.tagName() == TAG_TH || it.tagName() == TAG_TD }
+            val cells = cellElements.map { cell ->
+                buildInlineContent(cell.childNodes())
+                    ?.let { TableCellNode(text = it.text, inlineContent = it.inlineContent) }
+                    ?: TableCellNode(text = AnnotatedString(""))
+            }
+            if (index == 0 && cellElements.isNotEmpty() && cellElements.all { it.tagName() == TAG_TH }) {
+                header = cells
+            } else if (cells.isNotEmpty()) {
+                rows.add(cells)
+            }
+        }
+        if (header == null && rows.isEmpty()) return null
+        return TableNode(
+            header = header?.toImmutableList(),
+            rows = rows.map { it.toImmutableList() }.toImmutableList(),
+        )
     }
 
     private fun buildList(element: Element, ordered: Boolean): ListNode {
@@ -250,11 +283,15 @@ private fun Element.isBlockLevel(): Boolean = tagName() in BLOCK_TAGS
 
 private val HEADER_TAGS = setOf("h1", "h2", "h3", "h4", "h5", "h6")
 
-private val BLOCK_TAGS = setOf(TAG_P, TAG_PRE, TAG_BLOCKQUOTE, TAG_UL, TAG_OL, TAG_HR) + HEADER_TAGS
+private val BLOCK_TAGS = setOf(TAG_P, TAG_PRE, TAG_BLOCKQUOTE, TAG_UL, TAG_OL, TAG_HR, TAG_TABLE) + HEADER_TAGS
 
 private const val TAG_P = "p"
 private const val TAG_PRE = "pre"
 private const val TAG_HR = "hr"
+private const val TAG_TABLE = "table"
+private const val TAG_TR = "tr"
+private const val TAG_TH = "th"
+private const val TAG_TD = "td"
 private const val TAG_BLOCKQUOTE = "blockquote"
 private const val TAG_UL = "ul"
 private const val TAG_OL = "ol"

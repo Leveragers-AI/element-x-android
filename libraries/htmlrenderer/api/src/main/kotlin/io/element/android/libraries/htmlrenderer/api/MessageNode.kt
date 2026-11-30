@@ -87,6 +87,27 @@ data class CodeBlockNode(
 data object HorizontalRuleNode : BlockNode
 
 /**
+ * Leveragers: a table (`<table>`), drawn as a grid as on Element Web.
+ *
+ * @property header the cells of the first row when it is made of header cells (`<th>`).
+ * @property rows the other rows, each with its cells.
+ */
+@Immutable
+data class TableNode(
+    val header: ImmutableList<TableCellNode>?,
+    val rows: ImmutableList<ImmutableList<TableCellNode>>,
+) : BlockNode
+
+/**
+ * Leveragers: a cell of a [TableNode], with its inline content like a [ParagraphNode].
+ */
+@Immutable
+data class TableCellNode(
+    val text: AnnotatedString,
+    val inlineContent: ImmutableMap<String, MentionNodeContent> = persistentMapOf(),
+)
+
+/**
  * A block quote (`<blockquote>`). Quotes can nest and can contain any block content.
  */
 @Immutable

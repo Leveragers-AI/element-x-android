@@ -14,9 +14,11 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalTextStyle
@@ -24,6 +26,8 @@ import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -35,6 +39,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -51,6 +56,9 @@ import io.element.android.libraries.htmlrenderer.api.HtmlMessageParser.Companion
 import io.element.android.libraries.htmlrenderer.api.ListNode
 import io.element.android.libraries.htmlrenderer.api.ParagraphNode
 import io.element.android.libraries.htmlrenderer.api.QuoteNode
+import io.element.android.libraries.htmlrenderer.api.TableCellNode
+import io.element.android.libraries.htmlrenderer.api.TableNode
+import kotlinx.collections.immutable.ImmutableList
 
 /**
  * Leveragers: the look of formatted messages, matching the message styles of our Element Web `config.json` (v11), as
@@ -87,6 +95,18 @@ internal object LeveragersMessageStyle {
     @Composable
     @ReadOnlyComposable
     fun quoteText(): Color = lightOnly(Color(0xFF4A5468), ElementTheme.colors.textSecondary)
+
+    @Composable
+    @ReadOnlyComposable
+    fun tableHeaderBackground(): Color = lightOnly(navy.copy(alpha = 0.035f), ElementTheme.colors.bgSubtleSecondary)
+
+    @Composable
+    @ReadOnlyComposable
+    fun tableHeaderText(): Color = lightOnly(navy.copy(alpha = 0.62f), ElementTheme.colors.textSecondary)
+
+    @Composable
+    @ReadOnlyComposable
+    fun tableRowSeparator(): Color = lightOnly(navy.copy(alpha = 0.07f), ElementTheme.colors.borderInteractiveSecondary)
 
     @Composable
     @ReadOnlyComposable
@@ -246,5 +266,94 @@ internal fun BlockNode.containsHorizontalRule(): Boolean = when (this) {
     is DocumentNode -> children.any { it.containsHorizontalRule() }
     is QuoteNode -> children.any { it.containsHorizontalRule() }
     is ListNode -> items.any { item -> item.children.any { it.containsHorizontalRule() } }
-    is ParagraphNode, is HeaderNode, is CodeBlockNode -> false
+    is ParagraphNode, is HeaderNode, is CodeBlockNode, is TableNode -> false
 }
+
+/**
+ * Leveragers: a table on a white card as on Element Web, its header greyed in small semibold letters and its rows
+ * separated by a light line. Each column is as wide as its widest text up to [TableMaxTextWidth], so that long cells
+ * wrap; the table scrolls sideways when wider than the bubble. [cell] draws the text of a cell (links, inline code and
+ * mentions included) in the given style and colour.
+ */
+@Composable
+internal fun LeveragersTable(
+    node: TableNode,
+    cell: @Composable (TableCellNode, TextStyle, Color) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val bodyStyle = ElementTheme.typography.fontBodyMdRegular
+    val headerStyle = ElementTheme.typography.fontBodySmMedium.copy(fontWeight = FontWeight.SemiBold)
+    val columnWidths = rememberTableColumnWidths(node, bodyStyle, headerStyle)
+    val tableWidth = columnWidths.fold(0.dp) { total, width -> total + width + TableCellHorizontalPadding * 2 }
+    val separatorColor = LeveragersMessageStyle.tableRowSeparator()
+    val shape = RoundedCornerShape(12.dp)
+
+    @Composable
+    fun TableRow(cells: ImmutableList<TableCellNode>, isHeader: Boolean) {
+        Row(
+            modifier = if (isHeader) Modifier.background(LeveragersMessageStyle.tableHeaderBackground()) else Modifier,
+            verticalAlignment = Alignment.Top,
+        ) {
+            columnWidths.forEachIndexed { column, width ->
+                Box(modifier = Modifier.padding(horizontal = TableCellHorizontalPadding, vertical = TableCellVerticalPadding).width(width)) {
+                    cells.getOrNull(column)?.let {
+                        cell(
+                            it,
+                            if (isHeader) headerStyle else bodyStyle,
+                            if (isHeader) LeveragersMessageStyle.tableHeaderText() else ElementTheme.colors.textPrimary,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    fun Separator() {
+        Box(modifier = Modifier.width(tableWidth).height(1.dp).background(separatorColor))
+    }
+
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(LeveragersMessageStyle.codeBlockBackground())
+            .border(width = 1.dp, color = LeveragersMessageStyle.codeBlockBorder(), shape = shape)
+    ) {
+        Column(modifier = Modifier.horizontalScroll(rememberScrollState())) {
+            node.header?.let { header ->
+                TableRow(cells = header, isHeader = true)
+                if (node.rows.isNotEmpty()) Separator()
+            }
+            node.rows.forEachIndexed { index, row ->
+                TableRow(cells = row, isHeader = false)
+                if (index < node.rows.lastIndex) Separator()
+            }
+        }
+    }
+}
+
+/** Each column as wide as its widest text, capped; columns after the first are at least 6 characters wide as on the web. */
+@Composable
+private fun rememberTableColumnWidths(node: TableNode, bodyStyle: TextStyle, headerStyle: TextStyle): List<Dp> {
+    val textMeasurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    return remember(node, bodyStyle, headerStyle, density) {
+        val allRows = listOfNotNull(node.header) + node.rows
+        val columnCount = allRows.maxOfOrNull { it.size } ?: 0
+        val minimumWidth = with(density) { (bodyStyle.fontSize * 6 * 0.6f).toDp() }
+        List(columnCount) { column ->
+            val widestText = allRows.withIndex().maxOfOrNull { (index, cells) ->
+                val text = cells.getOrNull(column)?.text ?: return@maxOfOrNull 0
+                val style = if (index == 0 && node.header != null) headerStyle else bodyStyle
+                textMeasurer.measure(text, style).size.width
+            } ?: 0
+            // A little room for bold or code in the cell.
+            val width = with(density) { (widestText * 1.06f + 2).toDp() }
+            width.coerceAtLeast(if (column == 0) 0.dp else minimumWidth).coerceAtMost(TableMaxTextWidth)
+        }
+    }
+}
+
+private val TableMaxTextWidth = 240.dp
+private val TableCellHorizontalPadding = 12.dp
+private val TableCellVerticalPadding = 10.dp

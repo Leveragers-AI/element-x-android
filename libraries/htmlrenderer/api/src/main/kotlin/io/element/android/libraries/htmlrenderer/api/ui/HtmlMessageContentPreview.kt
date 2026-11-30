@@ -38,6 +38,8 @@ import io.element.android.libraries.htmlrenderer.api.MentionDisplayNames
 import io.element.android.libraries.htmlrenderer.api.MentionNodeContent
 import io.element.android.libraries.htmlrenderer.api.ParagraphNode
 import io.element.android.libraries.htmlrenderer.api.QuoteNode
+import io.element.android.libraries.htmlrenderer.api.TableCellNode
+import io.element.android.libraries.htmlrenderer.api.TableNode
 import io.element.android.libraries.htmlrenderer.api.spans.InlineCodeSpanStyle
 import io.element.android.libraries.matrix.api.core.RoomAlias
 import io.element.android.libraries.matrix.api.core.UserId
@@ -123,6 +125,7 @@ internal class HtmlMessageContentPreviewParam : PreviewParameterProvider<Documen
             linkifiedParagraph(),
             codeBlockWithLanguage(),
             horizontalRule(),
+            table(),
         )
 
     private fun richParagraph() = document(
@@ -324,6 +327,24 @@ internal class HtmlMessageContentPreviewParam : PreviewParameterProvider<Documen
         paragraph(AnnotatedString("Before the separator.")),
         HorizontalRuleNode,
         paragraph(AnnotatedString("After it.")),
+    )
+
+    private fun table() = document(
+        paragraph(AnnotatedString("Plans:")),
+        TableNode(
+            header = persistentListOf(TableCellNode(AnnotatedString("Plan")), TableCellNode(AnnotatedString("Price"))),
+            rows = persistentListOf(
+                persistentListOf(TableCellNode(AnnotatedString("Starter")), TableCellNode(AnnotatedString("10 €"))),
+                persistentListOf(
+                    TableCellNode(AnnotatedString("Business, with the concierge service and every integration")),
+                    TableCellNode(
+                        buildAnnotatedString {
+                            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("On request") }
+                        }
+                    ),
+                ),
+            ),
+        ),
     )
 
     private fun document(vararg blocks: BlockNode) = DocumentNode(blocks.toList().toImmutableList())

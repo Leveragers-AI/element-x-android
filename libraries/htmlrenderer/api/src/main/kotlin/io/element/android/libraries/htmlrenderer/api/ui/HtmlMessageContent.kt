@@ -97,6 +97,7 @@ import io.element.android.libraries.htmlrenderer.api.LocalMentionDisplayNames
 import io.element.android.libraries.htmlrenderer.api.MentionNodeContent
 import io.element.android.libraries.htmlrenderer.api.ParagraphNode
 import io.element.android.libraries.htmlrenderer.api.QuoteNode
+import io.element.android.libraries.htmlrenderer.api.TableNode
 import io.element.android.libraries.matrix.api.core.UserId
 import io.element.android.libraries.ui.common.layout.ContentAvoidingLayout
 import io.element.android.libraries.ui.common.layout.ContentAvoidingLayoutData
@@ -184,6 +185,7 @@ internal fun BlockNode.lastBlockNode(): BlockNode? = when (this) {
     is CodeBlockNode -> this
     is HeaderNode -> this
     is HorizontalRuleNode -> this
+    is TableNode -> this
 }
 
 @Composable
@@ -228,6 +230,18 @@ private fun BlockNodeView(
         is QuoteNode -> QuoteView(node = node, context = context, modifier = modifier)
         is ListNode -> ListView(node = node, context = context, modifier = modifier)
         is HorizontalRuleNode -> LeveragersHorizontalRule(modifier = modifier)
+        is TableNode -> LeveragersTable(
+            node = node,
+            modifier = modifier,
+            cell = { cell, textStyle, textColor ->
+                TextBlock(
+                    text = cell.text,
+                    inlineContent = cell.inlineContent,
+                    textStyle = textStyle,
+                    context = context.copy(textColor = textColor),
+                )
+            },
+        )
     }
 }
 

@@ -20,6 +20,7 @@ import io.element.android.libraries.htmlrenderer.api.ListNode
 import io.element.android.libraries.htmlrenderer.api.MentionNodeContent
 import io.element.android.libraries.htmlrenderer.api.ParagraphNode
 import io.element.android.libraries.htmlrenderer.api.QuoteNode
+import io.element.android.libraries.htmlrenderer.api.TableNode
 import io.element.android.libraries.matrix.api.core.EventId
 import io.element.android.libraries.matrix.api.core.RoomAlias
 import io.element.android.libraries.matrix.api.core.RoomId
@@ -142,6 +143,16 @@ class DefaultHtmlMessageParserTest : RobolectricTest() {
     fun `Leveragers - a separator becomes a HorizontalRuleNode between its blocks`() {
         val document = parse("<p>Before</p><hr><p>After</p>")
         assertThat(document.children.map { it::class }).containsExactly(ParagraphNode::class, HorizontalRuleNode::class, ParagraphNode::class).inOrder()
+    }
+
+    @Test
+    fun `Leveragers - a table keeps its header and the cells of its rows`() {
+        val table = parse(
+            "<table><thead><tr><th>Plan</th><th>Price</th></tr></thead>" +
+                "<tbody><tr><td>Starter</td><td><strong>10</strong> €</td></tr><tr><td>Team</td></tr></tbody></table>"
+        ).children.single() as TableNode
+        assertThat(table.header?.map { it.text.text }).containsExactly("Plan", "Price").inOrder()
+        assertThat(table.rows.map { row -> row.map { it.text.text } }).containsExactly(listOf("Starter", "10 €"), listOf("Team")).inOrder()
     }
 
     @Test

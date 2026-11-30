@@ -102,9 +102,9 @@ private object CustomHtmlToDomParser {
         .addAttributes("a", "href", "data-mention-type", "contenteditable")
         .addAttributes("ol", "start")
         .apply {
-            // Leveragers: separators and the language of code blocks, styled like on Element Web.
+            // Leveragers: separators, the language of code blocks and tables, styled like on Element Web.
             if (LeveragersConfig.HAS_WEB_MESSAGE_FORMATTING) {
-                addTags("hr")
+                addTags("hr", "table", "thead", "tbody", "tfoot", "tr", "th", "td")
                 addAttributes("code", "class")
             }
         }
