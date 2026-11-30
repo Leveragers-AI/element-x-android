@@ -44,6 +44,7 @@ jobs:
           :features:login:impl:testDebugUnitTest
           :features:startchat:impl:testDebugUnitTest
           :libraries:fullscreenintent:impl:testDebugUnitTest
+          :features:updategate:impl:testDebugUnitTest
           $CI_GRADLE_ARG_PROPERTIES
       # The recovery key kept by Leveragers (LEVERAGERS.md, "Clé de récupération gardée"): sealing (shared test vector),
       # sending and its retries, silent setup at the first sign-in and after a reset, "Set up recovery" banner held back.
