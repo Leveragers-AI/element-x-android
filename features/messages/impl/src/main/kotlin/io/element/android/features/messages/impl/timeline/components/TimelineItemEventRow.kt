@@ -206,6 +206,7 @@ fun TimelineItemEventRow(
             eventSink = eventSink,
             modifier = contentModifier,
             onContentLayoutChange = onContentLayoutChange,
+            isMine = event.isMine,
         )
     },
 ) {

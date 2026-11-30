@@ -50,6 +50,7 @@ fun TimelineItemTextView(
     onLinkLongClick: (Link) -> Unit,
     modifier: Modifier = Modifier,
     onContentLayoutChange: (ContentAvoidingLayoutData) -> Unit = {},
+    isMine: Boolean = false,
 ) {
     // The View <-> Compose interop is not working well with Compose UI tests (it loops indefinitely), so we skip it in the UI test mode.
     if (LocalUiTestMode.current) return
@@ -81,6 +82,7 @@ fun TimelineItemTextView(
                         )
                     )
                 },
+                isOutgoing = isMine,
             )
         }
         return

@@ -80,6 +80,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import io.element.android.appconfig.LeveragersConfig
 import io.element.android.compound.theme.ElementTheme
 import io.element.android.libraries.designsystem.components.linkify
 import io.element.android.libraries.designsystem.text.toPx
@@ -121,6 +122,7 @@ import kotlinx.coroutines.launch
  * [ParagraphNode], so the timeline can lay out the timestamp around it. It is only wired to that
  * last paragraph, and only when it is not nested inside a [CodeBlockNode] or [QuoteNode] — in which
  * case no measurement is reported.
+ * @param isOutgoing whether the message shows in one of our own bubbles, for the Leveragers link colour.
  */
 @Composable
 fun HtmlMessageContent(
@@ -131,6 +133,7 @@ fun HtmlMessageContent(
     onLinkLongClick: (url: String, text: String) -> Unit = { _, _ -> },
     onMentionClick: (MentionNodeContent) -> Unit = {},
     onContentLayoutChange: (ContentAvoidingLayoutData) -> Unit = {},
+    isOutgoing: Boolean = false,
 ) {
     val measuredParagraph = remember(node) { node.lastBlockNode() }
     val context = remember(
@@ -139,7 +142,8 @@ fun HtmlMessageContent(
         onLinkLongClick,
         onMentionClick,
         measuredParagraph,
-        onContentLayoutChange
+        onContentLayoutChange,
+        isOutgoing,
     ) {
         RenderContext(
             currentUserId = currentUserId,
@@ -148,6 +152,7 @@ fun HtmlMessageContent(
             onMentionClick = onMentionClick,
             lastBlockNode = measuredParagraph,
             onContentLayoutChange = onContentLayoutChange,
+            isOutgoing = isOutgoing,
         )
     }
     BlockNodes(nodes = node.children, context = context, modifier = modifier)
@@ -163,6 +168,7 @@ private data class RenderContext(
     // The latest descendant BlockNode of the root DocumentNode
     val lastBlockNode: BlockNode?,
     val onContentLayoutChange: (ContentAvoidingLayoutData) -> Unit,
+    val isOutgoing: Boolean,
 )
 
 internal fun BlockNode.lastBlockNode(): BlockNode? = when (this) {
@@ -269,7 +275,10 @@ private fun TextBlock(
     modifier: Modifier = Modifier,
     onTextLayout: (TextLayoutResult) -> Unit = {},
 ) {
-    val linkColor = ElementTheme.colors.textLinkExternal
+    // Leveragers: links underlined like on Element Web, blue in our own bubbles.
+    val hasWebFormatting = LeveragersConfig.HAS_WEB_MESSAGE_FORMATTING
+    val linkColor = if (hasWebFormatting) LeveragersMessageStyle.linkColor(context.isOutgoing) else ElementTheme.colors.textLinkExternal
+    val linkUnderlineColor = LeveragersMessageStyle.linkUnderlineColor(context.isOutgoing)
     val codeBackgroundColor = ElementTheme.colors.bgSubtleSecondary
     val codeBorderColor = ElementTheme.colors.borderInteractiveSecondary
     val styledText = remember(text, linkColor) {
@@ -282,6 +291,7 @@ private fun TextBlock(
         text = styledText,
         modifier = modifier
             .drawInlineCodeBackgrounds(styledText, layoutResult, codeBackgroundColor, codeBorderColor, LocalDensity.current)
+            .then(if (hasWebFormatting) Modifier.drawLinkUnderlines(styledText, layoutResult, linkUnderlineColor) else Modifier)
             .linkTapHandler(styledText, layoutResult, context),
         style = textStyle,
         color = ElementTheme.colors.textPrimary,
