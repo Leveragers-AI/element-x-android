@@ -1,5 +1,6 @@
-# Leveragers: Google Play screenshots, signed in with the review account (apple-review), its identity confirmed, the app
-# switched to French and the status bar in demo mode by run.sh: the home screen, the demo room, a message's menu.
+# Leveragers: Google Play screenshots, signed in with the review account (apple-review), its identity just confirmed, the
+# app in French and the status bar in demo mode (run.sh): the home screen, the demo room. Pictures are taken as soon as the
+# screen is there, without waitForAnimationToEnd: on 30/11 the emulator stopped while Maestro waited on the home screen.
 appId: com.leveragers.agents
 ---
 - extendedWaitUntil:
@@ -10,15 +11,17 @@ appId: com.leveragers.agents
     when:
       visible: "Terminé|Done"
     commands:
-      - tapOn: "Terminé|Done"
+      - tapOn:
+          text: "Terminé|Done"
+          waitToSettleTimeoutMs: 500
 - extendedWaitUntil:
-    visible: "by Leveragers"
+    visible: "Démonstration"
     timeout: 60000
-- waitForAnimationToEnd
 - takeScreenshot: shots/store-1-accueil
-- tapOn: "Démonstration"
+- tapOn:
+    text: "Démonstration"
+    waitToSettleTimeoutMs: 500
 - extendedWaitUntil:
-    visible: "Agent de démonstration.*"
-    timeout: 30000
-- waitForAnimationToEnd
+    visible: "Exemple de résumé.*|.*rendez-vous.*"
+    timeout: 60000
 - takeScreenshot: shots/store-2-salon

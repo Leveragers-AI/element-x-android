@@ -61,9 +61,11 @@ if [ "${STORE_SCREENSHOTS:-0}" = "1" ]; then
     echo "recovery key: $KEY_STATUS"
     rm -rf "$KEY_DEBUG"
     [ "$STATUS" = "0" ] && STATUS=$KEY_STATUS
+    [ "$KEY_STATUS" = "0" ] || adb shell am force-stop "$PKG"
   fi
-  ~/.maestro/bin/maestro test .maestro-leveragers/store-screenshots.yaml
-  STORE=$?
+  # Not if the key step failed: a picture of the key screen must never reach the public artifacts.
+  STORE=1
+  [ "${KEY_STATUS:-0}" = "0" ] && { ~/.maestro/bin/maestro test .maestro-leveragers/store-screenshots.yaml; STORE=$?; }
   echo "store screenshots: $STORE"
   echo "emulator: $(adb get-state 2>&1)"
   [ "$STATUS" = "0" ] && STATUS=$STORE
