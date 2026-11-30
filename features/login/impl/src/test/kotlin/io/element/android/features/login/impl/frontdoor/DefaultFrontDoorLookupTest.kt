@@ -164,12 +164,26 @@ class DefaultFrontDoorLookupTest : RobolectricTest() {
     }
 
     @Test
-    fun `an address without a valid domain is invalid, without any lookup`() = runTest {
+    fun `an input without an at sign is a username of the pro server, without any lookup`() = runTest {
+        listOf(
+            "alice",
+            "  essai-android-1 ",
+            "Alice.Martin",
+            "alice.example.com",
+        ).forEach { input ->
+            assertThat(lookup(input)).isEqualTo(FrontDoorResult.Username)
+        }
+        // Neither the front door nor Microsoft was asked.
+        assertThat(server.requestCount).isEqualTo(0)
+    }
+
+    @Test
+    fun `an empty input or an address without a valid domain is invalid, without any lookup`() = runTest {
         listOf(
             "",
             "   ",
-            "alice",
             "alice@",
+            "@",
             "alice@localhost",
             "alice@example.",
             "alice@.example.com",

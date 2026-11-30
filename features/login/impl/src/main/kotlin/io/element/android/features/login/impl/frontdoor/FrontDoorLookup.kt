@@ -13,7 +13,7 @@ package io.element.android.features.login.impl.frontdoor
  */
 interface FrontDoorLookup {
     /**
-     * @param email the address as typed; it is trimmed first.
+     * @param email the address (or username) as typed; it is trimmed first.
      */
     suspend fun lookup(email: String): FrontDoorResult
 }
@@ -25,7 +25,13 @@ sealed interface FrontDoorResult {
     data class Server(val serverName: String) : FrontDoorResult
 
     /**
-     * The address has no valid domain: ask again.
+     * The input has no "@": a username, on the pro server (FrontDoorConfig.PRO_SERVER). Sign in there without a login
+     * hint, so the chat page asks for the username itself. Nothing is looked up.
+     */
+    data object Username : FrontDoorResult
+
+    /**
+     * The input is empty, or the address has no valid domain: ask again.
      */
     data object InvalidEmail : FrontDoorResult
 

@@ -413,6 +413,53 @@ class OnBoardingPresenterTest {
     }
 
     @Test
+    fun `present - email sign-in - a username starts the sign-in on the pro server without login hint`() = runTest {
+        val setHomeserverCalls = mutableListOf<String>()
+        val authenticationService = FakeMatrixAuthenticationService(
+            setHomeserverResult = {
+                setHomeserverCalls.add(it)
+                Result.success(aMatrixHomeServerDetails(supportsOAuthLogin = true))
+            },
+        )
+        val lookups = mutableListOf<String>()
+        val guardedServers = mutableListOf<AccountProvider>()
+        val lastEmailStore = aLastEmailStore()
+        val accountProviderDataSource = anAccountProviderDataSource()
+        val presenter = createPresenter(
+            enterpriseService = FakeEnterpriseService(
+                isAllowedToConnectToAccountProviderResult = {
+                    guardedServers.add(it)
+                    true
+                },
+            ),
+            loginModePresenter = createLoginModePresenter(
+                authenticationService = authenticationService,
+            ),
+            accountProviderDataSource = accountProviderDataSource,
+            frontDoorLookup = FakeFrontDoorLookup { input ->
+                lookups.add(input)
+                FrontDoorResult.Username
+            },
+            lastEmailStore = lastEmailStore,
+        )
+        presenter.test {
+            awaitItem().eventSink(OnBoardingEvent.SetEmail(" essai-android-1 "))
+            consumeItemsUntilPredicate { it.emailSignIn?.email == " essai-android-1 " }.last()
+                .eventSink(OnBoardingEvent.SubmitEmail)
+            // Success = the sign-in page address was asked for (OAuth), so the login hint below was passed.
+            consumeItemsUntilPredicate { it.loginModeState.loginMode is AsyncData.Success }
+            assertThat(lookups).containsExactly("essai-android-1")
+            assertThat(guardedServers).containsExactly(AccountProvider.Generic("chat.leveragers.com"))
+            assertThat(setHomeserverCalls).containsExactly("chat.leveragers.com")
+            assertThat(authenticationService.getOAuthUrlLoginHint).isNull()
+            assertThat(accountProviderDataSource.flow.first()).isEqualTo(AccountProvider.Generic("chat.leveragers.com"))
+            // The username is kept as the last input, to pre-fill the field next time.
+            assertThat(lastEmailStore.get()).isEqualTo("essai-android-1")
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun `present - email sign-in - a front door error keeps the email and does not sign in`() = runTest {
         val lastEmailStore = aLastEmailStore()
         val presenter = createPresenter(

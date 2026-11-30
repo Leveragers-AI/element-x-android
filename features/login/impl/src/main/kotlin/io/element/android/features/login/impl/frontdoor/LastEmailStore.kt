@@ -14,9 +14,9 @@ import io.element.android.libraries.preferences.api.store.PreferenceDataStoreFac
 import kotlinx.coroutines.flow.first
 
 /**
- * Leveragers: the last email address the start screen sent to the front door, kept on the device to pre-fill the field
- * at the next sign-in (after a sign-out, for instance). Nothing else is kept: no server, so a new sign-in always asks
- * the front door again.
+ * Leveragers: the last input the start screen signed in with (an email address, or a username without "@"), kept on
+ * the device to pre-fill the field at the next sign-in (after a sign-out, for instance). Nothing else is kept: no
+ * server, so a new sign-in always asks the front door again.
  */
 @Inject
 class LastEmailStore(

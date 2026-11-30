@@ -21,6 +21,7 @@ import androidx.compose.runtime.setValue
 import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
+import io.element.android.appconfig.FrontDoorConfig
 import io.element.android.appconfig.LeveragersConfig
 import io.element.android.appconfig.OnBoardingConfig
 import io.element.android.features.enterprise.api.EnterpriseService
@@ -132,32 +133,41 @@ class OnBoardingPresenter(
         }
 
         // Leveragers: the front door gives the chat server of the address, then sign-in starts as from a sign-in
-        // link (LoginParams): on that server, with the address as login hint. Never the pro server on a failure.
+        // link (LoginParams): on that server, with the address as login hint. An input without "@" is a username:
+        // the pro server, without a login hint (the chat page asks for the username). Never the pro server on a
+        // failure.
         fun submitEmail() = localCoroutineScope.launch {
             isLookingUp = true
             emailError = null
             val trimmedEmail = email.trim()
-            when (val result = frontDoorLookup.lookup(trimmedEmail)) {
-                is FrontDoorResult.Server -> {
-                    val loginParams = LoginParams(accountProvider = result.serverName, loginHint = trimmedEmail)
-                    val accountProvider = AccountProvider.Generic(loginParams.accountProvider)
-                    if (enterpriseService.isAllowedToConnectToAccountProvider(accountProvider)) {
-                        lastEmailStore.set(trimmedEmail)
-                        accountProviderDataSource.setAccountProvider(accountProvider)
-                        loginModeState.eventSink(
-                            LoginModeEvent.Submit(
-                                isAccountCreation = false,
-                                homeserverUrl = accountProvider.serverNameOrBaseUrl(),
-                                resolvedHomeserverUrl = null,
-                                loginHint = loginParams.loginHint,
-                            )
-                        )
-                    } else {
-                        emailError = EmailSignInError.FrontDoorUnreachable
-                    }
+            val loginParams = when (val result = frontDoorLookup.lookup(trimmedEmail)) {
+                is FrontDoorResult.Server -> LoginParams(accountProvider = result.serverName, loginHint = trimmedEmail)
+                FrontDoorResult.Username -> LoginParams(accountProvider = FrontDoorConfig.PRO_SERVER, loginHint = null)
+                FrontDoorResult.InvalidEmail -> {
+                    emailError = EmailSignInError.InvalidEmail
+                    null
                 }
-                FrontDoorResult.InvalidEmail -> emailError = EmailSignInError.InvalidEmail
-                FrontDoorResult.Unreachable -> emailError = EmailSignInError.FrontDoorUnreachable
+                FrontDoorResult.Unreachable -> {
+                    emailError = EmailSignInError.FrontDoorUnreachable
+                    null
+                }
+            }
+            if (loginParams != null) {
+                val accountProvider = AccountProvider.Generic(loginParams.accountProvider)
+                if (enterpriseService.isAllowedToConnectToAccountProvider(accountProvider)) {
+                    lastEmailStore.set(trimmedEmail)
+                    accountProviderDataSource.setAccountProvider(accountProvider)
+                    loginModeState.eventSink(
+                        LoginModeEvent.Submit(
+                            isAccountCreation = false,
+                            homeserverUrl = accountProvider.serverNameOrBaseUrl(),
+                            resolvedHomeserverUrl = null,
+                            loginHint = loginParams.loginHint,
+                        )
+                    )
+                } else {
+                    emailError = EmailSignInError.FrontDoorUnreachable
+                }
             }
             isLookingUp = false
         }

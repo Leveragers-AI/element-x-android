@@ -25,6 +25,8 @@ import java.util.concurrent.TimeUnit
 /**
  * Leveragers: the front door lookup, with the HTTP client of the app.
  *
+ * 0. The input is trimmed. Empty: [FrontDoorResult.InvalidEmail]. Without "@": a username of the pro server,
+ *    [FrontDoorResult.Username], no lookup (neither the front door nor Microsoft).
  * 1. Domain = the part after the last "@", lowercased. Any non-ASCII character: the pro server, no lookup. Not a valid
  *    domain name: [FrontDoorResult.InvalidEmail].
  * 2. `d/<domain>.json`: 200 with a valid body gives the server; 404 goes on to step 3; anything else is
@@ -55,7 +57,14 @@ class DefaultFrontDoorLookup(
         microsoftBaseUrl: String,
         timeoutMillis: Long,
     ): FrontDoorResult = withContext(dispatchers.io) {
-        val domain = email.trim().substringAfterLast('@', missingDelimiterValue = "").lowercase()
+        val input = email.trim()
+        if (input.isEmpty()) {
+            return@withContext FrontDoorResult.InvalidEmail
+        }
+        if ('@' !in input) {
+            return@withContext FrontDoorResult.Username
+        }
+        val domain = input.substringAfterLast('@').lowercase()
         if (domain.any { it.code > MAX_ASCII_CODE }) {
             return@withContext FrontDoorResult.Server(FrontDoorConfig.PRO_SERVER)
         }
