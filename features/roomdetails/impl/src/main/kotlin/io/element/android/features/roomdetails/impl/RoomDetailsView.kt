@@ -60,6 +60,7 @@ import io.element.android.libraries.designsystem.components.button.BackButton
 import io.element.android.libraries.designsystem.components.button.MainActionButton
 import io.element.android.libraries.designsystem.components.list.ListItemContent
 import io.element.android.libraries.designsystem.components.preferences.PreferenceCategory
+import io.element.android.libraries.designsystem.components.preferences.PreferenceDivider
 import io.element.android.libraries.designsystem.components.preferences.PreferenceSwitch
 import io.element.android.libraries.designsystem.modifiers.niceClickable
 import io.element.android.libraries.designsystem.preview.ElementPreview
@@ -243,12 +244,14 @@ fun RoomDetailsView(
                 MediaGalleryItem(
                     onClick = openMediaGallery
                 )
+                RowDivider()
                 PinnedMessagesItem(
                     pinnedMessagesCount = state.pinnedMessagesCount,
                     onPinnedMessagesClick = onPinnedMessagesClick
                 )
                 // Leveragers: no poll creation, so no poll history entry either.
                 if (LeveragersConfig.CAN_CREATE_POLLS) {
+                    RowDivider()
                     PollsItem(
                         openPollHistory = openPollHistory
                     )
@@ -263,12 +266,14 @@ fun RoomDetailsView(
                             openRoomMemberList = openRoomMemberList,
                         )
                         if (state.canShowKnockRequests) {
+                            RowDivider()
                             KnockRequestsItem(
                                 knockRequestsCount = state.knockRequestsCount,
                                 onKnockRequestsClick = onKnockRequestsClick
                             )
                         }
                         if (state.displayRolesAndPermissionsSettings) {
+                            RowDivider()
                             ListItem(
                                 content = { Text(stringResource(R.string.screen_room_details_roles_and_permissions)) },
                                 leadingContent = ListItemContent.Icon(IconSource.Vector(CompoundIcons.Admin())),
@@ -301,6 +306,7 @@ fun RoomDetailsView(
                         isDefaultMode = state.roomNotificationSettings.isDefault,
                         openRoomNotificationSettings = openRoomNotificationSettings
                     )
+                    RowDivider()
                 }
                 FavoriteItem(
                     isFavorite = state.isFavorite,
@@ -309,6 +315,7 @@ fun RoomDetailsView(
                     }
                 )
                 if (state.canShowSecurityAndPrivacy && state.roomType is RoomDetailsType.Room) {
+                    RowDivider()
                     SecurityAndPrivacyItem(
                         onClick = onSecurityAndPrivacyClick
                     )
@@ -343,6 +350,17 @@ fun RoomDetailsView(
                 )
             }
         }
+    }
+}
+
+/**
+ * Leveragers: a divider between the rows of a group too, so that every row is separated, see
+ * [LeveragersConfig.SEPARATES_EVERY_ROOM_DETAILS_ROW].
+ */
+@Composable
+private fun RowDivider() {
+    if (LeveragersConfig.SEPARATES_EVERY_ROOM_DETAILS_ROW) {
+        PreferenceDivider()
     }
 }
 
@@ -846,6 +864,7 @@ private fun OtherActionsSection(
         if (dmOtherMemberDetailsState != null && LeveragersConfig.ALLOWS_BLOCKING_AND_REPORTING) {
             BlockUserSection(dmOtherMemberDetailsState)
             BlockUserDialogs(dmOtherMemberDetailsState)
+            RowDivider()
         }
         if (canReportRoom && LeveragersConfig.ALLOWS_BLOCKING_AND_REPORTING) {
             ListItem(
@@ -856,6 +875,7 @@ private fun OtherActionsSection(
                 style = ListItemStyle.Destructive,
                 onClick = onReportRoomClick,
             )
+            RowDivider()
         }
         ListItem(
             content = {
