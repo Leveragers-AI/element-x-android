@@ -97,6 +97,8 @@ jobs:
           TEST_EMAIL: ${{ inputs.account == 'review' && 'apple-review' || inputs.email || 'essai-android-1' }}
           TEST_PASSWORD: ${{ inputs.account == 'review' && secrets.REVIEW_ACCOUNT_PASSWORD || secrets.TEST_ACCOUNT_PASSWORD }}
           STORE_SCREENSHOTS: ${{ inputs.store_screenshots && '1' || '0' }}
+          # Only with the store screenshots of the review account: its identity is confirmed with this key.
+          RECOVERY_KEY: ${{ inputs.account == 'review' && inputs.store_screenshots && secrets.REVIEW_RECOVERY_KEY || '' }}
           CHANGE_RECOVERY_KEY: ${{ inputs.change_recovery_key && '1' || '0' }}
         with:
           api-level: 33

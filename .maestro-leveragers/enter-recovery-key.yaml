@@ -1,0 +1,28 @@
+# Leveragers: the review account confirms its identity on this new device with its recovery key (secret
+# REVIEW_RECOVERY_KEY). No screenshot here, the app masks the field, and run.sh keeps Maestro's own files of this flow
+# in a folder deleted right after: the artifacts of this public repository are readable by anyone signed in to GitHub.
+appId: com.leveragers.agents
+---
+- extendedWaitUntil:
+    visible: "Use recovery key"
+    timeout: 60000
+- tapOn: "Use recovery key"
+- extendedWaitUntil:
+    visible:
+      id: "verification-recovery_key"
+    timeout: 30000
+- tapOn:
+    id: "verification-recovery_key"
+- inputText: ${RECOVERY_KEY}
+- hideKeyboard
+- tapOn: "Continue"
+- extendedWaitUntil:
+    notVisible:
+      id: "verification-recovery_key"
+    timeout: 120000
+- tapOn:
+    text: "Continue"
+    optional: true
+- extendedWaitUntil:
+    visible: "by Leveragers"
+    timeout: 90000

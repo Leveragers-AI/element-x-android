@@ -1,7 +1,7 @@
 # Leveragers: our e-mail-first page on chat.leveragers.com, in the Chrome tab opened by the app, then the
 # "Presque terminé" page that hands the sign-in back to the app. Accounts with a password (test and review accounts)
-# sign in with their username (no "@"): since 28/11 the page answers an e-mail address that opens no sign-in with
-# "Cette adresse n'ouvre pas de connexion ici".
+# sign in with their username (no "@"). An address the page does not know gets "Cette adresse n'ouvre pas de connexion
+# ici": the emulator once typed a stray letter before the address (run 46111893964), the page itself was fine.
 appId: ${APP_ID}
 ---
 - extendedWaitUntil:

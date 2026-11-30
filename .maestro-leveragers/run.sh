@@ -39,6 +39,19 @@ if [ "${STORE_SCREENSHOTS:-0}" = "1" ]; then
   # The app may stay on the spinning sign-in button after the hand-back although the session exists (seen with
   # Element's official app too): reopen it, as a user would, before switching it to French.
   adb shell am force-stop "$PKG"
+  # The review account confirms its identity with its recovery key (app still in English). Maestro's own files of this
+  # flow go to a folder deleted right after, and the app is closed before any capture.
+  if [ -n "${RECOVERY_KEY:-}" ]; then
+    adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+    sleep 20
+    KEY_DEBUG="$(mktemp -d)"
+    ~/.maestro/bin/maestro test --debug-output "$KEY_DEBUG" -e RECOVERY_KEY="$RECOVERY_KEY" .maestro-leveragers/enter-recovery-key.yaml
+    KEY_STATUS=$?
+    echo "recovery key: $KEY_STATUS"
+    rm -rf "$KEY_DEBUG"
+    adb shell am force-stop "$PKG"
+    [ "$STATUS" = "0" ] && STATUS=$KEY_STATUS
+  fi
   adb shell cmd locale set-app-locales "$PKG" --locales fr-FR
   adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
   sleep 30
