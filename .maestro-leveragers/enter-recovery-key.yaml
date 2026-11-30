@@ -20,9 +20,11 @@ appId: com.leveragers.agents
     notVisible:
       id: "verification-recovery_key"
     timeout: 120000
+# The confirmation page ("Device verified", or home directly) comes after the keys have arrived: wait for either, then
+# go on from it. Not checked further here: run.sh reopens the app and looks at the home screen.
+- extendedWaitUntil:
+    visible: "Continue|by Leveragers"
+    timeout: 90000
 - tapOn:
     text: "Continue"
     optional: true
-- extendedWaitUntil:
-    visible: "by Leveragers"
-    timeout: 90000

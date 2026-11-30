@@ -51,7 +51,15 @@ if [ "${STORE_SCREENSHOTS:-0}" = "1" ]; then
     rm -rf "$KEY_DEBUG"
     adb shell am force-stop "$PKG"
     [ "$STATUS" = "0" ] && STATUS=$KEY_STATUS
+    # No key is on screen any more (the app was closed): what the reopened app shows, in English.
+    adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+    sleep 30
+    adb exec-out screencap -p > shots/06-after-key.png
+    echo "emulator after the key step: $(adb get-state 2>&1); free: $(free -m | awk 'NR==2{print $7}') MB"
+    sudo dmesg 2>/dev/null | grep -i -E 'killed process|out of memory|segfault|qemu' | tail -3
+    adb shell am force-stop "$PKG"
   fi
+  adb shell wm size 1440x2880
   adb shell cmd locale set-app-locales "$PKG" --locales fr-FR
   adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
   sleep 30

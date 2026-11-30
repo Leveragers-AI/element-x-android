@@ -103,8 +103,9 @@ jobs:
         with:
           api-level: 33
           arch: x86_64
-          # Google Play refuses screenshots whose long side is more than twice the short side (Pixel 7 Pro: 2.17).
-          profile: ${{ inputs.store_screenshots && 'pixel_2' || 'pixel_7_pro' }}
+          # Google Play refuses screenshots whose long side is more than twice the short side (Pixel 7 Pro: 2.17): the
+          # store screenshots set the display to 1440x2880 (run.sh).
+          profile: pixel_7_pro
           target: google_apis
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
