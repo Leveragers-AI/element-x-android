@@ -25,6 +25,10 @@ import org.junit.Test
 /**
  * Leveragers: silent recovery setup at the first start after a sign-in that created the identity, and after
  * "Reset identity" (SilentRecoverySetup.kt).
+ *
+ * The decision is taken when the device is verified, never on "not verified": the SDK reports a transient "not
+ * verified" on a brand-new account (keys/query between the upload of the cross-signing keys and of their signatures).
+ * It sets up recovery only if recovery is disabled and the account has no other device to verify against.
  */
 class SilentRecoverySetupTest {
     private val enableRecoveryCalls = mutableListOf<Pair<Boolean, String?>>()
@@ -36,6 +40,7 @@ class SilentRecoverySetupTest {
     )
     private val verificationService = FakeSessionVerificationService()
     private val firstStarts = InMemoryFirstStartRecords()
+    private var hasDevicesCalls = 0
 
     @Test
     fun newSignInThatCreatedTheIdentity() = runTest {
@@ -46,36 +51,138 @@ class SilentRecoverySetupTest {
         assertThat(firstStarts.decided).isEmpty()
 
         verificationService.emitVerifiedStatus(SessionVerifiedStatus.Verified)
-        settle()
-        assertThat(firstStarts.decided).containsExactly(USER_ID, DEVICE_ID)
         encryptionService.emitRecoveryState(RecoveryState.DISABLED)
         encryptionService.emitBackupState(BackupState.ENABLED)
         settle()
 
         assertThat(enableRecoveryCalls).containsExactly(false to null)
+        assertThat(hasDevicesCalls).isEqualTo(1)
+        assertThat(firstStarts.decided).containsExactly(USER_ID, DEVICE_ID)
         assertThat(setup.holdsBackRecoveryBanner.value).isFalse()
     }
 
     @Test
-    fun newSignInOfAnAccountThatHasAnIdentity() = runTest {
-        // The device starts "not verified", then the person verifies it: recovery is left to them.
-        val setup = aSilentRecoverySetup()
+    fun transientNotVerifiedThenVerifiedOnANewAccount() = runTest {
+        // What a real phone reports for a brand-new account: "not verified" for an instant, then "verified".
+        val setup = aSilentRecoverySetup(hasDevices = Result.success(false))
         setup.onSessionStarted()
         verificationService.emitVerifiedStatus(SessionVerifiedStatus.NotVerified)
         settle()
-        assertThat(setup.holdsBackRecoveryBanner.value).isFalse()
-        assertThat(firstStarts.decided).containsExactly(USER_ID, DEVICE_ID)
+        assertThat(firstStarts.decided).isEmpty()
 
+        verificationService.emitVerifiedStatus(SessionVerifiedStatus.Verified)
+        settle()
+        assertThat(setup.holdsBackRecoveryBanner.value).isTrue()
+        encryptionService.emitRecoveryState(RecoveryState.DISABLED)
+        encryptionService.emitBackupState(BackupState.ENABLED)
+        settle()
+
+        assertThat(enableRecoveryCalls).containsExactly(false to null)
+        assertThat(firstStarts.decided).containsExactly(USER_ID, DEVICE_ID)
+        assertThat(setup.holdsBackRecoveryBanner.value).isFalse()
+    }
+
+    @Test
+    fun existingAccountVerifiedWithAnotherDevice() = runTest {
+        val setup = aSilentRecoverySetup(hasDevices = Result.success(true))
+        setup.onSessionStarted()
+        verificationService.emitVerifiedStatus(SessionVerifiedStatus.NotVerified)
+        settle()
+        verificationService.emitVerifiedStatus(SessionVerifiedStatus.Verified)
+        encryptionService.emitRecoveryState(RecoveryState.DISABLED)
+        encryptionService.emitBackupState(BackupState.ENABLED)
+        settle()
+
+        assertThat(enableRecoveryCalls).isEmpty()
+        assertThat(firstStarts.decided).containsExactly(USER_ID, DEVICE_ID)
+        assertThat(setup.holdsBackRecoveryBanner.value).isFalse()
+    }
+
+    @Test
+    fun existingAccountNotConfirmedReleasesTheBannerAndKeepsWatching() = runTest {
+        val setup = aSilentRecoverySetup()
+        setup.onSessionStarted()
+        verificationService.emitVerifiedStatus(SessionVerifiedStatus.NotVerified)
+        encryptionService.emitRecoveryState(RecoveryState.DISABLED)
+        settle()
+        // Element's banners are not held back while the device waits for its confirmation, and nothing is decided.
+        assertThat(setup.holdsBackRecoveryBanner.value).isFalse()
+        assertThat(firstStarts.decided).isEmpty()
+        assertThat(enableRecoveryCalls).isEmpty()
+
+        // Next start of the app: still undecided, so it keeps watching. Confirmed with the recovery key: recovery is
+        // enabled, nothing to do.
+        val relaunched = aSilentRecoverySetup()
+        relaunched.onSessionStarted()
+        verificationService.emitVerifiedStatus(SessionVerifiedStatus.Verified)
+        encryptionService.emitRecoveryState(RecoveryState.ENABLED)
+        encryptionService.emitBackupState(BackupState.ENABLED)
+        settle()
+        assertThat(enableRecoveryCalls).isEmpty()
+        assertThat(firstStarts.decided).containsExactly(USER_ID, DEVICE_ID)
+    }
+
+    @Test
+    fun verifiedWithRecoveryEnabled() = runTest {
+        verificationService.emitVerifiedStatus(SessionVerifiedStatus.Verified)
+        encryptionService.emitBackupState(BackupState.ENABLED)
+        encryptionService.emitRecoveryState(RecoveryState.ENABLED)
+        val setup = aSilentRecoverySetup()
+        setup.onSessionStarted()
+        settle()
+        assertThat(enableRecoveryCalls).isEmpty()
+        assertThat(firstStarts.decided).containsExactly(USER_ID, DEVICE_ID)
+        assertThat(setup.holdsBackRecoveryBanner.value).isFalse()
+    }
+
+    @Test
+    fun hasDevicesErrorMeansNoSetup() = runTest {
         verificationService.emitVerifiedStatus(SessionVerifiedStatus.Verified)
         encryptionService.emitBackupState(BackupState.ENABLED)
         encryptionService.emitRecoveryState(RecoveryState.DISABLED)
+        val setup = aSilentRecoverySetup(hasDevices = Result.failure(IllegalStateException("keys/query failed")))
+        setup.onSessionStarted()
         settle()
         assertThat(enableRecoveryCalls).isEmpty()
+        assertThat(firstStarts.decided).containsExactly(USER_ID, DEVICE_ID)
+        assertThat(setup.holdsBackRecoveryBanner.value).isFalse()
+    }
 
-        // Nor at the next start of the app.
-        aSilentRecoverySetup().onSessionStarted()
+    @Test
+    fun resetDuringTheWatchSetsUpOnce() = runTest {
+        // An existing account in its first start: "not verified", then the person resets the identity.
+        val setup = aSilentRecoverySetup(hasDevices = Result.success(false))
+        setup.onSessionStarted()
+        verificationService.emitVerifiedStatus(SessionVerifiedStatus.NotVerified)
+        settle()
+        // The reset makes the device verified, recreates the backup, and reports its end.
+        verificationService.emitVerifiedStatus(SessionVerifiedStatus.Verified)
+        encryptionService.emitRecoveryState(RecoveryState.DISABLED)
+        setup.onIdentityReset()
+        encryptionService.emitBackupState(BackupState.ENABLED)
+        settle()
+
+        assertThat(enableRecoveryCalls).containsExactly(false to null)
+        assertThat(firstStarts.decided).containsExactly(USER_ID, DEVICE_ID)
+        assertThat(setup.holdsBackRecoveryBanner.value).isFalse()
+    }
+
+    @Test
+    fun resetReportedWhileTheWatchIsAboutToSetUp() = runTest {
+        // The watch waits for the backup when the reset reports its end: still one setup.
+        val setup = aSilentRecoverySetup(hasDevices = Result.success(false))
+        setup.onSessionStarted()
+        verificationService.emitVerifiedStatus(SessionVerifiedStatus.Verified)
+        encryptionService.emitRecoveryState(RecoveryState.DISABLED)
+        encryptionService.emitBackupState(BackupState.CREATING)
         settle()
         assertThat(enableRecoveryCalls).isEmpty()
+        encryptionService.emitBackupState(BackupState.ENABLED)
+        setup.onIdentityReset()
+        settle()
+
+        assertThat(enableRecoveryCalls).hasSize(1)
+        assertThat(setup.holdsBackRecoveryBanner.value).isFalse()
     }
 
     @Test
@@ -88,6 +195,7 @@ class SilentRecoverySetupTest {
         setup.onSessionStarted()
         settle()
         assertThat(enableRecoveryCalls).isEmpty()
+        assertThat(hasDevicesCalls).isEqualTo(0)
         assertThat(setup.holdsBackRecoveryBanner.value).isFalse()
     }
 
@@ -139,18 +247,6 @@ class SilentRecoverySetupTest {
         settle()
         assertThat(enableRecoveryCalls).isEmpty()
         assertThat(firstStarts.decided).isEmpty()
-    }
-
-    @Test
-    fun recoveryAlreadySetUp() = runTest {
-        verificationService.emitVerifiedStatus(SessionVerifiedStatus.Verified)
-        encryptionService.emitBackupState(BackupState.ENABLED)
-        encryptionService.emitRecoveryState(RecoveryState.ENABLED)
-        val setup = aSilentRecoverySetup()
-        setup.onSessionStarted()
-        settle()
-        assertThat(enableRecoveryCalls).isEmpty()
-        assertThat(setup.holdsBackRecoveryBanner.value).isFalse()
     }
 
     @Test
@@ -236,6 +332,7 @@ class SilentRecoverySetupTest {
         isEnabled: Boolean = true,
         signedInAt: Long? = INSTALLED_AT + 1,
         encryption: FakeEncryptionService = encryptionService,
+        hasDevices: Result<Boolean> = Result.success(false),
     ) = SilentRecoverySetup(
         isEnabled = isEnabled,
         userId = USER_ID,
@@ -245,6 +342,10 @@ class SilentRecoverySetupTest {
         firstStarts = firstStarts,
         signedInAt = { signedInAt },
         appInstalledAt = { INSTALLED_AT },
+        hasDevicesToVerifyAgainst = {
+            hasDevicesCalls++
+            hasDevices
+        },
         sessionCoroutineScope = backgroundScope,
     )
 

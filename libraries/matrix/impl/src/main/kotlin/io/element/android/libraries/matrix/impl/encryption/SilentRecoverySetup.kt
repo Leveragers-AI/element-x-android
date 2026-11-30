@@ -67,6 +67,8 @@ class SilentRecoverySetup(
     private val signedInAt: suspend () -> Long?,
     /** Time the installed version of the app was installed or updated (ms), if known. */
     private val appInstalledAt: suspend () -> Long?,
+    /** Whether the account has another device this one could be verified against (asks the homeserver). */
+    private val hasDevicesToVerifyAgainst: suspend () -> Result<Boolean>,
     private val sessionCoroutineScope: CoroutineScope,
     private val backupWaitMillis: Long = BACKUP_WAIT_MILLIS,
 ) : LeveragersRecoverySetup {
@@ -215,6 +217,10 @@ class DefaultLeveragersRecoverySetup(
                 context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
             }.getOrNull()
         }
+    },
+    hasDevicesToVerifyAgainst = {
+        (matrixClient.encryptionService as? RustEncryptionService)?.hasDevicesToVerifyAgainst()
+            ?: Result.failure(IllegalStateException("No Rust encryption service"))
     },
     sessionCoroutineScope = sessionCoroutineScope,
 )

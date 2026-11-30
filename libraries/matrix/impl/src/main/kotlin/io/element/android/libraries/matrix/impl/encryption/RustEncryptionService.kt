@@ -212,7 +212,8 @@ class RustEncryptionService(
         }
     }
 
-    private suspend fun hasDevicesToVerifyAgainst(): Result<Boolean> = withContext(dispatchers.io) {
+    // Leveragers: internal, for the silent recovery setup (SilentRecoverySetup.kt).
+    internal suspend fun hasDevicesToVerifyAgainst(): Result<Boolean> = withContext(dispatchers.io) {
         runCatchingExceptions {
             service.hasDevicesToVerifyAgainst()
         }.mapFailure {
