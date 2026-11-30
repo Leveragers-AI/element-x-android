@@ -176,7 +176,7 @@ class MainActivity : NodeActivity() {
     override fun onResume() {
         super.onResume()
         Timber.tag(loggerTag.value).d("onResume")
-        // Leveragers: the update file is read again at launch and back in the foreground, at most once an hour.
+        // Leveragers: the update file is read again at launch and back in the foreground, at most once a minute.
         checkForAppUpdate()
     }
 
