@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.LinearGradientShader
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.unit.dp
+import io.element.android.appconfig.LeveragersConfig
 import io.element.android.compound.theme.ElementTheme
 import io.element.android.libraries.designsystem.preview.ElementPreview
 import io.element.android.libraries.designsystem.preview.PreviewsDayNight
@@ -39,6 +40,8 @@ fun OnboardingBackground() {
             .fillMaxSize()
             .background(ElementTheme.colors.bgCanvasDefault)
     ) {
+        // Leveragers: plain background, without Element's green and blue gradient, as in the iOS app.
+        if (LeveragersConfig.HAS_LEVERAGERS_PALETTE) return@Box
         val isLightTheme = ElementTheme.isLightTheme
         Canvas(
             modifier = Modifier
