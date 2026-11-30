@@ -28,6 +28,7 @@ import io.element.android.libraries.htmlrenderer.api.BlockNode
 import io.element.android.libraries.htmlrenderer.api.CodeBlockNode
 import io.element.android.libraries.htmlrenderer.api.DocumentNode
 import io.element.android.libraries.htmlrenderer.api.HeaderNode
+import io.element.android.libraries.htmlrenderer.api.HorizontalRuleNode
 import io.element.android.libraries.htmlrenderer.api.HtmlMessageParser.Companion.INLINE_CODE_ANNOTATION_TAG
 import io.element.android.libraries.htmlrenderer.api.HtmlMessageParser.Companion.LINK_ANNOTATION_TAG
 import io.element.android.libraries.htmlrenderer.api.ListItemNode
@@ -120,6 +121,8 @@ internal class HtmlMessageContentPreviewParam : PreviewParameterProvider<Documen
             nestedList(),
             nestedListWithComplexContents(),
             linkifiedParagraph(),
+            codeBlockWithLanguage(),
+            horizontalRule(),
         )
 
     private fun richParagraph() = document(
@@ -309,6 +312,18 @@ internal class HtmlMessageContentPreviewParam : PreviewParameterProvider<Documen
         HeaderNode(level = 5, text = AnnotatedString("Heading 5")),
         HeaderNode(level = 6, text = AnnotatedString("Heading 6")),
         paragraph(AnnotatedString("Body text under the headings.")),
+    )
+
+    private fun codeBlockWithLanguage() = document(
+        paragraph(AnnotatedString("Run this:")),
+        CodeBlockNode("pip install element\nelement --help", language = "Bash"),
+    )
+
+    private fun horizontalRule() = document(
+        HeaderNode(level = 2, text = AnnotatedString("Summary")),
+        paragraph(AnnotatedString("Before the separator.")),
+        HorizontalRuleNode,
+        paragraph(AnnotatedString("After it.")),
     )
 
     private fun document(vararg blocks: BlockNode) = DocumentNode(blocks.toList().toImmutableList())

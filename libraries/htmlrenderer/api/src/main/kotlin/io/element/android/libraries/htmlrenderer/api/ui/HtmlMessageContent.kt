@@ -89,6 +89,7 @@ import io.element.android.libraries.htmlrenderer.api.BlockNode
 import io.element.android.libraries.htmlrenderer.api.CodeBlockNode
 import io.element.android.libraries.htmlrenderer.api.DocumentNode
 import io.element.android.libraries.htmlrenderer.api.HeaderNode
+import io.element.android.libraries.htmlrenderer.api.HorizontalRuleNode
 import io.element.android.libraries.htmlrenderer.api.HtmlMessageParser.Companion.INLINE_CODE_ANNOTATION_TAG
 import io.element.android.libraries.htmlrenderer.api.HtmlMessageParser.Companion.LINK_ANNOTATION_TAG
 import io.element.android.libraries.htmlrenderer.api.ListNode
@@ -155,7 +156,9 @@ fun HtmlMessageContent(
             isOutgoing = isOutgoing,
         )
     }
-    BlockNodes(nodes = node.children, context = context, modifier = modifier)
+    // Leveragers: a separator spans the message without widening the bubble beyond its widest content.
+    val hasSeparator = remember(node) { LeveragersConfig.HAS_WEB_MESSAGE_FORMATTING && node.containsHorizontalRule() }
+    BlockNodes(nodes = node.children, context = context, modifier = if (hasSeparator) modifier.width(IntrinsicSize.Max) else modifier)
 }
 
 /** Interaction callbacks and state threaded through the render tree. */
@@ -169,6 +172,8 @@ private data class RenderContext(
     val lastBlockNode: BlockNode?,
     val onContentLayoutChange: (ContentAvoidingLayoutData) -> Unit,
     val isOutgoing: Boolean,
+    /** Leveragers: the colour of the text, when not the primary one (in quotes). */
+    val textColor: Color? = null,
 )
 
 internal fun BlockNode.lastBlockNode(): BlockNode? = when (this) {
@@ -178,6 +183,7 @@ internal fun BlockNode.lastBlockNode(): BlockNode? = when (this) {
     is QuoteNode -> this
     is CodeBlockNode -> this
     is HeaderNode -> this
+    is HorizontalRuleNode -> this
 }
 
 @Composable
@@ -190,7 +196,15 @@ private fun BlockNodes(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(BlockSpacing),
     ) {
-        nodes.forEach { BlockNodeView(node = it, context = context) }
+        nodes.forEachIndexed { index, blockNode ->
+            // Leveragers: room above the headings, as on Element Web.
+            val blockModifier = if (LeveragersConfig.HAS_WEB_MESSAGE_FORMATTING && blockNode is HeaderNode && index > 0) {
+                Modifier.padding(top = LeveragersMessageStyle.headingExtraSpaceAbove(blockNode.level, BlockSpacing))
+            } else {
+                Modifier
+            }
+            BlockNodeView(node = blockNode, context = context, modifier = blockModifier)
+        }
     }
 }
 
@@ -213,6 +227,7 @@ private fun BlockNodeView(
         is CodeBlockNode -> CodeBlockView(node = node, modifier = modifier)
         is QuoteNode -> QuoteView(node = node, context = context, modifier = modifier)
         is ListNode -> ListView(node = node, context = context, modifier = modifier)
+        is HorizontalRuleNode -> LeveragersHorizontalRule(modifier = modifier)
     }
 }
 
@@ -255,7 +270,11 @@ private fun HeaderView(
     TextBlock(
         text = node.text,
         inlineContent = node.inlineContent,
-        textStyle = headerTextStyle(node.level),
+        textStyle = if (LeveragersConfig.HAS_WEB_MESSAGE_FORMATTING) {
+            LeveragersMessageStyle.headingTextStyle(node.level)
+        } else {
+            headerTextStyle(node.level)
+        },
         context = context,
         modifier = modifier,
         onTextLayout = { measureLastLine?.invoke(it) }
@@ -279,8 +298,8 @@ private fun TextBlock(
     val hasWebFormatting = LeveragersConfig.HAS_WEB_MESSAGE_FORMATTING
     val linkColor = if (hasWebFormatting) LeveragersMessageStyle.linkColor(context.isOutgoing) else ElementTheme.colors.textLinkExternal
     val linkUnderlineColor = LeveragersMessageStyle.linkUnderlineColor(context.isOutgoing)
-    val codeBackgroundColor = ElementTheme.colors.bgSubtleSecondary
-    val codeBorderColor = ElementTheme.colors.borderInteractiveSecondary
+    val codeBackgroundColor = if (hasWebFormatting) LeveragersMessageStyle.inlineCodeBackground() else ElementTheme.colors.bgSubtleSecondary
+    val codeBorderColor = if (hasWebFormatting) Color.Transparent else ElementTheme.colors.borderInteractiveSecondary
     val styledText = remember(text, linkColor) {
         text.linkify(SpanStyle(color = linkColor))
             .applyLinkStyles(linkColor = linkColor)
@@ -294,7 +313,7 @@ private fun TextBlock(
             .then(if (hasWebFormatting) Modifier.drawLinkUnderlines(styledText, layoutResult, linkUnderlineColor) else Modifier)
             .linkTapHandler(styledText, layoutResult, context),
         style = textStyle,
-        color = ElementTheme.colors.textPrimary,
+        color = context.textColor ?: ElementTheme.colors.textPrimary,
         inlineContent = resolvedInlineContent,
         onTextLayout = { result ->
             layoutResult.value = result
@@ -323,6 +342,20 @@ private fun CodeBlockView(
     val scrollState = rememberScrollState()
     val localClipboard = LocalClipboard.current
     val clipDataLabel = stringResource(CommonStrings.common_code_block)
+    if (LeveragersConfig.HAS_WEB_MESSAGE_FORMATTING) {
+        LeveragersCodeBlock(
+            code = node.code,
+            language = node.language,
+            onLongClick = {
+                coroutineScope.launch {
+                    localClipboard.setClipEntry(ClipEntry(ClipData.newPlainText(clipDataLabel, node.code)))
+                }
+            },
+            onLongClickLabel = stringResource(CommonStrings.action_copy_to_clipboard),
+            modifier = modifier,
+        )
+        return
+    }
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(8.dp))
@@ -399,10 +432,16 @@ private fun QuoteView(
                 .width(2.dp)
                 .fillMaxHeight()
                 .clip(RoundedCornerShape(1.dp))
-                .background(ElementTheme.colors.borderInteractiveSecondary),
+                .background(
+                    if (LeveragersConfig.HAS_WEB_MESSAGE_FORMATTING) LeveragersMessageStyle.quoteBar() else ElementTheme.colors.borderInteractiveSecondary
+                ),
         )
         Spacer(modifier = Modifier.width(8.dp))
-        BlockNodes(nodes = node.children, context = context)
+        BlockNodes(
+            nodes = node.children,
+            // Leveragers: quotes in the web's softer ink.
+            context = if (LeveragersConfig.HAS_WEB_MESSAGE_FORMATTING) context.copy(textColor = LeveragersMessageStyle.quoteText()) else context,
+        )
     }
 }
 
@@ -421,7 +460,7 @@ private fun ListView(
                 Text(
                     text = if (node.ordered) "${node.startIndex + index}." else "•",
                     style = ElementTheme.typography.fontBodyMdRegular,
-                    color = ElementTheme.colors.textPrimary,
+                    color = context.textColor ?: ElementTheme.colors.textPrimary,
                     modifier = Modifier.widthIn(min = ListMarkerWidth),
                     textAlign = if (node.ordered) TextAlign.Start else TextAlign.Center,
                 )

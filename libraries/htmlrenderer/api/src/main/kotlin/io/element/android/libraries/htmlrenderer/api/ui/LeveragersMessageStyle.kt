@@ -7,18 +7,50 @@
 
 package io.element.android.libraries.htmlrenderer.api.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.State
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.isSpecified
+import androidx.compose.ui.unit.sp
 import io.element.android.compound.theme.ElementTheme
+import io.element.android.libraries.designsystem.theme.components.Text
+import io.element.android.libraries.htmlrenderer.api.BlockNode
+import io.element.android.libraries.htmlrenderer.api.CodeBlockNode
+import io.element.android.libraries.htmlrenderer.api.DocumentNode
+import io.element.android.libraries.htmlrenderer.api.HeaderNode
+import io.element.android.libraries.htmlrenderer.api.HorizontalRuleNode
 import io.element.android.libraries.htmlrenderer.api.HtmlMessageParser.Companion.LINK_ANNOTATION_TAG
+import io.element.android.libraries.htmlrenderer.api.ListNode
+import io.element.android.libraries.htmlrenderer.api.ParagraphNode
+import io.element.android.libraries.htmlrenderer.api.QuoteNode
 
 /**
  * Leveragers: the look of formatted messages, matching the message styles of our Element Web `config.json` (v11), as
@@ -26,6 +58,72 @@ import io.element.android.libraries.htmlrenderer.api.HtmlMessageParser.Companion
  * colours otherwise.
  */
 internal object LeveragersMessageStyle {
+    private val navy = Color(0xFF0F1627)
+
+    @Composable
+    @ReadOnlyComposable
+    private fun lightOnly(light: Color, otherwise: Color): Color = if (ElementTheme.isLightTheme) light else otherwise
+
+    @Composable
+    @ReadOnlyComposable
+    fun codeBlockBackground(): Color = lightOnly(Color.White, ElementTheme.colors.bgSubtleSecondary)
+
+    @Composable
+    @ReadOnlyComposable
+    fun codeBlockBorder(): Color = lightOnly(navy.copy(alpha = 0.1f), ElementTheme.colors.borderInteractiveSecondary)
+
+    @Composable
+    @ReadOnlyComposable
+    fun codeBlockLabel(): Color = lightOnly(navy.copy(alpha = 0.5f), ElementTheme.colors.textSecondary)
+
+    @Composable
+    @ReadOnlyComposable
+    fun inlineCodeBackground(): Color = lightOnly(navy.copy(alpha = 0.07f), ElementTheme.colors.bgSubtleSecondary)
+
+    @Composable
+    @ReadOnlyComposable
+    fun horizontalRule(): Color = lightOnly(navy.copy(alpha = 0.12f), ElementTheme.colors.borderInteractiveSecondary)
+
+    @Composable
+    @ReadOnlyComposable
+    fun quoteText(): Color = lightOnly(Color(0xFF4A5468), ElementTheme.colors.textSecondary)
+
+    @Composable
+    @ReadOnlyComposable
+    fun quoteBar(): Color = lightOnly(navy.copy(alpha = 0.18f), ElementTheme.colors.textSecondary)
+
+    /** The size of a heading relative to the body text, as on the web. */
+    fun headingScale(level: Int): Float = when (level) {
+        1 -> 1.4f
+        2 -> 1.25f
+        3, 4 -> 1.08f
+        else -> 1f
+    }
+
+    /** Headings at the web's scale of the body text, semibold and slightly tightened. */
+    @Composable
+    @ReadOnlyComposable
+    fun headingTextStyle(level: Int): TextStyle {
+        val body = LocalTextStyle.current
+        val scale = headingScale(level)
+        return body.copy(
+            fontSize = body.fontSize * scale,
+            lineHeight = if (body.lineHeight.isSpecified) body.lineHeight * scale else body.lineHeight,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = (-0.01).em,
+        )
+    }
+
+    /** The room above a heading, 0.7 times its size as on the web, on top of the spacing between blocks. */
+    @Composable
+    @ReadOnlyComposable
+    fun headingExtraSpaceAbove(level: Int, blockSpacing: Dp): Dp {
+        val body = LocalTextStyle.current
+        val fontSize = if (body.fontSize.isSpecified) body.fontSize * headingScale(level) else 16.sp * headingScale(level)
+        val space = with(LocalDensity.current) { (fontSize * 0.7f).toDp() }
+        return (space - blockSpacing).coerceAtLeast(0.dp)
+    }
+
     /** Links in our own bubbles are blue, as on the web; elsewhere they keep the navy text colour. */
     @Composable
     @ReadOnlyComposable
@@ -78,4 +176,75 @@ internal fun Modifier.drawLinkUnderlines(
             )
         }
     }
+}
+
+/**
+ * Leveragers: a code block on a plain card with a fine border, its language above the code, as on Element Web.
+ * Long lines scroll sideways; a long press copies the code.
+ */
+@Composable
+internal fun LeveragersCodeBlock(
+    code: String,
+    language: String?,
+    onLongClick: () -> Unit,
+    onLongClickLabel: String,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(12.dp)
+    Column(
+        modifier = modifier
+            .clip(shape)
+            .background(LeveragersMessageStyle.codeBlockBackground())
+            .border(width = 1.dp, color = LeveragersMessageStyle.codeBlockBorder(), shape = shape)
+            .combinedClickable(
+                interactionSource = null,
+                indication = ripple(focusRingShape = shape),
+                onClick = {},
+                onLongClick = onLongClick,
+                onLongClickLabel = onLongClickLabel,
+            )
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (language != null) {
+            Text(
+                text = language,
+                style = ElementTheme.typography.fontBodyXsMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = LeveragersMessageStyle.codeBlockLabel(),
+            )
+        }
+        val codeStyle = ElementTheme.typography.fontBodySmRegular
+        Text(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            text = code,
+            // Airier lines, as on the web.
+            style = codeStyle.copy(
+                fontFamily = FontFamily.Monospace,
+                lineHeight = if (codeStyle.lineHeight.isSp) (codeStyle.lineHeight.value + 4).sp else codeStyle.lineHeight,
+            ),
+            color = ElementTheme.colors.textPrimary,
+            softWrap = false,
+        )
+    }
+}
+
+/** Leveragers: a separator (`<hr>`), a fine line across the message as on Element Web. */
+@Composable
+internal fun LeveragersHorizontalRule(modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp)
+            .height(1.dp)
+            .background(LeveragersMessageStyle.horizontalRule())
+    )
+}
+
+/** Whether the message holds a separator, at any depth. */
+internal fun BlockNode.containsHorizontalRule(): Boolean = when (this) {
+    is HorizontalRuleNode -> true
+    is DocumentNode -> children.any { it.containsHorizontalRule() }
+    is QuoteNode -> children.any { it.containsHorizontalRule() }
+    is ListNode -> items.any { item -> item.children.any { it.containsHorizontalRule() } }
+    is ParagraphNode, is HeaderNode, is CodeBlockNode -> false
 }

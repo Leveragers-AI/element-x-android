@@ -8,6 +8,7 @@
 
 package io.element.android.libraries.matrix.ui.messages
 
+import io.element.android.appconfig.LeveragersConfig
 import io.element.android.libraries.matrix.api.permalink.PermalinkData
 import io.element.android.libraries.matrix.api.permalink.PermalinkParser
 import io.element.android.libraries.matrix.api.timeline.item.event.FormattedBody
@@ -100,4 +101,11 @@ private object CustomHtmlToDomParser {
         )
         .addAttributes("a", "href", "data-mention-type", "contenteditable")
         .addAttributes("ol", "start")
+        .apply {
+            // Leveragers: separators and the language of code blocks, styled like on Element Web.
+            if (LeveragersConfig.HAS_WEB_MESSAGE_FORMATTING) {
+                addTags("hr")
+                addAttributes("code", "class")
+            }
+        }
 }

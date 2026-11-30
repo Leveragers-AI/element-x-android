@@ -14,6 +14,7 @@ import androidx.compose.ui.text.font.FontWeight
 import com.google.common.truth.Truth.assertThat
 import io.element.android.libraries.htmlrenderer.api.CodeBlockNode
 import io.element.android.libraries.htmlrenderer.api.HeaderNode
+import io.element.android.libraries.htmlrenderer.api.HorizontalRuleNode
 import io.element.android.libraries.htmlrenderer.api.HtmlMessageParser
 import io.element.android.libraries.htmlrenderer.api.ListNode
 import io.element.android.libraries.htmlrenderer.api.MentionNodeContent
@@ -127,6 +128,20 @@ class DefaultHtmlMessageParserTest : RobolectricTest() {
         val document = parse("<pre><code>val x = 1\nval y = 2</code></pre>")
         val codeBlock = document.children.single() as CodeBlockNode
         assertThat(codeBlock.code).isEqualTo("val x = 1\nval y = 2")
+    }
+
+    @Test
+    fun `Leveragers - a code block keeps the name of its language, as on Element Web`() {
+        val named = parse("""<pre><code class="language-python">print(1)</code></pre>""").children.single() as CodeBlockNode
+        val unnamed = parse("""<pre><code class="language-kotlin">val x = 1</code></pre>""").children.single() as CodeBlockNode
+        assertThat(named.language).isEqualTo("Python")
+        assertThat(unnamed.language).isNull()
+    }
+
+    @Test
+    fun `Leveragers - a separator becomes a HorizontalRuleNode between its blocks`() {
+        val document = parse("<p>Before</p><hr><p>After</p>")
+        assertThat(document.children.map { it::class }).containsExactly(ParagraphNode::class, HorizontalRuleNode::class, ParagraphNode::class).inOrder()
     }
 
     @Test

@@ -19,6 +19,7 @@ import io.element.android.libraries.htmlrenderer.api.BlockNode
 import io.element.android.libraries.htmlrenderer.api.CodeBlockNode
 import io.element.android.libraries.htmlrenderer.api.DocumentNode
 import io.element.android.libraries.htmlrenderer.api.HeaderNode
+import io.element.android.libraries.htmlrenderer.api.HorizontalRuleNode
 import io.element.android.libraries.htmlrenderer.api.HtmlMessageParser
 import io.element.android.libraries.htmlrenderer.api.HtmlMessageParser.Companion.INLINE_CODE_ANNOTATION_TAG
 import io.element.android.libraries.htmlrenderer.api.HtmlMessageParser.Companion.LINK_ANNOTATION_TAG
@@ -86,12 +87,21 @@ class DefaultHtmlMessageParser(
 
     private fun parseBlock(element: Element): BlockNode? = when (val tag = element.tagName()) {
         TAG_P -> buildParagraph(element.childNodes())
-        TAG_PRE -> CodeBlockNode(code = element.wholeText().trimEnd('\n'))
+        TAG_PRE -> CodeBlockNode(code = element.wholeText().trimEnd('\n'), language = codeLanguage(element))
+        TAG_HR -> HorizontalRuleNode
         TAG_BLOCKQUOTE -> QuoteNode(children = parseBlocks(element))
         TAG_UL -> buildList(element, ordered = false)
         TAG_OL -> buildList(element, ordered = true)
         in HEADER_TAGS -> buildHeader(element, level = tag.removePrefix("h").toInt())
         else -> null
+    }
+
+    /** Leveragers: the name Element Web shows above a code block, from the `language-…` class of its `<code>`. */
+    private fun codeLanguage(pre: Element): String? {
+        val code = pre.children().firstOrNull { it.tagName() == TAG_CODE } ?: return null
+        return code.classNames()
+            .firstNotNullOfOrNull { className -> className.removePrefix(LANGUAGE_CLASS_PREFIX).takeIf { it != className } }
+            ?.let { CODE_LANGUAGE_NAMES[it.lowercase()] }
     }
 
     private fun buildList(element: Element, ordered: Boolean): ListNode {
@@ -240,10 +250,11 @@ private fun Element.isBlockLevel(): Boolean = tagName() in BLOCK_TAGS
 
 private val HEADER_TAGS = setOf("h1", "h2", "h3", "h4", "h5", "h6")
 
-private val BLOCK_TAGS = setOf(TAG_P, TAG_PRE, TAG_BLOCKQUOTE, TAG_UL, TAG_OL) + HEADER_TAGS
+private val BLOCK_TAGS = setOf(TAG_P, TAG_PRE, TAG_BLOCKQUOTE, TAG_UL, TAG_OL, TAG_HR) + HEADER_TAGS
 
 private const val TAG_P = "p"
 private const val TAG_PRE = "pre"
+private const val TAG_HR = "hr"
 private const val TAG_BLOCKQUOTE = "blockquote"
 private const val TAG_UL = "ul"
 private const val TAG_OL = "ol"
@@ -262,3 +273,25 @@ private const val TAG_A = "a"
 private const val TAG_MX_REPLY = "mx-reply"
 
 private const val MENTION_ID_PREFIX = "mention_"
+
+private const val LANGUAGE_CLASS_PREFIX = "language-"
+
+/** Leveragers: the languages Element Web names above a code block, by the name of their `language-…` class. */
+private val CODE_LANGUAGE_NAMES = mapOf(
+    "bash" to "Bash",
+    "sh" to "Shell",
+    "shell" to "Shell",
+    "json" to "JSON",
+    "python" to "Python",
+    "javascript" to "JavaScript",
+    "js" to "JavaScript",
+    "typescript" to "TypeScript",
+    "ts" to "TypeScript",
+    "yaml" to "YAML",
+    "yml" to "YAML",
+    "sql" to "SQL",
+    "html" to "HTML",
+    "xml" to "XML",
+    "css" to "CSS",
+    "diff" to "Diff",
+)

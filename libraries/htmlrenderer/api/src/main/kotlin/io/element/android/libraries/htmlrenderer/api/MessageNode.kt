@@ -69,11 +69,22 @@ data class HeaderNode(
 /**
  * A preformatted code block (`<pre>`). Rendered in a monospaced, horizontally
  * scrollable container. The text is kept raw: no inline styling is applied inside it.
+ *
+ * @property code the raw text of the code.
+ * @property language Leveragers: the name of the language of the code, from the `language-…` class of its `<code>`, shown
+ * above it as on Element Web; null for a language the web doesn't name either.
  */
 @Immutable
 data class CodeBlockNode(
     val code: String,
+    val language: String? = null,
 ) : BlockNode
+
+/**
+ * Leveragers: a separator (`<hr>`), drawn as a fine line across the message as on Element Web.
+ */
+@Immutable
+data object HorizontalRuleNode : BlockNode
 
 /**
  * A block quote (`<blockquote>`). Quotes can nest and can contain any block content.
