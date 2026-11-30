@@ -8,4 +8,7 @@
     <string name="leveragers_sign_in_continue">"Continue"</string>
     <string name="leveragers_sign_in_invalid_email">"Enter a valid email address."</string>
     <string name="leveragers_sign_in_front_door_error">"Can't reach sign-in. Check your connection and try again."</string>
+    <string name="leveragers_sign_in_message">"Sign in with your email address"</string>
+    <string name="leveragers_sign_in_email_placeholder">"Email address"</string>
+    <string name="leveragers_sign_in_brand_tagline">"by Leveragers"</string>
 </resources>
