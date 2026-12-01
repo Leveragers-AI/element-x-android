@@ -67,6 +67,9 @@ class RustEncryptionService(
     private val pendingRecoveryKeyLock = Any()
     private var pendingRecoveryKey: SecretStorageKey? = null
 
+    // Leveragers: a sealed copy of each new recovery key goes to the homeserver (RecoveryKeyEscrow.kt).
+    private val recoveryKeyEscrow = RecoveryKeyEscrowLauncher(client, sessionCoroutineScope, dispatchers.io)
+
     override val backupStateStateFlow = combine(
         service.backupStateFlow(),
         syncService.syncState,
@@ -158,6 +161,7 @@ class RustEncryptionService(
             // responsible for scrubbing it. The auto-generated path must retain the key here since
             // that is how it is surfaced to the user.
             enableRecoveryProgressStateFlow.value = EnableRecoveryProgress.Done(if (passphrase != null) "" else key)
+            if (passphrase == null) recoveryKeyEscrow.send(key)
             key
         }.mapFailure {
             it.mapRecoveryException()
@@ -179,7 +183,7 @@ class RustEncryptionService(
             ?: return@withContext Result.failure(IllegalStateException("There is no recovery key to activate"))
         runCatchingExceptions {
             enableRecoveryProgressStateFlow.value = EnableRecoveryProgress.Starting
-            service.enableRecovery(
+            val recoveryKey = service.enableRecovery(
                 waitForBackupsToUpload = false,
                 key = key,
                 progressListener = object : EnableRecoveryProgressListener {
@@ -190,6 +194,8 @@ class RustEncryptionService(
             )
             // The user already has the key, so keep it out of this session-scoped (in-memory) flow.
             enableRecoveryProgressStateFlow.value = EnableRecoveryProgress.Done("")
+            // Leveragers: the key is active from here on, its copy is sent as for the other ways to create one.
+            recoveryKeyEscrow.send(recoveryKey)
             synchronized(pendingRecoveryKeyLock) {
                 if (pendingRecoveryKey === key) pendingRecoveryKey = null
             }
@@ -246,7 +252,8 @@ class RustEncryptionService(
         }
     }
 
-    private suspend fun hasDevicesToVerifyAgainst(): Result<Boolean> = withContext(dispatchers.io) {
+    // Leveragers: internal, for the silent recovery setup (SilentRecoverySetup.kt).
+    internal suspend fun hasDevicesToVerifyAgainst(): Result<Boolean> = withContext(dispatchers.io) {
         runCatchingExceptions {
             service.hasDevicesToVerifyAgainst()
         }.mapFailure {
@@ -256,7 +263,7 @@ class RustEncryptionService(
 
     override suspend fun resetRecoveryKey(): Result<String> = withContext(dispatchers.io) {
         runCatchingExceptions {
-            service.resetRecoveryKey()
+            service.resetRecoveryKey().also(recoveryKeyEscrow::send)
         }.mapFailure {
             it.mapRecoveryException()
         }

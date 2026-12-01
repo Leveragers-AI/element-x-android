@@ -1,5 +1,6 @@
-# Leveragers: sign-in check on an emulator without rebuilding, either with the APK of an earlier run of
-# "Agents by Leveragers (APK)", or with Element's official Element X (control). Screenshots only are published
+# Leveragers: sign-in check on an emulator without rebuilding, either with the emulator test APK of an earlier run of
+# "Agents by Leveragers (APK)" (run with emulator_test: its email screen reads the test front door on the runner), or
+# with Element's official Element X (control). Screenshots only are published
 # (Maestro's own log records the typed text, and artifacts of a public repository are downloadable by anyone
 # signed in to GitHub).
 name: Agents by Leveragers (emulator sign-in)
@@ -13,7 +14,7 @@ on:
         options: [ agents, element-official ]
         default: agents
       apk_run_id:
-        description: Run id of "Agents by Leveragers (APK)" whose APK to test (app = agents)
+        description: Run id of "Agents by Leveragers (APK)", run with emulator_test, whose emulator test APK to test (app = agents)
         type: string
         required: false
       poll_now:
@@ -31,6 +32,10 @@ on:
         default: test
       store_screenshots:
         description: After the sign-in, take the Google Play screenshots (app in French, 1080x1920 phone, clean status bar)
+        type: boolean
+        default: false
+      change_recovery_key:
+        description: After the sign-in, "Change recovery key" in the settings (Agents; the copy of the new key goes to the chat server)
         type: boolean
         default: false
 
@@ -51,7 +56,7 @@ jobs:
         if: ${{ inputs.app == 'agents' }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: agents-apks
+          name: agents-emulator-test-apk
           path: apks
           run-id: ${{ inputs.apk_run_id }}
           github-token: ${{ github.token }}
@@ -86,14 +91,21 @@ jobs:
         continue-on-error: true
         env:
           POLL_NOW: ${{ inputs.poll_now && '1' || '0' }}
+          # Typed in the app's email screen (Agents): the username, no "@", so the app signs in to the pro server
+          # (chat.leveragers.com) without a login hint and the chat page asks for the username (rule of 30/11/2026).
+          APP_EMAIL: ${{ inputs.account == 'review' && 'apple-review' || inputs.email || 'essai-android-1' }}
           TEST_EMAIL: ${{ inputs.account == 'review' && 'apple-review' || inputs.email || 'essai-android-1' }}
           TEST_PASSWORD: ${{ inputs.account == 'review' && secrets.REVIEW_ACCOUNT_PASSWORD || secrets.TEST_ACCOUNT_PASSWORD }}
           STORE_SCREENSHOTS: ${{ inputs.store_screenshots && '1' || '0' }}
+          # Only with the store screenshots of the review account: its identity is confirmed with this key.
+          RECOVERY_KEY: ${{ inputs.account == 'review' && inputs.store_screenshots && secrets.REVIEW_RECOVERY_KEY || '' }}
+          CHANGE_RECOVERY_KEY: ${{ inputs.change_recovery_key && '1' || '0' }}
         with:
           api-level: 33
           arch: x86_64
-          # Google Play refuses screenshots whose long side is more than twice the short side (Pixel 7 Pro: 2.17).
-          profile: ${{ inputs.store_screenshots && 'pixel_2' || 'pixel_7_pro' }}
+          # Google Play refuses screenshots whose long side is more than twice the short side (Pixel 7 Pro: 2.17): the
+          # store screenshots set the display to 1440x2880 (run.sh).
+          profile: pixel_7_pro
           target: google_apis
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true

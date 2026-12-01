@@ -141,8 +141,18 @@ object LeveragersConfig {
      * Whether the start screen opens the sign-in page of our server by itself, once, as a tap on its button would
      * (first launch, or after signing out). Not when adding an account. If the page is closed, the start screen and
      * its button stay there to try again.
+     * Off since 28/11/2026: the start screen asks for the email first (see [SIGNS_IN_WITH_EMAIL]), there is no fixed
+     * server to open.
      */
-    const val OPENS_SIGN_IN_AUTOMATICALLY = true
+    const val OPENS_SIGN_IN_AUTOMATICALLY = false
+
+    /**
+     * Whether the start screen asks for the email address and "Continue" instead of Element's sign-in button. The app
+     * asks our front door (FrontDoorConfig.BASE_URL) for the chat server of the address, then starts Element's own
+     * sign-in on that server with the address as login hint, as a sign-in link would. The last address is remembered
+     * on the device to pre-fill the field.
+     */
+    const val SIGNS_IN_WITH_EMAIL = true
 
     /**
      * Whether creating a room is simplified: the first space the user can add rooms to is selected by default, and the
@@ -157,4 +167,15 @@ object LeveragersConfig {
      * app/src/main/AndroidManifest.xml): Google Play only allows it for calling and alarm apps.
      */
     const val ASKS_FOR_FULL_SCREEN_NOTIFICATIONS = false
+
+    /**
+     * Public key to which the app seals a copy of every recovery key it creates, sent to our chat server so that
+     * Leveragers can give the key back to its owner (RecoveryKeyEscrow.kt): P-256, uncompressed point (65 bytes),
+     * base64url without padding. Its private half is only on Leveragers' hub2. Same value as
+     * `leveragers_recovery_key_recipient` in our Element Web's config.json.
+     * With a key, the app also sets up recovery without asking at the first sign-in that creates the account's
+     * encryption identity and after "Reset identity", as our Element Web does (SilentRecoverySetup.kt).
+     * Empty: no copy, no silent setup, the app behaves like Element X.
+     */
+    const val RECOVERY_KEY_RECIPIENT = "BC7DZZ8JpxHe0k_JRmWaGxZJPkDCnVcjen_bMnyRP6gEkl2KoD0TtIQ9K2c3SGQaEyqv2AckbzKLSI7j2Z0PL9c"
 }
