@@ -25,6 +25,10 @@ on:
         description: Username of a throwaway test account (default essai-android-1); its password is TEST_ACCOUNT_PASSWORD
         type: string
         required: false
+      page_email:
+        description: Address typed on the chat sign-in page instead of the username (first sign-in of a new throwaway account, whose first-password window is open)
+        type: string
+        required: false
       account:
         description: Account (test = the TEST_ACCOUNT_* secrets; review = apple-review, the store reviewers' account, password in REVIEW_ACCOUNT_PASSWORD)
         type: choice
@@ -94,7 +98,8 @@ jobs:
           # Typed in the app's email screen (Agents): the username, no "@", so the app signs in to the pro server
           # (chat.leveragers.com) without a login hint and the chat page asks for the username (rule of 30/11/2026).
           APP_EMAIL: ${{ inputs.account == 'review' && 'apple-review' || inputs.email || 'essai-android-1' }}
-          TEST_EMAIL: ${{ inputs.account == 'review' && 'apple-review' || inputs.email || 'essai-android-1' }}
+          # The username again, or the address of a new account: only an address opens the creation of its first password.
+          TEST_EMAIL: ${{ inputs.account == 'review' && 'apple-review' || inputs.page_email || inputs.email || 'essai-android-1' }}
           TEST_PASSWORD: ${{ inputs.account == 'review' && secrets.REVIEW_ACCOUNT_PASSWORD || secrets.TEST_ACCOUNT_PASSWORD }}
           STORE_SCREENSHOTS: ${{ inputs.store_screenshots && '1' || '0' }}
           # Only with the store screenshots of the review account: its identity is confirmed with this key.
