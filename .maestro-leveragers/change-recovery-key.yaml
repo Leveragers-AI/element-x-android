@@ -1,7 +1,9 @@
-# Leveragers: "Change recovery key" in the settings (Settings > Encryption > Change recovery key > Generate), after the
-# sign-in, so that the copy of the new key reaches the chat server (LEVERAGERS.md, "Clé de récupération gardée").
-# The new key is on screen between "Generate" and "Continue": no screenshot there (the artifacts of this public
-# repository are readable by anyone); run.sh closes the app and deletes Maestro's own files of this flow afterwards.
+# Leveragers: "Change recovery key" in the settings (Settings > Encryption > Change recovery key), after the sign-in,
+# so that the copy of the new key reaches the chat server (LEVERAGERS.md, "Clé de récupération gardée").
+# Since Element v26.11.1 the new key is shown at once and becomes active when its owner confirms having saved it
+# ("Continue", then "Continue" in the dialog): that second step sends the copy.
+# The new key is on screen until the key is active: no screenshot there (the artifacts of this public repository are
+# readable by anyone); run.sh closes the app and deletes Maestro's own files of this flow afterwards.
 appId: com.leveragers.agents
 ---
 - extendedWaitUntil:
@@ -18,18 +20,20 @@ appId: com.leveragers.agents
 - takeScreenshot: shots/12-encryption-settings
 - tapOn: "Change recovery key"
 - extendedWaitUntil:
-    visible: "Generate a new recovery key"
-    timeout: 30000
-- takeScreenshot: shots/13-change-recovery-key
-- tapOn: "Generate a new recovery key"
-- extendedWaitUntil:
-    visible: "Save recovery key"
-    timeout: 90000
-- tapOn: "Done"
-- extendedWaitUntil:
-    visible: "Continue"
+    visible: "Save your recovery key somewhere safe"
     timeout: 30000
 - tapOn: "Continue"
+- extendedWaitUntil:
+    visible: "Have you saved your recovery key\\?"
+    timeout: 30000
+- tapOn:
+    text: "Continue"
+    below: "You will not be able to access your new recovery key.*"
+- extendedWaitUntil:
+    visible: "Your new recovery key is now active"
+    timeout: 90000
+- takeScreenshot: shots/13-recovery-key-changed
+- tapOn: "Done"
 - extendedWaitUntil:
     visible: "Change recovery key"
     timeout: 30000
