@@ -41,7 +41,7 @@ appId: ${APP_ID}
 - tapOn:
     id: "submit"
 - extendedWaitUntil:
-    visible: "Ouvrir Element"
+    visible: "Ouvrir l'application"
     timeout: 60000
 - takeScreenshot: shots/04-almost-there
-- tapOn: "Ouvrir Element"
+- tapOn: "Ouvrir l'application"
