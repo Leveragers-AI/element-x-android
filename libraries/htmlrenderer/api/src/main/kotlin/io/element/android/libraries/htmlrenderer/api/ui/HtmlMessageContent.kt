@@ -357,15 +357,10 @@ private fun CodeBlockView(
     val localClipboard = LocalClipboard.current
     val clipDataLabel = stringResource(CommonStrings.common_code_block)
     if (LeveragersConfig.HAS_WEB_MESSAGE_FORMATTING) {
+        // Leveragers: no long press of its own, so that it opens the message menu as on the rest of the message.
         LeveragersCodeBlock(
             code = node.code,
             language = node.language,
-            onLongClick = {
-                coroutineScope.launch {
-                    localClipboard.setClipEntry(ClipEntry(ClipData.newPlainText(clipDataLabel, node.code)))
-                }
-            },
-            onLongClickLabel = stringResource(CommonStrings.action_copy_to_clipboard),
             modifier = modifier,
         )
         return

@@ -9,7 +9,6 @@ package io.element.android.libraries.htmlrenderer.api.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,7 +21,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalTextStyle
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.State
@@ -200,14 +198,13 @@ internal fun Modifier.drawLinkUnderlines(
 
 /**
  * Leveragers: a code block on a plain card with a fine border, its language above the code, as on Element Web.
- * Long lines scroll sideways; a long press copies the code.
+ * Long lines scroll sideways. The block has no click of its own: a long press on it opens the message menu, as on
+ * the rest of the message, and "Copy" is there.
  */
 @Composable
 internal fun LeveragersCodeBlock(
     code: String,
     language: String?,
-    onLongClick: () -> Unit,
-    onLongClickLabel: String,
     modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(12.dp)
@@ -216,13 +213,6 @@ internal fun LeveragersCodeBlock(
             .clip(shape)
             .background(LeveragersMessageStyle.codeBlockBackground())
             .border(width = 1.dp, color = LeveragersMessageStyle.codeBlockBorder(), shape = shape)
-            .combinedClickable(
-                interactionSource = null,
-                indication = ripple(focusRingShape = shape),
-                onClick = {},
-                onLongClick = onLongClick,
-                onLongClickLabel = onLongClickLabel,
-            )
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
