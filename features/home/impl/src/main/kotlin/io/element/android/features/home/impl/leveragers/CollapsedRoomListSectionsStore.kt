@@ -48,8 +48,8 @@ class DefaultCollapsedRoomListSectionsStore(
     private val preferences by lazy { context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE) }
     private val keys by lazy { MutableStateFlow(preferences.getStringSet(client.sessionId.value, null).orEmpty().toSet()) }
 
-    override val collapsedKeys: StateFlow<Set<String>>
-        get() = keys.asStateFlow()
+    // A single read-only view of the keys, built at the first read: the presenter collects it on every recomposition.
+    override val collapsedKeys: StateFlow<Set<String>> by lazy { keys.asStateFlow() }
 
     override suspend fun toggle(key: String) = withContext(dispatchers.io) {
         keys.update { if (key in it) it - key else it + key }
