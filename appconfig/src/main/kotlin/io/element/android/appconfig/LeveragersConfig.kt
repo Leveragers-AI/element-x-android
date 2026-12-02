@@ -119,6 +119,12 @@ object LeveragersConfig {
     const val CLOSES_KEYBOARD_ON_TIMELINE_TAP = true
 
     /**
+     * Whether every row of the room details is separated by a divider. Element only separates its groups of rows,
+     * which, with most groups holding a single row, looks like a few dividers are missing.
+     */
+    const val SEPARATES_EVERY_ROOM_DETAILS_ROW = true
+
+    /**
      * Whether "… is typing" is a bubble with the avatars of the people typing and Element Web's animated dots,
      * without the names (still read by screen readers), as in the iOS app and the Element Web config.
      */
