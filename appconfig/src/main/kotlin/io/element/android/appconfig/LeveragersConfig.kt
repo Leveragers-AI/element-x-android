@@ -125,6 +125,13 @@ object LeveragersConfig {
     const val SEPARATES_EVERY_ROOM_DETAILS_ROW = true
 
     /**
+     * Whether the sign-in screen (with the email field of [SIGNS_IN_WITH_EMAIL]) shows the brand lockup of the home screen
+     * centred above an email field, as in the iOS app, rather than Element's start screen. The developer options open
+     * with a long press on the version, in debug builds only.
+     */
+    const val HAS_BRANDED_SIGN_IN = true
+
+    /**
      * Whether "… is typing" is a bubble with the avatars of the people typing and Element Web's animated dots,
      * without the names (still read by screen readers), as in the iOS app and the Element Web config.
      */

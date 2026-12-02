@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.unit.dp
+import io.element.android.appconfig.LeveragersConfig
 import io.element.android.compound.theme.ElementTheme
 import io.element.android.compound.tokens.generated.CompoundIcons
 import io.element.android.features.login.impl.R
@@ -105,7 +106,20 @@ fun OnBoardingView(
         )
     }
 
-    if (state.isAddingAccount) {
+    val emailSignIn = state.emailSignIn
+    if (LeveragersConfig.HAS_BRANDED_SIGN_IN && emailSignIn != null && !state.isAddingAccount) {
+        // Leveragers: our own sign-in screen, as in the iOS app.
+        Box(modifier = modifier) {
+            LeveragersSignInView(
+                state = state,
+                emailSignIn = emailSignIn,
+                isSigningIn = state.loginModeState.loginMode is AsyncData.Loading,
+                onDeveloperSettingsClick = onDeveloperSettingsClick,
+                onReportProblem = onReportProblem,
+            )
+            loginView()
+        }
+    } else if (state.isAddingAccount) {
         AddOtherAccountScaffold(
             modifier = modifier,
             loginView = loginView,

@@ -52,6 +52,7 @@ import io.element.android.libraries.designsystem.theme.components.Text
 import io.element.android.libraries.designsystem.theme.components.TopAppBar
 import io.element.android.libraries.designsystem.theme.leveragersDisplayTextStyle
 import io.element.android.libraries.ui.strings.CommonStrings
+import io.element.android.libraries.designsystem.R as DesignSystemR
 
 /**
  * Leveragers: the header of the simplified home screen, like our Voice app and the iOS app: the Leveragers logo next
@@ -77,7 +78,7 @@ fun LeveragersHomeTopBar(
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Image(
-                    painter = painterResource(R.drawable.leveragers_logo),
+                    painter = painterResource(DesignSystemR.drawable.leveragers_logo),
                     contentDescription = null,
                     modifier = Modifier
                         .size(26.dp)
