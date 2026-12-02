@@ -25,6 +25,7 @@ import androidx.compose.ui.tooling.preview.PreviewParameter
 import io.element.android.compound.theme.ElementTheme
 import io.element.android.features.messages.impl.timeline.LocalTimelineEventRendererConfig
 import io.element.android.features.messages.impl.timeline.model.event.AN_EMOJI_ONLY_TEXT
+import io.element.android.features.messages.impl.timeline.model.event.LeveragersNoticeStyle
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemTextBasedContent
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemTextBasedContentPreviewParam
 import io.element.android.features.messages.impl.timeline.model.event.aTimelineItemTextContent
@@ -57,7 +58,9 @@ fun TimelineItemTextView(
     // When the new timeline event renderer is enabled and the message has a parsed tree, render it
     // natively with Compose. Otherwise fall back to the legacy rich text editor view below.
     val messageTree = content.messageTree
-    if (LocalTimelineEventRendererConfig.current.isComposeRendererEnabled && messageTree != null) {
+    // Leveragers: a short notice in smaller grey text, as on Element Web.
+    val isShortNotice = LeveragersNoticeStyle.isShortNotice(content)
+    if (LocalTimelineEventRendererConfig.current.isComposeRendererEnabled && messageTree != null && !isShortNotice) {
         Box(modifier.semantics { contentDescription = content.plainText }) {
             HtmlMessageContent(
                 node = messageTree,
@@ -95,10 +98,11 @@ fun TimelineItemTextView(
     }
     val textStyle = when {
         emojiOnly -> ElementTheme.typography.fontHeadingXlRegular
+        isShortNotice -> ElementTheme.typography.fontBodyMdRegular
         else -> ElementTheme.typography.fontBodyLgRegular
     }
     CompositionLocalProvider(
-        LocalContentColor provides ElementTheme.colors.textPrimary,
+        LocalContentColor provides if (isShortNotice) LeveragersNoticeStyle.shortNoticeText() else ElementTheme.colors.textPrimary,
         LocalTextStyle provides textStyle
     ) {
         val text = getTextWithResolvedMentions(content)
