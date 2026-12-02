@@ -18,7 +18,10 @@ import io.element.android.features.home.impl.datasource.RoomListDataSource
 import io.element.android.features.home.impl.datasource.aRoomListRoomSummaryFactory
 import io.element.android.features.home.impl.filters.RoomListFiltersState
 import io.element.android.features.home.impl.filters.aRoomListFiltersState
+import io.element.android.features.home.impl.leveragers.CollapsedRoomListSectionsStore
+import io.element.android.features.home.impl.leveragers.FakeCollapsedRoomListSectionsStore
 import io.element.android.features.home.impl.leveragers.FakeWebRoomListSectionsLoader
+import io.element.android.features.home.impl.leveragers.RoomListSection
 import io.element.android.features.home.impl.leveragers.WebRoomListSectionsLoader
 import io.element.android.features.home.impl.model.createRoomListRoomSummary
 import io.element.android.features.home.impl.search.RoomListSearchEvent
@@ -96,6 +99,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
@@ -252,6 +256,22 @@ class RoomListPresenterTest {
             // The silent setup failed: Element's banner, as usual.
             leveragersRecoverySetup.holdsBackRecoveryBanner.value = false
             assertThat(awaitItem().contentAsRooms().securityBannerState).isEqualTo(SecurityBannerState.SetUpRecovery)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `present - Leveragers - a section is collapsed and expanded again, remembered for the home screen`() = runTest {
+        val store = FakeCollapsedRoomListSectionsStore()
+        val presenter = createRoomListPresenter(collapsedRoomListSectionsStore = store)
+        presenter.test {
+            val state = awaitItem()
+            state.eventSink(RoomListEvent.ToggleSection(RoomListSection.Kind.Favourites))
+            runCurrent()
+            assertThat(store.collapsedKeys.value).containsExactly("home|m.favourite")
+            state.eventSink(RoomListEvent.ToggleSection(RoomListSection.Kind.Favourites))
+            runCurrent()
+            assertThat(store.collapsedKeys.value).isEmpty()
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -814,6 +834,7 @@ class RoomListPresenterTest {
         markRoomAsRead: MarkRoomAsRead? = null,
         sessionStore: SessionStore = InMemorySessionStore(),
         webRoomListSectionsLoader: WebRoomListSectionsLoader = FakeWebRoomListSectionsLoader(),
+        collapsedRoomListSectionsStore: CollapsedRoomListSectionsStore = FakeCollapsedRoomListSectionsStore(),
         leveragersRecoverySetup: LeveragersRecoverySetup = FakeLeveragersRecoverySetup(),
     ) = RoomListPresenter(
         client = client,
@@ -849,6 +870,7 @@ class RoomListPresenterTest {
         featureFlagService = featureFlagService,
         sessionStore = sessionStore,
         webRoomListSectionsLoader = webRoomListSectionsLoader,
+        collapsedRoomListSectionsStore = collapsedRoomListSectionsStore,
         leveragersRecoverySetup = leveragersRecoverySetup,
     )
 }

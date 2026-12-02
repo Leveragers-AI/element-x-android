@@ -22,6 +22,7 @@ import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.push.api.battery.BatteryOptimizationState
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.ImmutableSet
+import kotlinx.collections.immutable.persistentSetOf
 
 data class RoomListState(
     val contextMenu: ContextMenu,
@@ -81,5 +82,7 @@ sealed interface RoomListContentState {
         val showAllActivity: Boolean,
         // Leveragers: the rooms grouped into the sections of Element Web, or null for a flat list.
         val sections: ImmutableList<RoomListSection>? = null,
+        // Leveragers: the sections showing only their title.
+        val collapsedSections: ImmutableSet<RoomListSection.Kind> = persistentSetOf(),
     ) : RoomListContentState
 }

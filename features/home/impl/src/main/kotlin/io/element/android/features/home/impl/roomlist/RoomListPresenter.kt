@@ -31,6 +31,7 @@ import io.element.android.features.announcement.api.AnnouncementService
 import io.element.android.features.home.impl.datasource.RoomListDataSource
 import io.element.android.features.home.impl.filters.RoomListFiltersState
 import io.element.android.features.home.impl.filters.into
+import io.element.android.features.home.impl.leveragers.CollapsedRoomListSectionsStore
 import io.element.android.features.home.impl.leveragers.RoomListSection
 import io.element.android.features.home.impl.leveragers.WebRoomListSections
 import io.element.android.features.home.impl.leveragers.WebRoomListSectionsLoader
@@ -68,6 +69,7 @@ import io.element.android.services.analytics.api.AnalyticsService
 import io.element.android.services.analytics.api.watchers.AnalyticsColdStartWatcher
 import io.element.android.services.analyticsproviders.api.trackers.captureInteraction
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.ImmutableSet
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableSet
 import kotlinx.coroutines.CoroutineScope
@@ -108,6 +110,7 @@ class RoomListPresenter(
     private val featureFlagService: FeatureFlagService,
     private val sessionStore: SessionStore,
     private val webRoomListSectionsLoader: WebRoomListSectionsLoader,
+    private val collapsedRoomListSectionsStore: CollapsedRoomListSectionsStore,
     private val leveragersRecoverySetup: LeveragersRecoverySetup,
 ) : Presenter<RoomListState> {
     private val encryptionService = client.encryptionService
@@ -152,6 +155,12 @@ class RoomListPresenter(
             featureFlagService.isFeatureEnabledFlow(ShowAllActivityInRoomListFeature).collect { value = it }
         }
 
+        // Leveragers: the sections collapsed on this device, for the space shown (the first one, as on the web).
+        val homeSpaceId by remember {
+            client.spaceService.spaceFiltersFlow.map { filters -> filters.firstOrNull { it.level == 0 }?.spaceRoom?.roomId?.value }
+        }.collectAsState(initial = null)
+        val collapsedSectionKeys by collapsedRoomListSectionsStore.collapsedKeys.collectAsState()
+
         fun handleEvent(event: RoomListEvent) {
             when (event) {
                 is RoomListEvent.UpdateVisibleRange -> coroutineScope.launch {
@@ -166,6 +175,9 @@ class RoomListPresenter(
                     announcementService.onAnnouncementDismissed(Announcement.SwipeAvatarToSwitchAccount)
                 }
                 RoomListEvent.ToggleSearchResults -> searchState.eventSink(RoomListSearchEvent.ToggleSearchVisibility)
+                is RoomListEvent.ToggleSection -> coroutineScope.launch {
+                    collapsedRoomListSectionsStore.toggle(CollapsedRoomListSectionsStore.collapseKey(homeSpaceId, event.kind))
+                }
                 is RoomListEvent.ShowContextMenu -> {
                     coroutineScope.showContextMenu(event, contextMenu)
                 }
@@ -212,6 +224,8 @@ class RoomListPresenter(
             showSwipeAvatarBanner,
             showUnreadCount,
             showAllActivity,
+            collapsedSectionKeys.toImmutableSet(),
+            homeSpaceId,
         )
 
         return RoomListState(
@@ -276,6 +290,8 @@ class RoomListPresenter(
         showSwipeAvatarBanner: Boolean,
         showUnreadCount: Boolean,
         showAllActivity: Boolean,
+        collapsedSectionKeys: ImmutableSet<String>,
+        homeSpaceId: String?,
     ): RoomListContentState {
         val roomSummaries by produceState(initialValue = AsyncData.Loading()) {
             roomListDataSource.roomSummariesFlow.collect { value = AsyncData.Success(it) }
@@ -314,6 +330,10 @@ class RoomListPresenter(
                     showAllActivity = showAllActivity,
                     seenRoomInvites = seenRoomInvites.toImmutableSet(),
                     sections = sections?.dataOrNull(),
+                    collapsedSections = sections?.dataOrNull().orEmpty()
+                        .map { it.kind }
+                        .filter { CollapsedRoomListSectionsStore.collapseKey(homeSpaceId, it) in collapsedSectionKeys }
+                        .toImmutableSet(),
                 )
             }
         }
