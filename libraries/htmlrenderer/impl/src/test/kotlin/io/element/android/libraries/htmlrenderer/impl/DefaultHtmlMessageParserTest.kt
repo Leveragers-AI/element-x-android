@@ -14,11 +14,13 @@ import androidx.compose.ui.text.font.FontWeight
 import com.google.common.truth.Truth.assertThat
 import io.element.android.libraries.htmlrenderer.api.CodeBlockNode
 import io.element.android.libraries.htmlrenderer.api.HeaderNode
+import io.element.android.libraries.htmlrenderer.api.HorizontalRuleNode
 import io.element.android.libraries.htmlrenderer.api.HtmlMessageParser
 import io.element.android.libraries.htmlrenderer.api.ListNode
 import io.element.android.libraries.htmlrenderer.api.MentionNodeContent
 import io.element.android.libraries.htmlrenderer.api.ParagraphNode
 import io.element.android.libraries.htmlrenderer.api.QuoteNode
+import io.element.android.libraries.htmlrenderer.api.TableNode
 import io.element.android.libraries.matrix.api.core.EventId
 import io.element.android.libraries.matrix.api.core.RoomAlias
 import io.element.android.libraries.matrix.api.core.RoomId
@@ -127,6 +129,30 @@ class DefaultHtmlMessageParserTest : RobolectricTest() {
         val document = parse("<pre><code>val x = 1\nval y = 2</code></pre>")
         val codeBlock = document.children.single() as CodeBlockNode
         assertThat(codeBlock.code).isEqualTo("val x = 1\nval y = 2")
+    }
+
+    @Test
+    fun `Leveragers - a code block keeps the name of its language, as on Element Web`() {
+        val named = parse("""<pre><code class="language-python">print(1)</code></pre>""").children.single() as CodeBlockNode
+        val unnamed = parse("""<pre><code class="language-kotlin">val x = 1</code></pre>""").children.single() as CodeBlockNode
+        assertThat(named.language).isEqualTo("Python")
+        assertThat(unnamed.language).isNull()
+    }
+
+    @Test
+    fun `Leveragers - a separator becomes a HorizontalRuleNode between its blocks`() {
+        val document = parse("<p>Before</p><hr><p>After</p>")
+        assertThat(document.children.map { it::class }).containsExactly(ParagraphNode::class, HorizontalRuleNode::class, ParagraphNode::class).inOrder()
+    }
+
+    @Test
+    fun `Leveragers - a table keeps its header and the cells of its rows`() {
+        val table = parse(
+            "<table><thead><tr><th>Plan</th><th>Price</th></tr></thead>" +
+                "<tbody><tr><td>Starter</td><td><strong>10</strong> €</td></tr><tr><td>Team</td></tr></tbody></table>"
+        ).children.single() as TableNode
+        assertThat(table.header?.map { it.text.text }).containsExactly("Plan", "Price").inOrder()
+        assertThat(table.rows.map { row -> row.map { it.text.text } }).containsExactly(listOf("Starter", "10 €"), listOf("Team")).inOrder()
     }
 
     @Test

@@ -1316,7 +1316,8 @@ class TimelineItemContentMessageFactoryTest : RobolectricTest() {
         htmlConverterTransform: (String) -> CharSequence = { it },
         domConverterTransform: (Document) -> CharSequence = { it.body().html() },
         permalinkParser: FakePermalinkParser = FakePermalinkParser(),
-        featureFlagService: FakeFeatureFlagService = FakeFeatureFlagService(),
+        // Leveragers: the Compose message renderer is on by default, see LeveragersConfig.HAS_WEB_MESSAGE_FORMATTING.
+        featureFlagService: FakeFeatureFlagService = FakeFeatureFlagService(initialState = mapOf(FeatureFlags.NewTimelineEventRenderer.key to false)),
     ) = TimelineItemContentMessageFactory(
         fileSizeFormatter = FakeFileSizeFormatter(),
         fileExtensionExtractor = FileExtensionExtractorWithoutValidation(),

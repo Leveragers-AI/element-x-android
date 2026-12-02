@@ -28,6 +28,7 @@ import io.element.android.libraries.htmlrenderer.api.BlockNode
 import io.element.android.libraries.htmlrenderer.api.CodeBlockNode
 import io.element.android.libraries.htmlrenderer.api.DocumentNode
 import io.element.android.libraries.htmlrenderer.api.HeaderNode
+import io.element.android.libraries.htmlrenderer.api.HorizontalRuleNode
 import io.element.android.libraries.htmlrenderer.api.HtmlMessageParser.Companion.INLINE_CODE_ANNOTATION_TAG
 import io.element.android.libraries.htmlrenderer.api.HtmlMessageParser.Companion.LINK_ANNOTATION_TAG
 import io.element.android.libraries.htmlrenderer.api.ListItemNode
@@ -37,6 +38,8 @@ import io.element.android.libraries.htmlrenderer.api.MentionDisplayNames
 import io.element.android.libraries.htmlrenderer.api.MentionNodeContent
 import io.element.android.libraries.htmlrenderer.api.ParagraphNode
 import io.element.android.libraries.htmlrenderer.api.QuoteNode
+import io.element.android.libraries.htmlrenderer.api.TableCellNode
+import io.element.android.libraries.htmlrenderer.api.TableNode
 import io.element.android.libraries.htmlrenderer.api.spans.InlineCodeSpanStyle
 import io.element.android.libraries.matrix.api.core.RoomAlias
 import io.element.android.libraries.matrix.api.core.UserId
@@ -120,6 +123,9 @@ internal class HtmlMessageContentPreviewParam : PreviewParameterProvider<Documen
             nestedList(),
             nestedListWithComplexContents(),
             linkifiedParagraph(),
+            codeBlockWithLanguage(),
+            horizontalRule(),
+            table(),
         )
 
     private fun richParagraph() = document(
@@ -309,6 +315,36 @@ internal class HtmlMessageContentPreviewParam : PreviewParameterProvider<Documen
         HeaderNode(level = 5, text = AnnotatedString("Heading 5")),
         HeaderNode(level = 6, text = AnnotatedString("Heading 6")),
         paragraph(AnnotatedString("Body text under the headings.")),
+    )
+
+    private fun codeBlockWithLanguage() = document(
+        paragraph(AnnotatedString("Run this:")),
+        CodeBlockNode("pip install element\nelement --help", language = "Bash"),
+    )
+
+    private fun horizontalRule() = document(
+        HeaderNode(level = 2, text = AnnotatedString("Summary")),
+        paragraph(AnnotatedString("Before the separator.")),
+        HorizontalRuleNode,
+        paragraph(AnnotatedString("After it.")),
+    )
+
+    private fun table() = document(
+        paragraph(AnnotatedString("Plans:")),
+        TableNode(
+            header = persistentListOf(TableCellNode(AnnotatedString("Plan")), TableCellNode(AnnotatedString("Price"))),
+            rows = persistentListOf(
+                persistentListOf(TableCellNode(AnnotatedString("Starter")), TableCellNode(AnnotatedString("10 €"))),
+                persistentListOf(
+                    TableCellNode(AnnotatedString("Business, with the concierge service and every integration")),
+                    TableCellNode(
+                        buildAnnotatedString {
+                            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("On request") }
+                        }
+                    ),
+                ),
+            ),
+        ),
     )
 
     private fun document(vararg blocks: BlockNode) = DocumentNode(blocks.toList().toImmutableList())

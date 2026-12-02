@@ -139,6 +139,13 @@ object LeveragersConfig {
     const val HAS_WEB_NOTICE_STYLE = true
 
     /**
+     * Whether formatted messages look like on Element Web (config v11), as in the iOS app: underlined links, code
+     * blocks on a card with their language, headings at the web's scale, separators and tables. Uses Element's
+     * Compose message renderer (FeatureFlags.NewTimelineEventRenderer, on by default with this switch).
+     */
+    const val HAS_WEB_MESSAGE_FORMATTING = true
+
+    /**
      * Whether "… is typing" is a bubble with the avatars of the people typing and Element Web's animated dots,
      * without the names (still read by screen readers), as in the iOS app and the Element Web config.
      */

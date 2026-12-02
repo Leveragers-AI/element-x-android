@@ -84,6 +84,7 @@ fun TimelineItemEventContentView(
     eventSink: (TimelineEvent.TimelineItemEvent) -> Unit,
     modifier: Modifier = Modifier,
     onContentLayoutChange: (ContentAvoidingLayoutData) -> Unit = {},
+    isMine: Boolean = false,
 ) {
     val hideMediaContent = remember(eventId, timelineProtectionState.protectionState) {
         timelineProtectionState.hideMediaContent(eventId)
@@ -151,6 +152,7 @@ fun TimelineItemEventContentView(
                     onLinkClick = onLinkClick,
                     onLinkLongClick = onLinkLongClick,
                     onContentLayoutChange = calculatedOnContentLayoutChange,
+                    isMine = isMine,
                 )
                 is TimelineItemUnknownContent -> TimelineItemUnknownView(
                     content = content,
@@ -258,6 +260,7 @@ fun TimelineItemEventContentView(
                 onLinkClick = onLinkClick,
                 onLinkLongClick = onLinkLongClick,
                 onContentLayoutChange = onContentLayoutChange,
+                isMine = isMine,
             )
         }
     }
@@ -272,6 +275,7 @@ private fun CaptionView(
     onLinkLongClick: (Link) -> Unit,
     onContentLayoutChange: (ContentAvoidingLayoutData) -> Unit,
     modifier: Modifier = Modifier,
+    isMine: Boolean = false,
 ) {
     // When the new timeline event renderer is enabled and the caption has a parsed tree, render it
     // natively with Compose. Otherwise fall back to the legacy rich text editor view below.
@@ -292,6 +296,7 @@ private fun CaptionView(
                         )
                     )
                 },
+                isOutgoing = isMine,
             )
         }
     } else {

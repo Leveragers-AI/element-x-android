@@ -8,6 +8,7 @@
 
 package io.element.android.libraries.featureflag.api
 
+import io.element.android.appconfig.LeveragersConfig
 import io.element.android.libraries.core.meta.BuildMeta
 import io.element.android.libraries.core.meta.BuildType
 
@@ -166,7 +167,8 @@ enum class FeatureFlags(
         key = "feature.new_timeline_event_renderer",
         title = "New timeline event renderer",
         description = "Render formatted message bodies natively with Jetpack Compose instead of the rich text editor view.",
-        defaultValue = { false },
+        // Leveragers: on by default, to style messages like on Element Web.
+        defaultValue = { LeveragersConfig.HAS_WEB_MESSAGE_FORMATTING },
         isFinished = false,
         isInLabs = false,
     ),
