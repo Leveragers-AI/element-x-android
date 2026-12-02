@@ -72,7 +72,8 @@ object LeveragersConfig {
 
     /**
      * Whether the app uses the palette of our Element Web theme (LeveragersColors): cream background, navy ink instead
-     * of Element's green, warm grey secondary text, softer message bubbles. Applied to the light theme only.
+     * of Element's green, warm grey secondary text, softer message bubbles, no green and blue gradient
+     * at the bottom of the onboarding, notifications and media gallery screens. Applied to the light theme only.
      */
     const val HAS_LEVERAGERS_PALETTE = true
 
