@@ -36,12 +36,12 @@ sealed interface FormattedDocument {
         val hiddenRowCount: Int,
     ) : FormattedDocument
 
-    /** The formats shown formatted, going by the file's extension. */
     companion object {
         /** A table shows this many rows at most, the rest are counted below it. */
         const val MAXIMUM_ROW_COUNT = 1000
     }
 
+    /** The formats shown formatted, going by the file's extension. */
     enum class Kind(val extensions: Set<String>) {
         MARKDOWN(setOf("md", "markdown", "mdown", "mkd", "mkdn")),
         CSV(setOf("csv")),
