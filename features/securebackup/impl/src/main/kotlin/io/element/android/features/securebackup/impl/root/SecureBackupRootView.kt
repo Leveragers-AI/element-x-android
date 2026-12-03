@@ -15,9 +15,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.unit.dp
+import io.element.android.appconfig.LeveragersConfig
 import io.element.android.compound.theme.ElementTheme
 import io.element.android.features.securebackup.impl.R
 import io.element.android.libraries.architecture.AsyncData
+import io.element.android.libraries.core.extensions.LINK_PLACEHOLDER
+import io.element.android.libraries.core.extensions.removeLinkPlaceholder
 import io.element.android.libraries.designsystem.components.async.AsyncActionView
 import io.element.android.libraries.designsystem.components.dialogs.ErrorDialog
 import io.element.android.libraries.designsystem.components.list.ListItemContent
@@ -61,17 +64,22 @@ fun SecureBackupRootView(
                 )
             },
             supportingContent = {
-                Text(
-                    text = buildAnnotatedStringWithStyledPart(
-                        fullTextRes = R.string.screen_chat_backup_key_backup_description,
-                        coloredTextRes = CommonStrings.action_learn_more,
-                        color = ElementTheme.colors.textPrimary,
-                        underline = false,
-                        bold = true,
-                    ),
-                )
+                if (LeveragersConfig.SHOWS_ELEMENT_HELP_LINKS) {
+                    Text(
+                        text = buildAnnotatedStringWithStyledPart(
+                            fullTextRes = R.string.screen_chat_backup_key_backup_description,
+                            coloredTextRes = CommonStrings.action_learn_more,
+                            color = ElementTheme.colors.textPrimary,
+                            underline = false,
+                            bold = true,
+                        ),
+                    )
+                } else {
+                    // Leveragers: no link to Element's help, the sentence ends without it.
+                    Text(text = stringResource(R.string.screen_chat_backup_key_backup_description, LINK_PLACEHOLDER).removeLinkPlaceholder())
+                }
             },
-            onClick = onLearnMoreClick,
+            onClick = onLearnMoreClick.takeIf { LeveragersConfig.SHOWS_ELEMENT_HELP_LINKS },
         )
 
         // Disable / Enable key storage

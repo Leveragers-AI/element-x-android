@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.unit.dp
+import io.element.android.appconfig.LeveragersConfig
 import io.element.android.compound.theme.ElementTheme
 import io.element.android.compound.tokens.generated.CompoundIcons
 import io.element.android.features.ftue.impl.R
@@ -97,21 +98,24 @@ fun ChooseSelfVerificationModeView(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
-            ) {
-                Text(
-                    modifier = Modifier
-                        .clickable(onClick = onLearnMore)
-                        .padding(vertical = 4.dp, horizontal = 16.dp)
-                        .semantics {
-                            // Note: there is no Role.Link, so we use Role.Button for better accessibility support
-                            role = Role.Button
-                        },
-                    text = stringResource(CommonStrings.action_learn_more),
-                    style = ElementTheme.typography.fontBodyLgMedium
-                )
+            // Leveragers: no link to Element's help.
+            if (LeveragersConfig.SHOWS_ELEMENT_HELP_LINKS) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center,
+                ) {
+                    Text(
+                        modifier = Modifier
+                            .clickable(onClick = onLearnMore)
+                            .padding(vertical = 4.dp, horizontal = 16.dp)
+                            .semantics {
+                                // Note: there is no Role.Link, so we use Role.Button for better accessibility support
+                                role = Role.Button
+                            },
+                        text = stringResource(CommonStrings.action_learn_more),
+                        style = ElementTheme.typography.fontBodyLgMedium
+                    )
+                }
             }
             AccountInfoCard(
                 state = AccountInfoCardState(

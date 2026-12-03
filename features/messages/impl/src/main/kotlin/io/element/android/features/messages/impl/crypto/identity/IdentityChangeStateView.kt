@@ -19,8 +19,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import io.element.android.appconfig.LearnMoreConfig
+import io.element.android.appconfig.LeveragersConfig
 import io.element.android.compound.theme.ElementTheme
 import io.element.android.features.messages.impl.R
+import io.element.android.libraries.core.extensions.LINK_PLACEHOLDER
+import io.element.android.libraries.core.extensions.removeLinkPlaceholder
 import io.element.android.libraries.designsystem.atomic.molecules.ComposerAlertLevel
 import io.element.android.libraries.designsystem.atomic.molecules.ComposerAlertMolecule
 import io.element.android.libraries.designsystem.preview.ElementPreview
@@ -77,13 +80,15 @@ private fun ViolationAlert(
         modifier = modifier,
         avatar = identityChangeViolation.identityRoomMember.avatarData,
         content = buildAnnotatedString {
-            val learnMoreStr = stringResource(CommonStrings.action_learn_more)
+            // Leveragers: no link to Element's help unless enabled, the sentence ends without it.
+            val showsHelpLink = LeveragersConfig.SHOWS_ELEMENT_HELP_LINKS
+            val learnMoreStr = if (showsHelpLink) stringResource(CommonStrings.action_learn_more) else LINK_PLACEHOLDER
             val displayName = identityChangeViolation.identityRoomMember.displayNameOrDefault
             val userIdStr = stringResource(
                 R.string.crypto_identity_change_pin_violation_new_user_id,
                 identityChangeViolation.identityRoomMember.userId,
             )
-            val fullText = stringResource(textId, displayName, userIdStr, learnMoreStr)
+            val fullText = stringResource(textId, displayName, userIdStr, learnMoreStr).let { if (showsHelpLink) it else it.removeLinkPlaceholder() }
             append(fullText)
             val userIdStartIndex = fullText.indexOf(userIdStr)
             addStyle(
@@ -94,6 +99,7 @@ private fun ViolationAlert(
                 end = userIdStartIndex + userIdStr.length,
             )
             val learnMoreStartIndex = fullText.lastIndexOf(learnMoreStr)
+            if (!showsHelpLink || learnMoreStartIndex < 0) return@buildAnnotatedString
             addStyle(
                 style = SpanStyle(
                     textDecoration = TextDecoration.Underline,

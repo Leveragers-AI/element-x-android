@@ -13,7 +13,9 @@ package io.element.android.features.ftue.impl.sessionverification.choosemode
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.AndroidComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.v2.runAndroidComposeUiTest
+import io.element.android.appconfig.LeveragersConfig
 import io.element.android.features.ftue.impl.R
 import io.element.android.libraries.architecture.AsyncData
 import io.element.android.libraries.ui.strings.CommonStrings
@@ -29,6 +31,12 @@ class ChooseSessionVerificationModeViewTest : RobolectricTest() {
     @Config(qualifiers = "h1024dp")
     @Test
     fun `clicking on learn more invokes the expected callback`() = runAndroidComposeUiTest {
+        // Leveragers: no "Learn more" link to Element's help unless enabled.
+        if (!LeveragersConfig.SHOWS_ELEMENT_HELP_LINKS) {
+            setChooseSelfVerificationModeView(aChooseSelfVerificationModeState())
+            onNodeWithText(activity!!.getString(CommonStrings.action_learn_more)).assertDoesNotExist()
+            return@runAndroidComposeUiTest
+        }
         ensureCalledOnce { callback ->
             setChooseSelfVerificationModeView(
                 aChooseSelfVerificationModeState(),
