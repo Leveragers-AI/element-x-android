@@ -69,13 +69,15 @@ internal fun DocumentTablePage(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
+                // Below the viewer's top bar, so that the header sticks right under it rather than behind it.
+                .padding(top = topPadding)
                 .horizontalScroll(rememberScrollState())
                 .width(pageWidth)
                 .fillMaxHeight(),
             contentPadding = PaddingValues(
                 start = PageHorizontalPadding,
                 end = PageHorizontalPadding,
-                top = topPadding + 24.dp,
+                top = 24.dp,
                 bottom = bottomPadding + 24.dp,
             ),
             // The rows' borders overlap, as one fine line between two rows.
