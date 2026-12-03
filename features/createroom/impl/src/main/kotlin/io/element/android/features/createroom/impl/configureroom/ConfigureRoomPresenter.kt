@@ -55,6 +55,7 @@ import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -89,6 +90,9 @@ class ConfigureRoomPresenter(
     // Leveragers: simplified room creation (not for spaces).
     private val showsAccessOptions = isSpace || !LeveragersConfig.HAS_SIMPLIFIED_ROOM_CREATION
 
+    // Leveragers: a room is always created in a space.
+    private val requiresSpace = !isSpace && LeveragersConfig.REQUIRES_A_SPACE_FOR_NEW_ROOMS
+
     @Composable
     override fun present(): ConfigureRoomState {
         val cameraPermissionState = cameraPermissionPresenter.present()
@@ -122,8 +126,10 @@ class ConfigureRoomPresenter(
         }
 
         var spaces by remember { mutableStateOf<ImmutableList<SpaceRoom>>(persistentListOf()) }
+        var isLoadingSpaces by remember { mutableStateOf(true) }
         LaunchedEffect(Unit) {
             spaces = matrixClient.spaceService.editableSpaces().getOrElse { emptyList() }.toImmutableList()
+            isLoadingSpaces = false
             val parentSpace = spaces.find { it.roomId == initialParentSpaceId }
                 // Leveragers: the first space is selected by default.
                 ?: spaces.firstOrNull().takeIf { !showsAccessOptions && dataStore.getCreateRoomConfigFlow().value.parentSpace == null }
@@ -203,6 +209,10 @@ class ConfigureRoomPresenter(
         }
 
         fun createRoom(config: CreateRoomConfig) {
+            if (requiresSpace && config.parentSpace == null) {
+                Timber.w("Not creating a room without a space")
+                return
+            }
             createRoomAction.value = AsyncAction.Uninitialized
             localCoroutineScope.createRoom(config, createRoomAction)
         }
@@ -246,6 +256,8 @@ class ConfigureRoomPresenter(
             spaces = spaces,
             isSpace = isSpace,
             showsAccessOptions = showsAccessOptions,
+            requiresSpace = requiresSpace,
+            isLoadingSpaces = isLoadingSpaces,
             eventSink = ::handleEvent,
         )
     }
@@ -307,16 +319,40 @@ class ConfigureRoomPresenter(
                 Timber.d("Adding room $roomId to parent space ${config.parentSpace.roomId}")
                 // Wait until we receive the power level info for the room, as it's needed to check if it can be added to a space
                 // TODO create some SDK function that does this instead?
-                withTimeoutOrNull(30.seconds) {
+                val hasPowerLevels = withTimeoutOrNull(30.seconds) {
                     matrixClient.getRoomInfoFlow(roomId).first { it.getOrNull()?.roomPowerLevels != null }
-                } ?: error("Did not receive created room power levels for room $roomId, needed for adding it to a space")
+                } != null
 
-                matrixClient.spaceService.addChildToSpace(spaceId = config.parentSpace.roomId, childId = roomId).getOrThrow()
+                if (requiresSpace) {
+                    addToSpaceOrLeave(roomId = roomId, spaceId = config.parentSpace.roomId, hasPowerLevels = hasPowerLevels)
+                } else {
+                    if (!hasPowerLevels) error("Did not receive created room power levels for room $roomId, needed for adding it to a space")
+                    matrixClient.spaceService.addChildToSpace(spaceId = config.parentSpace.roomId, childId = roomId).getOrThrow()
+                }
             }
 
             roomId
         }.runCatchingUpdatingState(createRoomAction)
             .onFailure { Timber.e(it, "Could not create room or add it to parent space ${config.parentSpace?.roomId}") }
+    }
+
+    /**
+     * Leveragers: adds the room to its space, trying again after a failure; a room outside of every space is out of
+     * reach, so it's left when it still couldn't be added.
+     */
+    private suspend fun addToSpaceOrLeave(roomId: RoomId, spaceId: RoomId, hasPowerLevels: Boolean) {
+        if (!hasPowerLevels) {
+            // The power levels may still arrive while trying, so the attempts go ahead.
+            Timber.w("Did not receive created room power levels for room $roomId, trying to add it to space $spaceId anyway")
+        }
+        repeat(ADD_TO_SPACE_ATTEMPTS) { attempt ->
+            if (matrixClient.spaceService.addChildToSpace(spaceId = spaceId, childId = roomId).isSuccess) return
+            Timber.e("Failed to add room $roomId to space $spaceId, attempt ${attempt + 1}")
+            if (attempt < ADD_TO_SPACE_ATTEMPTS - 1) delay(ADD_TO_SPACE_RETRY_DELAY)
+        }
+        matrixClient.getRoom(roomId)?.use { room -> room.leave() }
+            ?.onFailure { Timber.e(it, "Failed to leave room $roomId, created outside of its space") }
+        throw RoomNotAddedToSpaceException()
     }
 
     private suspend fun uploadAvatar(avatarUri: Uri): String {
@@ -330,3 +366,9 @@ class ConfigureRoomPresenter(
         return matrixClient.uploadMedia(MimeTypes.Jpeg, byteArray).getOrThrow()
     }
 }
+
+/** Leveragers: the room couldn't be added to its space, so it was left rather than created outside of every space. */
+class RoomNotAddedToSpaceException : Exception("The room couldn't be added to its space")
+
+private const val ADD_TO_SPACE_ATTEMPTS = 3
+private val ADD_TO_SPACE_RETRY_DELAY = 2.seconds

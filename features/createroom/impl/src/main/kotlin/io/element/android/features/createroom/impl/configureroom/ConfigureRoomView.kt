@@ -52,6 +52,8 @@ import io.element.android.libraries.designsystem.modifiers.clearFocusOnTap
 import io.element.android.libraries.designsystem.preview.ElementPreviewDark
 import io.element.android.libraries.designsystem.preview.ElementPreviewLight
 import io.element.android.libraries.designsystem.preview.PreviewWithLargeHeight
+import io.element.android.libraries.designsystem.theme.components.CircularProgressIndicator
+import io.element.android.libraries.designsystem.theme.components.Icon
 import io.element.android.libraries.designsystem.theme.components.ListItem
 import io.element.android.libraries.designsystem.theme.components.ListSectionHeader
 import io.element.android.libraries.designsystem.theme.components.Scaffold
@@ -92,6 +94,8 @@ fun ConfigureRoomView(
             ConfigureRoomToolbar(
                 isSpace = isSpace,
                 isNextActionEnabled = state.isValid,
+                // Leveragers: the room waits for its space.
+                isWaitingForSpaces = state.isLoadingSpaces && !state.hasSpaceIfRequired,
                 onBackClick = onBackClick,
                 onNextClick = {
                     focusManager.clearFocus()
@@ -128,6 +132,9 @@ fun ConfigureRoomView(
                     selectedSpace = state.config.parentSpace,
                     onSelectSpace = { state.eventSink(ConfigureRoomEvent.SetParentSpace(it)) },
                 )
+            }
+            if (state.hasNoSpaceToCreateIn) {
+                NoSpaceToCreateIn()
             }
             if (state.showsAccessOptions) {
                 RoomJoinRuleOptions(
@@ -170,7 +177,14 @@ fun ConfigureRoomView(
             )
         },
         onSuccess = { onCreateRoomSuccess(it) },
-        errorMessage = { stringResource(if (isSpace) R.string.screen_create_room_error_creating_space else R.string.screen_create_room_error_creating_room) },
+        errorMessage = { error ->
+            when {
+                // Leveragers: the room was left as it couldn't be added to its space.
+                error is RoomNotAddedToSpaceException -> stringResource(R.string.leveragers_create_room_error_adding_to_space)
+                isSpace -> stringResource(R.string.screen_create_room_error_creating_space)
+                else -> stringResource(R.string.screen_create_room_error_creating_room)
+            }
+        },
         onRetry = { state.eventSink(ConfigureRoomEvent.CreateRoom) },
         onErrorDismiss = { state.eventSink(ConfigureRoomEvent.CancelCreateRoom) },
     )
@@ -184,6 +198,7 @@ fun ConfigureRoomView(
 private fun ConfigureRoomToolbar(
     isSpace: Boolean,
     isNextActionEnabled: Boolean,
+    isWaitingForSpaces: Boolean,
     onBackClick: () -> Unit,
     onNextClick: () -> Unit,
 ) {
@@ -191,13 +206,44 @@ private fun ConfigureRoomToolbar(
         titleStr = stringResource(if (isSpace) R.string.screen_create_room_new_space_title else R.string.screen_create_room_new_room_title),
         navigationIcon = { BackButton(onClick = onBackClick) },
         actions = {
-            TextButton(
-                text = stringResource(CommonStrings.action_create),
-                enabled = isNextActionEnabled,
-                onClick = onNextClick,
-            )
+            if (isWaitingForSpaces) {
+                CircularProgressIndicator(
+                    modifier = Modifier
+                        .padding(horizontal = 16.dp)
+                        .size(20.dp),
+                    strokeWidth = 2.dp,
+                )
+            } else {
+                TextButton(
+                    text = stringResource(CommonStrings.action_create),
+                    enabled = isNextActionEnabled,
+                    onClick = onNextClick,
+                )
+            }
         }
     )
+}
+
+/** Leveragers: the user can't add a room to any space, so no room can be created. */
+@Composable
+private fun NoSpaceToCreateIn() {
+    Row(
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = CompoundIcons.ErrorSolid(),
+            contentDescription = null,
+            tint = ElementTheme.colors.iconCriticalPrimary,
+            modifier = Modifier.size(16.dp),
+        )
+        Text(
+            text = stringResource(R.string.leveragers_create_room_no_space),
+            style = ElementTheme.typography.fontBodySmRegular,
+            color = ElementTheme.colors.textCriticalPrimary,
+        )
+    }
 }
 
 @Composable

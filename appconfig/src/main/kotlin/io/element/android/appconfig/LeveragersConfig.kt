@@ -206,4 +206,12 @@ object LeveragersConfig {
      * Empty: no copy, no silent setup, the app behaves like Element X.
      */
     const val RECOVERY_KEY_RECIPIENT = "BC7DZZ8JpxHe0k_JRmWaGxZJPkDCnVcjen_bMnyRP6gEkl2KoD0TtIQ9K2c3SGQaEyqv2AckbzKLSI7j2Z0PL9c"
+
+    /**
+     * Every new room goes in a space, as in the iOS app: a room outside of every space is out of reach for its own
+     * creator. "Create" waits for a space to be chosen (a spinner while the spaces load, a message when there is none to
+     * create in), adding the room to its space is tried 3 times, and a room that still couldn't be added is left.
+     * False: Element creates the room without a space. Spaces themselves are still created without one.
+     */
+    const val REQUIRES_A_SPACE_FOR_NEW_ROOMS = true
 }

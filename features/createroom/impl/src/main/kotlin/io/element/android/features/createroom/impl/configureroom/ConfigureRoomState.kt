@@ -28,9 +28,19 @@ data class ConfigureRoomState(
     val homeserverName: String,
     val availableJoinRules: ImmutableList<JoinRuleItem>,
     val spaces: ImmutableList<SpaceRoom>,
+    // Leveragers: whether the room can only be created in a space, and whether the spaces are still loading.
+    val requiresSpace: Boolean,
+    val isLoadingSpaces: Boolean,
     val eventSink: (ConfigureRoomEvent) -> Unit
 ) {
+    // Leveragers: a room waits for its space when it can't be created outside of one.
+    val hasSpaceIfRequired: Boolean = !requiresSpace || config.parentSpace != null
+
     val isValid: Boolean = config.roomName?.isNotEmpty() == true &&
         (config.visibilityState is RoomVisibilityState.Private || roomAddressValidity == RoomAddressValidity.Valid) &&
-        config.visibilityState.joinRuleItem in availableJoinRules
+        config.visibilityState.joinRuleItem in availableJoinRules &&
+        hasSpaceIfRequired
+
+    // Leveragers: the user can't add a room to any space, so no room can be created.
+    val hasNoSpaceToCreateIn: Boolean = requiresSpace && !isLoadingSpaces && config.parentSpace == null && spaces.isEmpty()
 }
