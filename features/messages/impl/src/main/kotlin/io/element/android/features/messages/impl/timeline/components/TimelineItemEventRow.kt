@@ -87,6 +87,7 @@ import io.element.android.features.messages.impl.timeline.model.TimelineItemThre
 import io.element.android.features.messages.impl.timeline.model.bubble.BubbleState
 import io.element.android.features.messages.impl.timeline.model.event.LeveragersNoticeStyle
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemAttachmentsContent
+import io.element.android.features.messages.impl.timeline.model.event.TimelineItemFileContent
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemGalleryContent
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemImageContent
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemLocationContent
@@ -618,6 +619,10 @@ private fun TimelineItemEventRowContent(
             else -> null
         }
         val noticeBorderColor = LeveragersNoticeStyle.cardBorder().takeIf { LeveragersNoticeStyle.isFormattedNotice(event.content) }
+        // Leveragers: a file is a card on the canvas colour with a fine border, as on Element Web.
+        val isFileCard = LeveragersConfig.HAS_WEB_FILE_CARD && event.content is TimelineItemFileContent
+        val fileCardBubbleColor = ElementTheme.colors.bgCanvasDefault.takeIf { isFileCard }
+        val fileCardBorderColor = LeveragersNoticeStyle.cardBorder().takeIf { isFileCard }
 
         // Message bubble
         val bubbleState = BubbleState(
@@ -645,8 +650,8 @@ private fun TimelineItemEventRowContent(
             interactionSource = interactionSource,
             onClick = onContentClick,
             onLongClick = onLongClick,
-            customBackgroundColor = dangerousContentBubbleColor ?: noticeBubbleColor,
-            borderColor = borderColor ?: noticeBorderColor,
+            customBackgroundColor = dangerousContentBubbleColor ?: noticeBubbleColor ?: fileCardBubbleColor,
+            borderColor = borderColor ?: noticeBorderColor ?: fileCardBorderColor,
         ) {
             MessageEventBubbleContent(
                 event = event,

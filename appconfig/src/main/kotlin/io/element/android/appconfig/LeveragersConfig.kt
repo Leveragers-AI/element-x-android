@@ -206,4 +206,11 @@ object LeveragersConfig {
      * Empty: no copy, no silent setup, the app behaves like Element X.
      */
     const val RECOVERY_KEY_RECIPIENT = "BC7DZZ8JpxHe0k_JRmWaGxZJPkDCnVcjen_bMnyRP6gEkl2KoD0TtIQ9K2c3SGQaEyqv2AckbzKLSI7j2Z0PL9c"
+
+    /**
+     * A file is a card as on Element Web and in the iOS app (`AppSettings.hasWebFileCard`): a sheet whose coloured band
+     * names its type (PDF, MD, CSV…) beside its name and size, on the canvas colour with a fine border instead of a
+     * bubble, every card as wide as a full bubble. Audio files keep Element's look. False: Element's file bubble.
+     */
+    const val HAS_WEB_FILE_CARD = true
 }
