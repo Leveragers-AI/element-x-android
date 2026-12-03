@@ -102,29 +102,36 @@ private fun FormattedDocumentPage(
     val bottomPadding = with(LocalDensity.current) { bottomPaddingInPixels.toDp() }
     // Always light, like the page of a document, whatever the viewer's dark theme.
     ElementTheme(theme = Theme.Light, applySystemBarsUpdate = false) {
-        Box(
-            modifier = modifier
-                .fillMaxSize()
-                .background(DocumentBackground)
-                .verticalScroll(rememberScrollState())
-                .padding(top = topAppBarHeight, bottom = bottomPadding),
-            contentAlignment = Alignment.TopCenter,
-        ) {
-            Box(
-                modifier = Modifier
-                    .widthIn(max = DocumentMaxWidth)
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 24.dp),
+        val pageModifier = modifier
+            .fillMaxSize()
+            .background(DocumentBackground)
+        when (document) {
+            is FormattedDocument.Markdown -> Box(
+                modifier = pageModifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(top = topAppBarHeight, bottom = bottomPadding),
+                contentAlignment = Alignment.TopCenter,
             ) {
-                ProvideTextStyle(ElementTheme.typography.fontBodyLgRegular.copy(color = ElementTheme.colors.textPrimary)) {
-                    when (document) {
-                        is FormattedDocument.Markdown -> HtmlMessageContent(
+                Box(
+                    modifier = Modifier
+                        .widthIn(max = DocumentMaxWidth)
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 24.dp),
+                ) {
+                    ProvideTextStyle(ElementTheme.typography.fontBodyLgRegular.copy(color = ElementTheme.colors.textPrimary)) {
+                        HtmlMessageContent(
                             node = document.node,
                             onLinkClick = { url, _ -> runCatchingExceptions { uriHandler.openUri(url) } },
                         )
                     }
                 }
             }
+            is FormattedDocument.Table -> DocumentTablePage(
+                table = document,
+                topPadding = topAppBarHeight,
+                bottomPadding = bottomPadding,
+                modifier = pageModifier,
+            )
         }
     }
 }
@@ -156,5 +163,11 @@ internal class FormattedDocumentPreviewParam : PreviewParameterProvider<Formatte
                     )
                 )
             ),
+            DelimitedText.table(
+                "Agent;State;Requests;Last run\nWriter;Idle;128;Yesterday\nAnalyst;Running;1 024;Today\n" +
+                    "Assistant;Waiting for the weekly report from the finance team;7;Last week",
+                separator = ';',
+            )!!,
+            DelimitedText.table("Name,Total\n" + (1..1002).joinToString("\n") { "Row $it,$it €" }, separator = ',')!!,
         )
 }

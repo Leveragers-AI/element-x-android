@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Leveragers: our own strings, kept out of the Localazy files.
+  -->
+<resources>
+    <!-- Below a table file shown formatted in the media viewer, when its rows were cut. -->
+    <string name="leveragers_document_rows_not_shown">"Rows not shown: %1$d. Save the file to see them all."</string>
+</resources>

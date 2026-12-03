@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Leveragers: French of values/leveragers.xml.
+  -->
+<resources>
+    <string name="leveragers_document_rows_not_shown">"Lignes non affichées : %1$d. Enregistrez le fichier pour tout voir."</string>
+</resources>
