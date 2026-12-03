@@ -132,6 +132,12 @@ private fun FormattedDocumentPage(
                 bottomPadding = bottomPadding,
                 modifier = pageModifier,
             )
+            is FormattedDocument.JsonTree -> DocumentJsonTreePage(
+                tree = document,
+                topPadding = topAppBarHeight,
+                bottomPadding = bottomPadding,
+                modifier = pageModifier,
+            )
         }
     }
 }
@@ -169,5 +175,8 @@ internal class FormattedDocumentPreviewParam : PreviewParameterProvider<Formatte
                 separator = ';',
             )!!,
             DelimitedText.table("Name,Total\n" + (1..1002).joinToString("\n") { "Row $it,$it €" }, separator = ',')!!,
+            JsonDocument.document(
+                """{"agent": "Writer", "active": true, "runs": [{"day": "Monday", "requests": 12}, {"day": "Tuesday", "requests": 18}], "owner": null}"""
+            )!!,
         )
 }
