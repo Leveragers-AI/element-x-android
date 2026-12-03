@@ -206,4 +206,11 @@ object LeveragersConfig {
      * Empty: no copy, no silent setup, the app behaves like Element X.
      */
     const val RECOVERY_KEY_RECIPIENT = "BC7DZZ8JpxHe0k_JRmWaGxZJPkDCnVcjen_bMnyRP6gEkl2KoD0TtIQ9K2c3SGQaEyqv2AckbzKLSI7j2Z0PL9c"
+
+    /**
+     * Files shown formatted in the media viewer rather than as raw text or as a file to open elsewhere, as in the iOS
+     * app: Markdown with the message styles of Element Web, on a light cream page. Files over 2 MB or not UTF-8 are
+     * shown as Element does. False: Element's viewer.
+     */
+    const val HAS_FORMATTED_DOCUMENTS = true
 }

@@ -10,6 +10,7 @@ package io.element.android.libraries.mediaviewer.impl.local
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import io.element.android.appconfig.LeveragersConfig
 import io.element.android.features.viewfolder.api.TextFileViewer
 import io.element.android.libraries.audio.api.AudioFocus
 import io.element.android.libraries.core.mimetype.MimeTypes
@@ -19,6 +20,9 @@ import io.element.android.libraries.core.mimetype.MimeTypes.isMimeTypeVideo
 import io.element.android.libraries.mediaviewer.api.MediaInfo
 import io.element.android.libraries.mediaviewer.api.local.LocalMedia
 import io.element.android.libraries.mediaviewer.impl.local.audio.MediaAudioView
+import io.element.android.libraries.mediaviewer.impl.local.document.FormattedDocument
+import io.element.android.libraries.mediaviewer.impl.local.document.FormattedDocumentParser
+import io.element.android.libraries.mediaviewer.impl.local.document.FormattedDocumentView
 import io.element.android.libraries.mediaviewer.impl.local.file.MediaFileView
 import io.element.android.libraries.mediaviewer.impl.local.image.MediaImageView
 import io.element.android.libraries.mediaviewer.impl.local.pdf.MediaPdfView
@@ -39,6 +43,68 @@ fun LocalMediaView(
     isUserSelected: Boolean = false,
     localMediaViewState: LocalMediaViewState = rememberLocalMediaViewState(),
     mediaInfo: MediaInfo? = localMedia?.info,
+    formattedDocumentParser: FormattedDocumentParser? = null,
+) {
+    // Leveragers: Markdown files shown formatted, as in the iOS app.
+    val documentKind = mediaInfo?.filename
+        ?.takeIf { LeveragersConfig.HAS_FORMATTED_DOCUMENTS && formattedDocumentParser != null }
+        ?.let(FormattedDocument.Kind::of)
+    if (documentKind != null && formattedDocumentParser != null) {
+        FormattedDocumentView(
+            localMedia = localMedia,
+            kind = documentKind,
+            parser = formattedDocumentParser,
+            bottomPaddingInPixels = bottomPaddingInPixels,
+            modifier = modifier,
+            fallback = { fallbackModifier ->
+                ElementLocalMediaView(
+                    localMedia = localMedia,
+                    bottomPaddingInPixels = bottomPaddingInPixels,
+                    audioFocus = audioFocus,
+                    onClick = onClick,
+                    onOpenWith = onOpenWith,
+                    textFileViewer = textFileViewer,
+                    forPreview = forPreview,
+                    isDisplayed = isDisplayed,
+                    isUserSelected = isUserSelected,
+                    localMediaViewState = localMediaViewState,
+                    mediaInfo = mediaInfo,
+                    modifier = fallbackModifier,
+                )
+            },
+        )
+    } else {
+        ElementLocalMediaView(
+            localMedia = localMedia,
+            bottomPaddingInPixels = bottomPaddingInPixels,
+            audioFocus = audioFocus,
+            onClick = onClick,
+            onOpenWith = onOpenWith,
+            textFileViewer = textFileViewer,
+            forPreview = forPreview,
+            isDisplayed = isDisplayed,
+            isUserSelected = isUserSelected,
+            localMediaViewState = localMediaViewState,
+            mediaInfo = mediaInfo,
+            modifier = modifier,
+        )
+    }
+}
+
+@Composable
+private fun ElementLocalMediaView(
+    localMedia: LocalMedia?,
+    bottomPaddingInPixels: Int,
+    audioFocus: AudioFocus?,
+    onClick: () -> Unit,
+    onOpenWith: (() -> Unit)?,
+    textFileViewer: TextFileViewer,
+    forPreview: Boolean,
+    isDisplayed: Boolean,
+    isUserSelected: Boolean,
+    localMediaViewState: LocalMediaViewState,
+    mediaInfo: MediaInfo?,
+    modifier: Modifier = Modifier,
 ) {
     val mimeType = mediaInfo?.mimeType
     when {
