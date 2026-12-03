@@ -361,6 +361,7 @@ private fun CodeBlockView(
         LeveragersCodeBlock(
             code = node.code,
             language = node.language,
+            isDraft = node.isDraft,
             modifier = modifier,
         )
         return

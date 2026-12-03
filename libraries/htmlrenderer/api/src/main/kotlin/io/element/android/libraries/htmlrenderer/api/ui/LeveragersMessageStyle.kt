@@ -7,43 +7,71 @@
 
 package io.element.android.libraries.htmlrenderer.api.ui
 
+import android.content.ClipData
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasurePolicy
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
 import io.element.android.compound.theme.ElementTheme
+import io.element.android.compound.tokens.generated.CompoundIcons
+import io.element.android.libraries.designsystem.theme.components.Icon
 import io.element.android.libraries.designsystem.theme.components.Text
 import io.element.android.libraries.htmlrenderer.api.BlockNode
 import io.element.android.libraries.htmlrenderer.api.CodeBlockNode
@@ -54,9 +82,14 @@ import io.element.android.libraries.htmlrenderer.api.HtmlMessageParser.Companion
 import io.element.android.libraries.htmlrenderer.api.ListNode
 import io.element.android.libraries.htmlrenderer.api.ParagraphNode
 import io.element.android.libraries.htmlrenderer.api.QuoteNode
+import io.element.android.libraries.htmlrenderer.api.R
 import io.element.android.libraries.htmlrenderer.api.TableCellNode
 import io.element.android.libraries.htmlrenderer.api.TableNode
+import io.element.android.libraries.ui.strings.CommonStrings
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Leveragers: the look of formatted messages, matching the message styles of our Element Web `config.json` (v11), as
@@ -197,43 +230,102 @@ internal fun Modifier.drawLinkUnderlines(
 }
 
 /**
- * Leveragers: a code block on a plain card with a fine border, its language above the code, as on Element Web.
- * Long lines scroll sideways. The block has no click of its own: a long press on it opens the message menu, as on
- * the rest of the message, and "Copy" is there.
+ * Leveragers: a code block on a plain card with a fine border, as on Element Web, its lines wrapping rather than
+ * scrolling sideways. Code keeps its monospaced font with its language and a copy button above it; a draft (an email,
+ * a message, see [CodeBlockNode.isDraft]) reads in the message's font with the copy button below it. The rest of the
+ * block has no click of its own: a long press on it opens the message menu, as on the rest of the message.
  */
 @Composable
 internal fun LeveragersCodeBlock(
     code: String,
     language: String?,
+    isDraft: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(12.dp)
     Column(
         modifier = modifier
+            // As wide as its longest line, within the bubble, so that a short block doesn't span the whole bubble.
+            .width(IntrinsicSize.Max)
             .clip(shape)
             .background(LeveragersMessageStyle.codeBlockBackground())
             .border(width = 1.dp, color = LeveragersMessageStyle.codeBlockBorder(), shape = shape)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (language != null) {
-            Text(
-                text = language,
-                style = ElementTheme.typography.fontBodyXsMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = LeveragersMessageStyle.codeBlockLabel(),
-            )
+        if (!isDraft) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (language != null) {
+                    Text(
+                        text = language,
+                        style = ElementTheme.typography.fontBodyXsMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = LeveragersMessageStyle.codeBlockLabel(),
+                    )
+                }
+                Spacer(modifier = Modifier.weight(1f))
+                CodeBlockCopyButton(code = code)
+            }
         }
-        val codeStyle = ElementTheme.typography.fontBodySmRegular
+        val textStyle = if (isDraft) LocalTextStyle.current else ElementTheme.typography.fontBodySmRegular.copy(fontFamily = FontFamily.Monospace)
+        // Airier lines, as on the web.
+        val extraLineHeight = if (isDraft) 3 else 4
         Text(
-            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxWidth(),
             text = code,
-            // Airier lines, as on the web.
-            style = codeStyle.copy(
-                fontFamily = FontFamily.Monospace,
-                lineHeight = if (codeStyle.lineHeight.isSp) (codeStyle.lineHeight.value + 4).sp else codeStyle.lineHeight,
+            style = textStyle.copy(
+                lineHeight = if (textStyle.lineHeight.isSp) (textStyle.lineHeight.value + extraLineHeight).sp else textStyle.lineHeight,
             ),
             color = ElementTheme.colors.textPrimary,
-            softWrap = false,
+        )
+        if (isDraft) {
+            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                CodeBlockCopyButton(code = code)
+            }
+        }
+    }
+}
+
+/** "Copy", which turns into "Copied" for 2 seconds once tapped. */
+@Composable
+private fun CodeBlockCopyButton(code: String) {
+    val coroutineScope = rememberCoroutineScope()
+    val clipboard = LocalClipboard.current
+    val clipDataLabel = stringResource(CommonStrings.common_code_block)
+    var isCopied by remember { mutableStateOf(false) }
+    LaunchedEffect(isCopied) {
+        if (isCopied) {
+            delay(2.seconds)
+            isCopied = false
+        }
+    }
+    val color = LeveragersMessageStyle.codeBlockLabel()
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .clickable(role = Role.Button) {
+                coroutineScope.launch {
+                    clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(clipDataLabel, code.trim('\n'))))
+                }
+                isCopied = true
+            }
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = if (isCopied) CompoundIcons.Check() else CompoundIcons.Copy(),
+            contentDescription = null,
+            tint = color,
+            modifier = Modifier.size(14.dp),
+        )
+        Text(
+            text = stringResource(if (isCopied) R.string.leveragers_code_block_copied else CommonStrings.action_copy),
+            style = ElementTheme.typography.fontBodyXsMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = color,
         )
     }
 }
@@ -261,89 +353,250 @@ internal fun BlockNode.containsHorizontalRule(): Boolean = when (this) {
 
 /**
  * Leveragers: a table on a white card as on Element Web, its header greyed in small semibold letters and its rows
- * separated by a light line. Each column is as wide as its widest text up to [TableMaxTextWidth], so that long cells
- * wrap; the table scrolls sideways when wider than the bubble. [cell] draws the text of a cell (links, inline code and
- * mentions included) in the given style and colour.
+ * separated by a light line, always within the bubble's width as in the iOS app: the columns share the width when
+ * they're too wide, and each row becomes a card of "column: value" lines when even narrow columns don't fit (see
+ * [LeveragersTableMeasurePolicy]). [cell] draws the text of a cell (links, inline code and mentions included) in the
+ * given style and colour. Accessibility services read the table one row per line, as its cells aren't laid out in order.
  */
 @Composable
 internal fun LeveragersTable(
     node: TableNode,
-    cell: @Composable (TableCellNode, TextStyle, Color) -> Unit,
     modifier: Modifier = Modifier,
+    cell: @Composable (TableCellNode, TextStyle, Color) -> Unit,
 ) {
+    val columnCount = (listOfNotNull(node.header) + node.rows).maxOfOrNull { it.size } ?: 0
+    if (columnCount == 0) return
     val bodyStyle = ElementTheme.typography.fontBodyMdRegular
     val headerStyle = ElementTheme.typography.fontBodySmMedium.copy(fontWeight = FontWeight.SemiBold)
-    val columnWidths = rememberTableColumnWidths(node, bodyStyle, headerStyle)
-    val tableWidth = columnWidths.fold(0.dp) { total, width -> total + width + TableCellHorizontalPadding * 2 }
+    val headerColor = LeveragersMessageStyle.tableHeaderText()
+    val bodyColor = ElementTheme.colors.textPrimary
     val separatorColor = LeveragersMessageStyle.tableRowSeparator()
+    val header = node.header
     val shape = RoundedCornerShape(12.dp)
+    // About 6 characters of the body font, the narrowest column before switching to cards, as on the web.
+    val minTextWidth = with(LocalDensity.current) { (bodyStyle.fontSize * 3.6f).roundToPx() }
+    val measurePolicy = remember(node, columnCount, minTextWidth) {
+        LeveragersTableMeasurePolicy(rowCount = node.rows.size, columnCount = columnCount, hasHeader = header != null, minTextWidth = minTextWidth)
+    }
+    val accessibilityText = remember(node) {
+        (listOfNotNull(node.header) + node.rows).joinToString("\n") { row -> row.joinToString(", ") { it.text.text } }
+    }
 
     @Composable
-    fun TableRow(cells: ImmutableList<TableCellNode>, isHeader: Boolean) {
-        Row(
-            modifier = if (isHeader) Modifier.background(LeveragersMessageStyle.tableHeaderBackground()) else Modifier,
-            verticalAlignment = Alignment.Top,
-        ) {
-            columnWidths.forEachIndexed { column, width ->
-                Box(modifier = Modifier.padding(horizontal = TableCellHorizontalPadding, vertical = TableCellVerticalPadding).width(width)) {
-                    cells.getOrNull(column)?.let {
-                        cell(
-                            it,
-                            if (isHeader) headerStyle else bodyStyle,
-                            if (isHeader) LeveragersMessageStyle.tableHeaderText() else ElementTheme.colors.textPrimary,
-                        )
-                    }
-                }
+    fun Cell(cells: ImmutableList<TableCellNode>, column: Int, isHeader: Boolean) {
+        Box {
+            cells.getOrNull(column)?.let {
+                cell(it, if (isHeader) headerStyle else bodyStyle, if (isHeader) headerColor else bodyColor)
             }
         }
     }
 
-    @Composable
-    fun Separator() {
-        Box(modifier = Modifier.width(tableWidth).height(1.dp).background(separatorColor))
-    }
-
-    Box(
+    Layout(
         modifier = modifier
             .clip(shape)
             .background(LeveragersMessageStyle.codeBlockBackground())
             .border(width = 1.dp, color = LeveragersMessageStyle.codeBlockBorder(), shape = shape)
-    ) {
-        Column(modifier = Modifier.horizontalScroll(rememberScrollState())) {
-            node.header?.let { header ->
-                TableRow(cells = header, isHeader = true)
-                if (node.rows.isNotEmpty()) Separator()
+            .clearAndSetSemantics { contentDescription = accessibilityText },
+        measurePolicy = measurePolicy,
+        content = {
+            Box(modifier = Modifier.background(LeveragersMessageStyle.tableHeaderBackground()))
+            repeat(node.rows.size) {
+                Box(modifier = Modifier.background(separatorColor))
             }
-            node.rows.forEachIndexed { index, row ->
-                TableRow(cells = row, isHeader = false)
-                if (index < node.rows.lastIndex) Separator()
+            if (header != null) {
+                repeat(columnCount) { column -> Cell(header, column, isHeader = true) }
+            }
+            node.rows.forEach { row ->
+                repeat(columnCount) { column -> Cell(row, column, isHeader = false) }
+            }
+            // The column names beside each value of the cards.
+            if (header != null) {
+                repeat(node.rows.size) {
+                    repeat(columnCount) { column -> Cell(header, column, isHeader = true) }
+                }
+            }
+        },
+    )
+}
+
+/**
+ * Leveragers: lays a table out within the width it's given, never wider, as `LeveragersTableLayout` in the iOS app.
+ *
+ * Columns are as wide as their text up to [TABLE_MAX_TEXT_WIDTH]. When they don't fit, the narrow ones keep their width
+ * and the wide ones share the rest, down to [minTextWidth] each; below that each row becomes a card of "column: value"
+ * lines.
+ *
+ * The children, in order: the header's background, one separator per row, the header's cells (if any), the rows' cells
+ * row by row, then (with a header) the column names of the cards, row by row. The children a mode doesn't use are
+ * neither measured nor placed.
+ */
+private class LeveragersTableMeasurePolicy(
+    private val rowCount: Int,
+    private val columnCount: Int,
+    private val hasHeader: Boolean,
+    private val minTextWidth: Int,
+) : MeasurePolicy {
+    private val headerBackgroundIndex = 0
+
+    private fun separatorIndex(row: Int) = 1 + row
+
+    private fun headerCellIndex(column: Int) = 1 + rowCount + column
+
+    private fun dataCellIndex(row: Int, column: Int) = 1 + rowCount + (if (hasHeader) columnCount else 0) + row * columnCount + column
+
+    private fun labelIndex(row: Int, column: Int) = 1 + rowCount + columnCount + rowCount * columnCount + row * columnCount + column
+
+    /** Where each used child goes, given a way to know a child's height at a width (measuring it, or asking it). */
+    private data class Plan(val width: Int, val height: Int, val frames: Map<Int, IntRect>)
+
+    override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
+        val placeables = mutableMapOf<Int, Placeable>()
+        val available = if (constraints.hasBoundedWidth) constraints.maxWidth else null
+        val plan = plan(measurables, available) { index, width ->
+            measurables[index].measure(Constraints(maxWidth = width)).also { placeables[index] = it }.height
+        }
+        // The background and separators fill their frame.
+        val decorations = listOf(headerBackgroundIndex) + (0 until rowCount).map(::separatorIndex)
+        decorations.forEach { index ->
+            plan.frames[index]?.let { frame ->
+                placeables[index] = measurables[index].measure(Constraints.fixed(frame.width, frame.height))
+            }
+        }
+        return layout(plan.width.coerceIn(constraints.minWidth, constraints.maxWidth), plan.height.coerceIn(constraints.minHeight, constraints.maxHeight)) {
+            plan.frames.forEach { (index, frame) ->
+                placeables[index]?.place(frame.left, frame.top)
             }
         }
     }
-}
 
-/** Each column as wide as its widest text, capped; columns after the first are at least 6 characters wide as on the web. */
-@Composable
-private fun rememberTableColumnWidths(node: TableNode, bodyStyle: TextStyle, headerStyle: TextStyle): List<Dp> {
-    val textMeasurer = rememberTextMeasurer()
-    val density = LocalDensity.current
-    return remember(node, bodyStyle, headerStyle, density) {
-        val allRows = listOfNotNull(node.header) + node.rows
-        val columnCount = allRows.maxOfOrNull { it.size } ?: 0
-        val minimumWidth = with(density) { (bodyStyle.fontSize * 6 * 0.6f).toDp() }
-        List(columnCount) { column ->
-            val widestText = allRows.withIndex().maxOfOrNull { (index, cells) ->
-                val text = cells.getOrNull(column)?.text ?: return@maxOfOrNull 0
-                val style = if (index == 0 && node.header != null) headerStyle else bodyStyle
-                textMeasurer.measure(text, style).size.width
-            } ?: 0
-            // A little room for bold or code in the cell.
-            val width = with(density) { (widestText * 1.06f + 2).toDp() }
-            width.coerceAtLeast(if (column == 0) 0.dp else minimumWidth).coerceAtMost(TableMaxTextWidth)
+    override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int =
+        naturalWidths(measurables).sumOf { it + 2 * horizontalPadding() }
+
+    override fun IntrinsicMeasureScope.minIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int =
+        minOf(maxIntrinsicWidth(measurables, height), minTextWidth + 2 * horizontalPadding())
+
+    override fun IntrinsicMeasureScope.minIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int =
+        plan(measurables, width.takeIf { it != Constraints.Infinity }) { index, textWidth -> measurables[index].minIntrinsicHeight(textWidth) }.height
+
+    override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int =
+        minIntrinsicHeight(measurables, width)
+
+    private fun Density.horizontalPadding() = TABLE_CELL_HORIZONTAL_PADDING.roundToPx()
+
+    private fun Density.naturalWidths(measurables: List<IntrinsicMeasurable>): List<Int> {
+        val maxTextWidth = TABLE_MAX_TEXT_WIDTH.roundToPx()
+        return List(columnCount) { column ->
+            val indices = (if (hasHeader) listOf(headerCellIndex(column)) else emptyList()) + (0 until rowCount).map { dataCellIndex(it, column) }
+            val widest = indices.maxOfOrNull { measurables[it].maxIntrinsicWidth(Constraints.Infinity) } ?: 0
+            widest.coerceAtLeast(if (column == 0) 0 else minTextWidth).coerceAtMost(maxTextWidth)
         }
+    }
+
+    private fun Density.plan(measurables: List<IntrinsicMeasurable>, width: Int?, heightOf: (index: Int, width: Int) -> Int): Plan {
+        val naturalWidths = naturalWidths(measurables)
+        val padding = 2 * horizontalPadding()
+        val naturalTotal = naturalWidths.sumOf { it + padding }
+        val available = width ?: naturalTotal
+        if (naturalTotal <= available) return gridPlan(naturalWidths, heightOf)
+
+        // Narrow columns keep their width, the wide ones share what's left equally, as long as that's enough text.
+        val textWidth = available - columnCount * padding
+        val sharedColumns = naturalWidths.indices.toMutableSet()
+        while (sharedColumns.isNotEmpty()) {
+            val fixedWidth = naturalWidths.indices.filterNot { it in sharedColumns }.sumOf { naturalWidths[it] }
+            val share = (textWidth - fixedWidth) / sharedColumns.size
+            val narrowColumns = sharedColumns.filter { naturalWidths[it] <= share }
+            if (narrowColumns.isNotEmpty()) {
+                sharedColumns.removeAll(narrowColumns.toSet())
+                continue
+            }
+            if (share < minTextWidth) return cardsPlan(measurables, available, heightOf)
+            return gridPlan(naturalWidths.mapIndexed { column, natural -> if (column in sharedColumns) share else natural }, heightOf)
+        }
+        return gridPlan(naturalWidths, heightOf)
+    }
+
+    private fun Density.gridPlan(textWidths: List<Int>, heightOf: (index: Int, width: Int) -> Int): Plan {
+        val frames = mutableMapOf<Int, IntRect>()
+        val horizontalPadding = horizontalPadding()
+        val verticalPadding = TABLE_CELL_VERTICAL_PADDING.roundToPx()
+        val separatorHeight = TABLE_SEPARATOR_HEIGHT.roundToPx().coerceAtLeast(1)
+        val totalWidth = textWidths.sumOf { it + 2 * horizontalPadding }
+        var y = 0
+
+        fun placeRow(cellIndices: List<Int>): Int {
+            val heights = cellIndices.zip(textWidths).map { (index, width) -> heightOf(index, width) }
+            val textHeight = heights.maxOrNull() ?: 0
+            var x = 0
+            cellIndices.zip(textWidths).forEach { (index, width) ->
+                frames[index] = IntRect(IntOffset(x + horizontalPadding, y + verticalPadding), IntSize(width, textHeight))
+                x += width + 2 * horizontalPadding
+            }
+            return textHeight + 2 * verticalPadding
+        }
+
+        if (hasHeader) {
+            val height = placeRow(List(columnCount) { headerCellIndex(it) })
+            frames[headerBackgroundIndex] = IntRect(IntOffset.Zero, IntSize(totalWidth, height))
+            y += height
+        }
+        repeat(rowCount) { row ->
+            if (row > 0 || hasHeader) {
+                frames[separatorIndex(row)] = IntRect(IntOffset(0, y), IntSize(totalWidth, separatorHeight))
+                y += separatorHeight
+            }
+            y += placeRow(List(columnCount) { dataCellIndex(row, it) })
+        }
+        return Plan(totalWidth, y, frames)
+    }
+
+    private fun Density.cardsPlan(measurables: List<IntrinsicMeasurable>, width: Int, heightOf: (index: Int, width: Int) -> Int): Plan {
+        val frames = mutableMapOf<Int, IntRect>()
+        val horizontalPadding = horizontalPadding()
+        val verticalPadding = TABLE_CELL_VERTICAL_PADDING.roundToPx()
+        val separatorHeight = TABLE_SEPARATOR_HEIGHT.roundToPx().coerceAtLeast(1)
+        val labelSpacing = TABLE_CARD_LABEL_SPACING.roundToPx()
+        val lineSpacing = TABLE_CARD_LINE_SPACING.roundToPx()
+        val contentWidth = (width - 2 * horizontalPadding).coerceAtLeast(0)
+        val labelWidth = if (hasHeader) {
+            val widestLabel = (0 until columnCount).maxOfOrNull { measurables[headerCellIndex(it)].maxIntrinsicWidth(Constraints.Infinity) } ?: 0
+            minOf(widestLabel, (contentWidth * 0.4f).toInt())
+        } else {
+            0
+        }
+        val valueWidth = if (hasHeader) (contentWidth - labelWidth - labelSpacing).coerceAtLeast(0) else contentWidth
+        var y = 0
+
+        repeat(rowCount) { row ->
+            if (row > 0) {
+                frames[separatorIndex(row)] = IntRect(IntOffset(0, y), IntSize(width, separatorHeight))
+                y += separatorHeight
+            }
+            y += verticalPadding
+            repeat(columnCount) { column ->
+                if (column > 0) y += lineSpacing
+                val valueIndex = dataCellIndex(row, column)
+                val valueHeight = heightOf(valueIndex, valueWidth)
+                var lineHeight = valueHeight
+                if (hasHeader) {
+                    val labelIndex = labelIndex(row, column)
+                    val labelHeight = heightOf(labelIndex, labelWidth)
+                    lineHeight = maxOf(lineHeight, labelHeight)
+                    frames[labelIndex] = IntRect(IntOffset(horizontalPadding, y), IntSize(labelWidth, labelHeight))
+                }
+                val valueX = horizontalPadding + if (hasHeader) labelWidth + labelSpacing else 0
+                frames[valueIndex] = IntRect(IntOffset(valueX, y), IntSize(valueWidth, valueHeight))
+                y += lineHeight
+            }
+            y += verticalPadding
+        }
+        return Plan(width, y, frames)
     }
 }
 
-private val TableMaxTextWidth = 240.dp
-private val TableCellHorizontalPadding = 12.dp
-private val TableCellVerticalPadding = 10.dp
+private val TABLE_MAX_TEXT_WIDTH = 240.dp
+private val TABLE_CELL_HORIZONTAL_PADDING = 12.dp
+private val TABLE_CELL_VERTICAL_PADDING = 10.dp
+private val TABLE_SEPARATOR_HEIGHT = 1.dp
+private val TABLE_CARD_LABEL_SPACING = 12.dp
+private val TABLE_CARD_LINE_SPACING = 6.dp

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Leveragers: French of values/leveragers.xml.
+  -->
+<resources>
+    <string name="leveragers_code_block_copied">"Copié"</string>
+</resources>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Leveragers: our own strings, kept out of the Localazy files.
+  -->
+<resources>
+    <!-- The copy button of a code block or draft in a message, once tapped. -->
+    <string name="leveragers_code_block_copied">"Copied"</string>
+</resources>

@@ -73,11 +73,14 @@ data class HeaderNode(
  * @property code the raw text of the code.
  * @property language Leveragers: the name of the language of the code, from the `language-…` class of its `<code>`, shown
  * above it as on Element Web; null for a language the web doesn't name either.
+ * @property isDraft Leveragers: whether the block holds prose to read and copy (an email, a message) rather than code,
+ * shown in the message's font.
  */
 @Immutable
 data class CodeBlockNode(
     val code: String,
     val language: String? = null,
+    val isDraft: Boolean = false,
 ) : BlockNode
 
 /**
