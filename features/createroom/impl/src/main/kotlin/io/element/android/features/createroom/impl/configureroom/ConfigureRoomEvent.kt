@@ -20,4 +20,7 @@ sealed interface ConfigureRoomEvent {
     data class HandleAvatarAction(val action: AvatarAction) : ConfigureRoomEvent
     data class SetParentSpace(val space: SpaceRoom?) : ConfigureRoomEvent
     data object CancelCreateRoom : ConfigureRoomEvent
+
+    // Leveragers: loads the spaces again, after they couldn't be loaded or none came.
+    data object ReloadSpaces : ConfigureRoomEvent
 }

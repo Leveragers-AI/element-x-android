@@ -50,6 +50,8 @@ internal fun SelectParentSpaceOptions(
     selectedSpace: SpaceRoom?,
     onSelectSpace: (SpaceRoom?) -> Unit,
     modifier: Modifier = Modifier,
+    // Leveragers: whether "Do not add to a space" is offered, not when a room must be created in a space.
+    allowsNoSpace: Boolean = true,
 ) {
     val coroutineScope = rememberCoroutineScope()
     var displaySelectSpaceBottomSheet by remember { mutableStateOf(false) }
@@ -103,6 +105,7 @@ internal fun SelectParentSpaceOptions(
                 SelectParentSpaceBottomSheet(
                     spaces = spaces,
                     selectedSpace = selectedSpace,
+                    allowsNoSpace = allowsNoSpace,
                 ) {
                     sheetState.hide(coroutineScope) {
                         displaySelectSpaceBottomSheet = false
@@ -118,6 +121,7 @@ internal fun SelectParentSpaceOptions(
 private fun SelectParentSpaceBottomSheet(
     spaces: ImmutableList<SpaceRoom>,
     selectedSpace: SpaceRoom?,
+    allowsNoSpace: Boolean,
     onSelectSpace: (SpaceRoom?) -> Unit,
 ) {
     ListSectionHeader(
@@ -125,8 +129,9 @@ private fun SelectParentSpaceBottomSheet(
         hasDivider = false
     )
     LazyColumn(modifier = Modifier.fillMaxWidth()) {
-        // Leveragers: every room belongs to a space, so no "Do not add to a space" in the simplified room creation.
-        if (!LeveragersConfig.HAS_SIMPLIFIED_ROOM_CREATION) {
+        // Leveragers: every room belongs to a space, so no "Do not add to a space" in the simplified room creation, nor
+        // when a room must be created in a space.
+        if (allowsNoSpace && !LeveragersConfig.HAS_SIMPLIFIED_ROOM_CREATION) {
             item {
                 ListItem(
                     content = {
@@ -197,6 +202,7 @@ internal fun SelectParentSpaceBottomSheetPreview() =
                     aSpaceRoom()
                 ),
                 selectedSpace = null,
+                allowsNoSpace = true,
             ) {}
         }
     }

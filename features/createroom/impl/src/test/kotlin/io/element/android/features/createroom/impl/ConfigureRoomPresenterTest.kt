@@ -20,6 +20,7 @@ import io.element.android.features.createroom.impl.configureroom.CreateRoomConfi
 import io.element.android.features.createroom.impl.configureroom.CreateRoomConfigStore
 import io.element.android.features.createroom.impl.configureroom.JoinRuleItem
 import io.element.android.features.createroom.impl.configureroom.RoomAddress
+import io.element.android.features.createroom.impl.configureroom.RoomNotAddedToSpaceException
 import io.element.android.features.createroom.impl.configureroom.RoomVisibilityState
 import io.element.android.features.enterprise.test.FakeSessionEnterpriseService
 import io.element.android.libraries.architecture.AsyncAction
@@ -40,6 +41,7 @@ import io.element.android.libraries.matrix.test.A_MESSAGE
 import io.element.android.libraries.matrix.test.A_ROOM_ID
 import io.element.android.libraries.matrix.test.A_ROOM_NAME
 import io.element.android.libraries.matrix.test.FakeMatrixClient
+import io.element.android.libraries.matrix.test.room.FakeBaseRoom
 import io.element.android.libraries.matrix.test.room.aRoomInfo
 import io.element.android.libraries.matrix.test.room.alias.FakeRoomAliasHelper
 import io.element.android.libraries.matrix.test.spaces.FakeSpaceService
@@ -61,6 +63,7 @@ import io.element.android.tests.testutils.WarmUpRule
 import io.element.android.tests.testutils.consumeItemsUntilPredicate
 import io.element.android.tests.testutils.lambda.lambdaRecorder
 import io.element.android.tests.testutils.lambda.matching
+import io.element.android.tests.testutils.lambda.value
 import io.element.android.tests.testutils.robolectric.RobolectricTest
 import io.element.android.tests.testutils.test
 import io.mockk.mockk
@@ -103,6 +106,8 @@ class ConfigureRoomPresenterTest : RobolectricTest() {
 
     @Test
     fun `present - create room button is enabled only if the required fields are completed`() = runTest {
+        // Leveragers: a room is always created in a space, see the tests of REQUIRES_A_SPACE_FOR_NEW_ROOMS below.
+        assumeFalse(LeveragersConfig.REQUIRES_A_SPACE_FOR_NEW_ROOMS)
         val presenter = createConfigureRoomPresenter()
         presenter.test {
             val initialState = initialState()
@@ -204,6 +209,8 @@ class ConfigureRoomPresenterTest : RobolectricTest() {
 
     @Test
     fun `present - trigger create room action`() = runTest {
+        // Leveragers: a room is always created in a space, see the tests of REQUIRES_A_SPACE_FOR_NEW_ROOMS below.
+        assumeFalse(LeveragersConfig.REQUIRES_A_SPACE_FOR_NEW_ROOMS)
         val matrixClient = createMatrixClient()
         val presenter = createConfigureRoomPresenter(
             matrixClient = matrixClient
@@ -337,6 +344,8 @@ class ConfigureRoomPresenterTest : RobolectricTest() {
 
     @Test
     fun `present - record analytics when creating room`() = runTest {
+        // Leveragers: a room is always created in a space, see the tests of REQUIRES_A_SPACE_FOR_NEW_ROOMS below.
+        assumeFalse(LeveragersConfig.REQUIRES_A_SPACE_FOR_NEW_ROOMS)
         val matrixClient = createMatrixClient()
         val analyticsService = FakeAnalyticsService()
         val presenter = createConfigureRoomPresenter(
@@ -360,6 +369,8 @@ class ConfigureRoomPresenterTest : RobolectricTest() {
 
     @Test
     fun `present - trigger create room with upload error and retry`() = runTest {
+        // Leveragers: a room is always created in a space, see the tests of REQUIRES_A_SPACE_FOR_NEW_ROOMS below.
+        assumeFalse(LeveragersConfig.REQUIRES_A_SPACE_FOR_NEW_ROOMS)
         val matrixClient = createMatrixClient()
         val analyticsService = FakeAnalyticsService()
         val mediaPreProcessor = FakeMediaPreProcessor()
@@ -398,6 +409,8 @@ class ConfigureRoomPresenterTest : RobolectricTest() {
 
     @Test
     fun `present - trigger retry and cancel actions`() = runTest {
+        // Leveragers: a room is always created in a space, see the tests of REQUIRES_A_SPACE_FOR_NEW_ROOMS below.
+        assumeFalse(LeveragersConfig.REQUIRES_A_SPACE_FOR_NEW_ROOMS)
         val fakeMatrixClient = createMatrixClient()
         val presenter = createConfigureRoomPresenter(
             matrixClient = fakeMatrixClient
@@ -540,6 +553,8 @@ class ConfigureRoomPresenterTest : RobolectricTest() {
 
     @Test
     fun `present - creating a private room when encryption is disabled by the HS creates it unencrypted`() = runTest {
+        // Leveragers: a room is always created in a space, see the tests of REQUIRES_A_SPACE_FOR_NEW_ROOMS below.
+        assumeFalse(LeveragersConfig.REQUIRES_A_SPACE_FOR_NEW_ROOMS)
         val sessionEnterpriseService = FakeSessionEnterpriseService(
             isEncryptionDisabledResult = { true },
             arePublicRoomsDisabledResult = { false },
@@ -630,6 +645,144 @@ class ConfigureRoomPresenterTest : RobolectricTest() {
             assertThat(state.config.visibilityState).isEqualTo(RoomVisibilityState.Private(JoinRuleItem.PrivateVisibility.Private))
         }
     }
+
+    @Test
+    fun `present - requires a space - create waits for the spaces and does nothing without one`() = runTest {
+        assumeTrue(LeveragersConfig.REQUIRES_A_SPACE_FOR_NEW_ROOMS)
+        val createRoomResult = lambdaRecorder<CreateRoomParameters, Result<RoomId>> { Result.success(A_ROOM_ID) }
+        val matrixClient = createMatrixClient().apply { this.createRoomResult = createRoomResult }
+        createConfigureRoomPresenter(matrixClient = matrixClient).test {
+            val loadingState = awaitItem()
+            assertThat(loadingState.requiresSpace).isTrue()
+            assertThat(loadingState.isLoadingSpaces).isTrue()
+            assertThat(loadingState.hasNoSpaceToCreateIn).isFalse()
+
+            val loadedState = consumeItemsUntilPredicate { !it.isLoadingSpaces }.last()
+            assertThat(loadedState.hasNoSpaceToCreateIn).isTrue()
+            loadedState.eventSink(ConfigureRoomEvent.RoomNameChanged(A_ROOM_NAME))
+            val namedState = awaitItem()
+            assertThat(namedState.isValid).isFalse()
+
+            namedState.eventSink(ConfigureRoomEvent.CreateRoom)
+            advanceUntilIdle()
+            createRoomResult.assertions().isNeverCalled()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `present - requires a space - the room is added to its space after two failures`() = runTest {
+        assumeTrue(LeveragersConfig.REQUIRES_A_SPACE_FOR_NEW_ROOMS)
+        val space = aSpaceRoom()
+        var attempts = 0
+        val addChildToSpaceResult = lambdaRecorder<RoomId, RoomId, Result<Unit>> { _, _ ->
+            attempts++
+            if (attempts < 3) Result.failure(AN_EXCEPTION) else Result.success(Unit)
+        }
+        val matrixClient = createMatrixClient(
+            spaceService = FakeSpaceService(
+                editableSpacesResult = { Result.success(listOf(space)) },
+                addChildToSpaceResult = addChildToSpaceResult,
+            ),
+        ).apply {
+            getRoomInfoFlowLambda = { MutableStateFlow(Optional.of(aRoomInfo(roomPowerLevels = aRoomPowerLevels()))) }
+        }
+        createConfigureRoomPresenter(matrixClient = matrixClient).test {
+            val state = consumeItemsUntilPredicate { it.config.parentSpace == space && !it.isLoadingSpaces }.last()
+            state.eventSink(ConfigureRoomEvent.RoomNameChanged(A_ROOM_NAME))
+            val namedState = awaitItem()
+            assertThat(namedState.isValid).isTrue()
+
+            namedState.eventSink(ConfigureRoomEvent.CreateRoom)
+            val finalState = consumeItemsUntilPredicate { it.createRoomAction.isSuccess() || it.createRoomAction.isFailure() }.last()
+            assertThat(finalState.createRoomAction.dataOrNull()).isEqualTo(A_ROOM_ID)
+            addChildToSpaceResult.assertions().isCalledExactly(3)
+        }
+    }
+
+    @Test
+    fun `present - requires a space - a room that can't be added to its space is left`() = runTest {
+        assumeTrue(LeveragersConfig.REQUIRES_A_SPACE_FOR_NEW_ROOMS)
+        val space = aSpaceRoom()
+        val addChildToSpaceResult = lambdaRecorder<RoomId, RoomId, Result<Unit>> { _, _ -> Result.failure(AN_EXCEPTION) }
+        val steps = mutableListOf<String>()
+        val removeChildFromSpaceResult = lambdaRecorder<RoomId, RoomId, Result<Unit>> { _, _ ->
+            steps.add("remove")
+            Result.success(Unit)
+        }
+        val leaveRoomLambda = lambdaRecorder<Result<Unit>> {
+            steps.add("leave")
+            Result.success(Unit)
+        }
+        val matrixClient = createMatrixClient(
+            spaceService = FakeSpaceService(
+                editableSpacesResult = { Result.success(listOf(space)) },
+                addChildToSpaceResult = addChildToSpaceResult,
+                removeChildFromSpaceResult = removeChildFromSpaceResult,
+            ),
+        ).apply {
+            // The power levels never arrive: the attempts go ahead anyway.
+            getRoomInfoFlowLambda = { MutableStateFlow(Optional.empty()) }
+            givenGetRoomResult(A_ROOM_ID, FakeBaseRoom(leaveRoomLambda = leaveRoomLambda))
+        }
+        createConfigureRoomPresenter(matrixClient = matrixClient).test {
+            val state = consumeItemsUntilPredicate { it.config.parentSpace == space && !it.isLoadingSpaces }.last()
+            state.eventSink(ConfigureRoomEvent.RoomNameChanged(A_ROOM_NAME))
+            awaitItem().eventSink(ConfigureRoomEvent.CreateRoom)
+            val finalState = consumeItemsUntilPredicate { it.createRoomAction.isSuccess() || it.createRoomAction.isFailure() }.last()
+            assertThat(finalState.createRoomAction.errorOrNull()).isInstanceOf(RoomNotAddedToSpaceException::class.java)
+            addChildToSpaceResult.assertions().isCalledExactly(3)
+            // A failed attempt may still have listed the room in the space: it's taken out of it before being left.
+            removeChildFromSpaceResult.assertions().isCalledOnce().with(value(space.roomId), value(A_ROOM_ID))
+            leaveRoomLambda.assertions().isCalledOnce()
+            assertThat(steps).containsExactly("remove", "leave").inOrder()
+        }
+    }
+
+    @Test
+    fun `present - requires a space - spaces that couldn't be loaded can be loaded again`() = runTest {
+        assumeTrue(LeveragersConfig.REQUIRES_A_SPACE_FOR_NEW_ROOMS)
+        val space = aSpaceRoom()
+        var loadCount = 0
+        val matrixClient = createMatrixClient(
+            spaceService = FakeSpaceService(
+                editableSpacesResult = {
+                    loadCount++
+                    if (loadCount == 1) Result.failure(AN_EXCEPTION) else Result.success(listOf(space))
+                },
+            ),
+        )
+        createConfigureRoomPresenter(matrixClient = matrixClient).test {
+            val failedState = consumeItemsUntilPredicate { !it.isLoadingSpaces }.last()
+            assertThat(failedState.hasFailedToLoadSpaces).isTrue()
+            assertThat(failedState.hasNoSpaceToCreateIn).isTrue()
+
+            failedState.eventSink(ConfigureRoomEvent.ReloadSpaces)
+            val loadedState = consumeItemsUntilPredicate { !it.isLoadingSpaces && it.config.parentSpace == space }.last()
+            assertThat(loadedState.hasFailedToLoadSpaces).isFalse()
+            assertThat(loadedState.hasNoSpaceToCreateIn).isFalse()
+            assertThat(loadCount).isEqualTo(2)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    private fun aRoomPowerLevels() = RoomPowerLevels(
+        RoomPowerLevelsValues(
+            ban = 0,
+            invite = 0,
+            kick = 0,
+            eventsDefault = 0,
+            stateDefault = 0,
+            redactEvents = 0,
+            roomName = 0,
+            roomAvatar = 0,
+            roomTopic = 0,
+            spaceChild = 0,
+            beacon = 0,
+            beaconInfo = 0,
+        ),
+        users = persistentMapOf(),
+    )
 
     private suspend fun TurbineTestContext<ConfigureRoomState>.initialState(): ConfigureRoomState {
         skipItems(1)

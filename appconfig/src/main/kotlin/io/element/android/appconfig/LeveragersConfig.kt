@@ -228,4 +228,12 @@ object LeveragersConfig {
      * light cream page. Files over 2 MB or not UTF-8 are shown as Element does. False: Element's viewer.
      */
     const val HAS_FORMATTED_DOCUMENTS = true
+
+    /**
+     * Every new room goes in a space, as in the iOS app: a room outside of every space is out of reach for its own
+     * creator. "Create" waits for a space to be chosen (a spinner while the spaces load, a message when there is none to
+     * create in), adding the room to its space is tried 3 times, and a room that still couldn't be added is left.
+     * False: Element creates the room without a space. Spaces themselves are still created without one.
+     */
+    const val REQUIRES_A_SPACE_FOR_NEW_ROOMS = true
 }

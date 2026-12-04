@@ -21,6 +21,7 @@ import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
 import im.vector.app.features.analytics.plan.Interaction
+import io.element.android.appconfig.LeveragersConfig
 import io.element.android.features.knockrequests.api.KnockRequestPermissions
 import io.element.android.features.knockrequests.api.knockRequestPermissions
 import io.element.android.features.leaveroom.api.LeaveRoomEvent
@@ -201,7 +202,9 @@ class RoomDetailsPresenter(
             roomTopic = topicState,
             memberCount = joinedMemberCount,
             isEncrypted = isEncrypted,
-            canInvite = permissions.canInvite,
+            // Leveragers: no invitation from a direct message, even before its other member is known (the details then
+            // show it as a room): the invitation would create a new room outside of every space.
+            canInvite = permissions.canInvite && (LeveragersConfig.ALLOWS_INVITING_FROM_DIRECT_MESSAGES || !isDm),
             canEdit = roomType == RoomDetailsType.Room && permissions.editDetailsPermissions.hasAny,
             roomCallState = roomCallState,
             roomType = roomType,

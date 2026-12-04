@@ -19,6 +19,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import dev.zacsweers.metro.Inject
+import io.element.android.appconfig.LeveragersConfig
 import io.element.android.features.roommembermoderation.api.RoomMemberModerationEvent.ShowActionsForUser
 import io.element.android.features.roommembermoderation.api.RoomMemberModerationState
 import io.element.android.libraries.architecture.AsyncData
@@ -144,7 +145,8 @@ class RoomMemberListPresenter(
             roomMembers = roomMembers,
             filteredRoomMembers = filteredRoomMembers,
             searchQuery = searchQuery,
-            canInvite = canInvite,
+            // Leveragers: no invitation from a direct message, as in its details.
+            canInvite = canInvite && (LeveragersConfig.ALLOWS_INVITING_FROM_DIRECT_MESSAGES || !roomInfo.isDm),
             moderationState = roomModerationState,
             selectedSection = selectedSection,
             eventSink = ::handleEvent,

@@ -129,6 +129,26 @@ open class ConfigureRoomStatePreviewParam : PreviewParameterProvider<ConfigureRo
                 spaces = listOf(aSpaceRoom()),
                 showsAccessOptions = false,
             ),
+            // Leveragers: no space to create a room in.
+            aConfigureRoomState(
+                config = CreateRoomConfig(roomName = "Room 101"),
+                showsAccessOptions = false,
+                requiresSpace = true,
+            ),
+            // Leveragers: the spaces couldn't be loaded.
+            aConfigureRoomState(
+                config = CreateRoomConfig(roomName = "Room 101"),
+                showsAccessOptions = false,
+                requiresSpace = true,
+                hasFailedToLoadSpaces = true,
+            ),
+            // Leveragers: the spaces are still loading.
+            aConfigureRoomState(
+                config = CreateRoomConfig(roomName = "Room 101"),
+                showsAccessOptions = false,
+                requiresSpace = true,
+                isLoadingSpaces = true,
+            ),
         )
 }
 
@@ -156,6 +176,9 @@ fun aConfigureRoomState(
     },
     spaces: List<SpaceRoom> = emptyList(),
     showsAccessOptions: Boolean = true,
+    requiresSpace: Boolean = false,
+    isLoadingSpaces: Boolean = false,
+    hasFailedToLoadSpaces: Boolean = false,
     eventSink: (ConfigureRoomEvent) -> Unit = { },
 ) = ConfigureRoomState(
     config = config,
@@ -168,5 +191,8 @@ fun aConfigureRoomState(
     roomAddressValidity = roomAddressValidity,
     availableJoinRules = availableVisibilityOptions.toImmutableList(),
     spaces = spaces.toImmutableList(),
+    requiresSpace = requiresSpace,
+    isLoadingSpaces = isLoadingSpaces,
+    hasFailedToLoadSpaces = hasFailedToLoadSpaces,
     eventSink = eventSink,
 )

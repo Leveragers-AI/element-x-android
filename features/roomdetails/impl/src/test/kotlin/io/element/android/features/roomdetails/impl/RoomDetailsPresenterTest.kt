@@ -11,6 +11,7 @@ package io.element.android.features.roomdetails.impl
 import androidx.lifecycle.Lifecycle
 import com.google.common.truth.Truth.assertThat
 import im.vector.app.features.analytics.plan.Interaction
+import io.element.android.appconfig.LeveragersConfig
 import io.element.android.features.leaveroom.api.LeaveRoomEvent
 import io.element.android.features.leaveroom.api.LeaveRoomState
 import io.element.android.features.roomcall.api.aStandByCallState
@@ -67,6 +68,7 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
+import org.junit.Assume.assumeFalse
 import org.junit.Rule
 import org.junit.Test
 import kotlin.time.Duration.Companion.milliseconds
@@ -272,6 +274,27 @@ class RoomDetailsPresenterTest {
             assertThat(awaitItem().canInvite).isFalse()
             // Then the asynchronous check completes and it becomes true
             assertThat(awaitItem().canInvite).isTrue()
+
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `present - a direct message never offers to invite, even when the user may`() = runTest {
+        // Leveragers: inviting from a direct message would create a new room outside of every space.
+        assumeFalse(LeveragersConfig.ALLOWS_INVITING_FROM_DIRECT_MESSAGES)
+        val room = aJoinedRoom(
+            roomPermissions = roomPermissions(
+                canInvite = true,
+            ),
+        ).apply {
+            givenRoomInfo(aRoomInfo(isDm = true))
+        }
+        val presenter = createRoomDetailsPresenter(room, dispatchers = testCoroutineDispatchers())
+        presenter.testWithLifecycleOwner(lifecycleOwner = fakeLifecycleOwner) {
+            // Before and after the asynchronous check of the permissions, which allow inviting.
+            assertThat(awaitItem().canInvite).isFalse()
+            assertThat(awaitItem().canInvite).isFalse()
 
             cancelAndIgnoreRemainingEvents()
         }
