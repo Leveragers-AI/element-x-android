@@ -42,10 +42,16 @@ class FormattedDocumentParser(
     }
 
     internal fun parseMarkdown(markdown: String): FormattedDocument.Markdown? {
-        val document = FormattedBody(format = MessageFormat.HTML, body = MarkdownToHtml.html(markdown))
-            .toHtmlDocument(permalinkParser = permalinkParser)
-            ?: return null
-        val node = htmlMessageParser.parse(document)
+        // MarkdownToHtml caps the nesting; a stack overflow left despite it shows the file as Element does rather than
+        // crash the app, as the callers only catch exceptions.
+        val node = try {
+            val document = FormattedBody(format = MessageFormat.HTML, body = MarkdownToHtml.html(markdown))
+                .toHtmlDocument(permalinkParser = permalinkParser)
+                ?: return null
+            htmlMessageParser.parse(document)
+        } catch (_: StackOverflowError) {
+            return null
+        }
         return node.takeIf { it.children.isNotEmpty() }?.let { FormattedDocument.Markdown(it) }
     }
 

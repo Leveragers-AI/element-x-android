@@ -5,4 +5,11 @@
 <resources>
     <!-- Below a table file shown formatted in the media viewer, when its rows were cut. -->
     <string name="leveragers_document_rows_not_shown">"Rows not shown: %1$d. Save the file to see them all."</string>
+    <!-- Below a table file shown formatted in the media viewer, when its columns were cut. -->
+    <string name="leveragers_document_columns_not_shown">"Columns not shown: %1$d. Save the file to see them all."</string>
+    <!-- Before opening a link of a formatted file whose text is an address on another site, as for messages. -->
+    <string name="leveragers_document_link_confirm_title">"Double-check this link"</string>
+    <string name="leveragers_document_link_confirm_message">"The link %1$s is taking you to another site %2$s
+
+Are you sure you want to continue?"</string>
 </resources>

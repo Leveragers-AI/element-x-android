@@ -18,6 +18,32 @@ class DelimitedTextTest {
     }
 
     @Test
+    fun `a quote inside a field is text, and in TSV every quote is`() {
+        assertThat(DelimitedText.rows("size,name\n12\" screen,TV\nnext,row", separator = ','))
+            .isEqualTo(listOf(listOf("size", "name"), listOf("12\" screen", "TV"), listOf("next", "row")))
+        assertThat(DelimitedText.rows("\"a\tb\"\tc\nd\te", separator = '\t'))
+            .isEqualTo(listOf(listOf("\"a", "b\"", "c"), listOf("d", "e")))
+    }
+
+    @Test
+    fun `a table shows its first columns and counts the others`() {
+        val columnCount = FormattedDocument.MAXIMUM_COLUMN_COUNT + 50
+        val text = (1..columnCount).joinToString(",") + "\n" + (1..columnCount).joinToString(",")
+        val table = DelimitedText.table(text, separator = ',')!!
+        assertThat(table.header).hasSize(FormattedDocument.MAXIMUM_COLUMN_COUNT)
+        assertThat(table.rows.single()).hasSize(FormattedDocument.MAXIMUM_COLUMN_COUNT)
+        assertThat(table.hiddenColumnCount).isEqualTo(50)
+    }
+
+    @Test
+    fun `long cells are shortened, without cutting a character in two`() {
+        val table = DelimitedText.table("a\n" + "x".repeat(5000), separator = ',')!!
+        assertThat(table.rows.single().single()).isEqualTo("x".repeat(FormattedDocument.MAXIMUM_TEXT_LENGTH) + "…")
+        val emojis = FormattedDocument.shortened("y" + "😀".repeat(FormattedDocument.MAXIMUM_TEXT_LENGTH))
+        assertThat(emojis).isEqualTo("y" + "😀".repeat((FormattedDocument.MAXIMUM_TEXT_LENGTH - 2) / 2) + "…")
+    }
+
+    @Test
     fun `a CSV file uses semicolons when its header has more of them than commas`() {
         assertThat(DelimitedText.likelySeparator("name;amount;note\nA;1,5;x")).isEqualTo(';')
         assertThat(DelimitedText.likelySeparator("name,amount\nA,1")).isEqualTo(',')

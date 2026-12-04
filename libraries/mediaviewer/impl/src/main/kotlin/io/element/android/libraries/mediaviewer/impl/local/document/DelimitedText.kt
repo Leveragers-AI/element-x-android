@@ -24,31 +24,42 @@ object DelimitedText {
         return if (header.count { it == ';' } > header.count { it == ',' }) ';' else ','
     }
 
-    /** The table of the given text, its body cut at [FormattedDocument.MAXIMUM_ROW_COUNT] rows; null when it has no rows. */
+    /**
+     * The table of the given text, cut at [FormattedDocument.MAXIMUM_ROW_COUNT] rows and
+     * [FormattedDocument.MAXIMUM_COLUMN_COUNT] columns, its cells at [FormattedDocument.MAXIMUM_TEXT_LENGTH] characters;
+     * null when it has no rows.
+     */
     fun table(text: String, separator: Char): FormattedDocument.Table? {
         val rows = rows(text, separator)
         val header = rows.firstOrNull() ?: return null
         val bodyRows = rows.drop(1).take(FormattedDocument.MAXIMUM_ROW_COUNT)
-        val columnCount = (listOf(header) + bodyRows).maxOf { it.size }
-        val numericColumns = (0 until columnCount).filter { column -> isNumeric(bodyRows.map { it.getOrElse(column) { "" } }) }
+        val allColumnCount = (listOf(header) + bodyRows).maxOf { it.size }
+        val columnCount = minOf(allColumnCount, FormattedDocument.MAXIMUM_COLUMN_COUNT)
+        fun cells(row: List<String>) = List(columnCount) { FormattedDocument.shortened(row.getOrElse(it) { "" }) }.toImmutableList()
+        val shownRows = bodyRows.map(::cells)
+        val numericColumns = (0 until columnCount).filter { column -> isNumeric(shownRows.map { it[column] }) }
         return FormattedDocument.Table(
-            header = List(columnCount) { header.getOrElse(it) { "" } }.toImmutableList(),
-            rows = bodyRows.map { row -> List(columnCount) { row.getOrElse(it) { "" } }.toImmutableList() }.toImmutableList(),
+            header = cells(header),
+            rows = shownRows.toImmutableList(),
             numericColumns = numericColumns.toImmutableSet(),
             hiddenRowCount = rows.size - 1 - bodyRows.size,
+            hiddenColumnCount = allColumnCount - columnCount,
         )
     }
 
     /**
      * The rows of the given text (RFC 4180): fields in double quotes may hold separators, line breaks and doubled
-     * quotes. Empty lines are skipped.
+     * quotes. Empty lines are skipped. A quote opens a quoted field only at the start of the field, elsewhere it's
+     * text (`12" screen`); in TSV, which has no quoting, it's always text.
      */
     fun rows(text: String, separator: Char): List<List<String>> {
         val rows = mutableListOf<List<String>>()
         var row = mutableListOf<String>()
         val field = StringBuilder()
+        val hasQuoting = separator != '\t'
         var isQuoted = false
         var isAfterClosingQuote = false
+        var isFieldStart = true
 
         fun endRow() {
             row.add(field.toString())
@@ -71,10 +82,14 @@ object DelimitedText {
                 continue
             }
             when (character) {
-                // A quote right after a closing one is a doubled quote, standing for one.
-                '"' -> {
-                    if (isAfterClosingQuote) field.append('"')
-                    isQuoted = true
+                '"' -> when {
+                    // A quote right after a closing one is a doubled quote, standing for one.
+                    isAfterClosingQuote -> {
+                        field.append('"')
+                        isQuoted = true
+                    }
+                    hasQuoting && isFieldStart -> isQuoted = true
+                    else -> field.append('"')
                 }
                 separator -> {
                     row.add(field.toString())
@@ -88,6 +103,7 @@ object DelimitedText {
                 else -> field.append(character)
             }
             isAfterClosingQuote = false
+            isFieldStart = character == separator || character == '\r' || character == '\n'
         }
         if (field.isNotEmpty() || row.isNotEmpty()) endRow()
         return rows

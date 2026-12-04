@@ -50,7 +50,8 @@ import kotlinx.collections.immutable.toImmutableList
  * Leveragers: a table file (CSV, TSV) on the document page, as in the iOS app: a white card headed by its first row
  * in small grey letters, rows separated by a fine line, columns as wide as their text up to [MAX_COLUMN_WIDTH] so that
  * long cells wrap, numbers aligned right on one line. The header stays at the top while scrolling; a table wider than
- * the screen scrolls sideways. Rows past [FormattedDocument.MAXIMUM_ROW_COUNT] are counted below it.
+ * the screen scrolls sideways. Rows past [FormattedDocument.MAXIMUM_ROW_COUNT] and columns past
+ * [FormattedDocument.MAXIMUM_COLUMN_COUNT] are counted below it.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -64,8 +65,10 @@ internal fun DocumentTablePage(
     val headerStyle = ElementTheme.typography.fontBodySmMedium.copy(fontWeight = FontWeight.SemiBold, color = TableHeaderText)
     val columnWidths = rememberColumnWidths(table, bodyStyle, headerStyle)
     val tableWidth = columnWidths.fold(0.dp) { total, width -> total + width + CellHorizontalPadding * 2 }
+    // A page can't be drawn wider than this; the column limit keeps tables well within it on today's screens.
+    val maximumPageWidth = with(LocalDensity.current) { MAXIMUM_PAGE_WIDTH_IN_PIXELS.toDp() }
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val pageWidth = maxOf(maxWidth, tableWidth + PageHorizontalPadding * 2)
+        val pageWidth = maxOf(maxWidth, tableWidth + PageHorizontalPadding * 2).coerceAtMost(maximumPageWidth)
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
@@ -105,16 +108,27 @@ internal fun DocumentTablePage(
             }
             if (table.hiddenRowCount > 0) {
                 item {
-                    Text(
-                        text = stringResource(R.string.leveragers_document_rows_not_shown, table.hiddenRowCount),
-                        style = ElementTheme.typography.fontBodySmRegular,
-                        color = NoteText,
-                        modifier = Modifier.padding(top = 12.dp + TableBorderWidth),
-                    )
+                    TableNote(stringResource(R.string.leveragers_document_rows_not_shown, table.hiddenRowCount))
+                }
+            }
+            if (table.hiddenColumnCount > 0) {
+                item {
+                    TableNote(stringResource(R.string.leveragers_document_columns_not_shown, table.hiddenColumnCount))
                 }
             }
         }
     }
+}
+
+/** A line below the table, saying what it leaves out. */
+@Composable
+private fun TableNote(text: String) {
+    Text(
+        text = text,
+        style = ElementTheme.typography.fontBodySmRegular,
+        color = NoteText,
+        modifier = Modifier.padding(top = 12.dp + TableBorderWidth),
+    )
 }
 
 @Composable
@@ -147,7 +161,10 @@ private fun TableRow(
     }
 }
 
-/** Each column as wide as its widest text among the first rows, between [MIN_COLUMN_WIDTH] and [MAX_COLUMN_WIDTH]. */
+/**
+ * Each column as wide as its widest text among the first rows, between [MIN_COLUMN_WIDTH] and [MAX_COLUMN_WIDTH]. Only
+ * the start of each text is measured: more than [MEASURED_CHARACTER_COUNT] characters is wider than the column anyway.
+ */
 @Composable
 private fun rememberColumnWidths(table: FormattedDocument.Table, bodyStyle: TextStyle, headerStyle: TextStyle): ImmutableList<Dp> {
     val textMeasurer = rememberTextMeasurer()
@@ -155,9 +172,10 @@ private fun rememberColumnWidths(table: FormattedDocument.Table, bodyStyle: Text
     return remember(table, bodyStyle, headerStyle, density) {
         val sampledRows = table.rows.take(MEASURED_ROW_COUNT)
         List(table.header.size) { column ->
-            val headerWidth = textMeasurer.measure(table.header[column], headerStyle).size.width
+            val headerWidth = textMeasurer.measure(table.header[column].take(MEASURED_CHARACTER_COUNT), headerStyle).size.width
             val widest = sampledRows.maxOfOrNull { row ->
-                row.getOrNull(column)?.takeIf { it.isNotEmpty() }?.let { textMeasurer.measure(it, bodyStyle).size.width } ?: 0
+                val cell = row.getOrNull(column).orEmpty().take(MEASURED_CHARACTER_COUNT)
+                if (cell.isEmpty()) 0 else textMeasurer.measure(cell, bodyStyle).size.width
             } ?: 0
             with(density) { (maxOf(headerWidth, widest) + 2).toDp() }.coerceIn(MIN_COLUMN_WIDTH, MAX_COLUMN_WIDTH)
         }.toImmutableList()
@@ -179,3 +197,5 @@ private val CellVerticalPadding = 8.dp
 private val MIN_COLUMN_WIDTH = 40.dp
 private val MAX_COLUMN_WIDTH = 240.dp
 private const val MEASURED_ROW_COUNT = 200
+private const val MEASURED_CHARACTER_COUNT = 100
+private const val MAXIMUM_PAGE_WIDTH_IN_PIXELS = 200_000

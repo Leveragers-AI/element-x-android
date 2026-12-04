@@ -82,4 +82,20 @@ class MarkdownToHtmlTest {
         assertThat(html("![](https://example.com/chart.png)"))
             .isEqualTo("<p><a href=\"https://example.com/chart.png\">https://example.com/chart.png</a></p>")
     }
+
+    @Test
+    fun `nesting past the limit shows as text instead of overflowing the stack`() {
+        val quotes = MarkdownToHtml.html(">".repeat(20_000) + " deep")
+        assertThat(quotes.split("<blockquote>").size - 1).isIn(1..MarkdownToHtml.MAXIMUM_NESTING)
+        assertThat(quotes).contains("deep")
+
+        val lists = MarkdownToHtml.html((0 until 2_000).joinToString("\n") { "  ".repeat(it) + "- item" })
+        assertThat(lists.split("<li>").size - 1).isAtMost(MarkdownToHtml.MAXIMUM_NESTING)
+
+        val emphasis = MarkdownToHtml.html("*".repeat(20_000) + "x" + "*".repeat(20_000))
+        assertThat(emphasis.split("<em>").size + emphasis.split("<strong>").size - 2).isAtMost(MarkdownToHtml.MAXIMUM_NESTING)
+
+        val images = MarkdownToHtml.html("![".repeat(5_000) + "x" + "](https://example.com)".repeat(5_000))
+        assertThat(images.split("<a ").size - 1).isAtMost(MarkdownToHtml.MAXIMUM_NESTING)
+    }
 }
