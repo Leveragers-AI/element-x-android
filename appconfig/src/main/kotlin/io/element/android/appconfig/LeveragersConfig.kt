@@ -236,4 +236,11 @@ object LeveragersConfig {
      * False: Element creates the room without a space. Spaces themselves are still created without one.
      */
     const val REQUIRES_A_SPACE_FOR_NEW_ROOMS = true
+
+    /**
+     * A tap on inline code in a message (a password, an identifier, a command) copies it, as on our Element Web and in
+     * the iOS app (`AppSettings.copiesInlineCodeOnTap`). Inline code inside a link still opens the link, code blocks
+     * keep their copy button and a long press still opens the message menu. False: a tap on inline code does nothing.
+     */
+    const val COPIES_INLINE_CODE_ON_TAP = true
 }

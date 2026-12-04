@@ -8,6 +8,12 @@
 package io.element.android.libraries.htmlrenderer.api.ui
 
 import android.content.ClipData
+import android.content.ClipDescription
+import android.content.ClipboardManager
+import android.content.Context
+import android.os.Build
+import android.os.PersistableBundle
+import android.widget.Toast
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -60,6 +66,7 @@ import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -80,6 +87,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.core.content.getSystemService
 import io.element.android.appconfig.LeveragersConfig
 import io.element.android.compound.theme.ElementTheme
 import io.element.android.libraries.designsystem.components.linkify
@@ -325,7 +333,14 @@ private fun TextBlock(
         modifier = modifier
             .drawInlineCodeBackgrounds(styledText, layoutResult, codeBackgroundColor, codeBorderColor, LocalDensity.current)
             .then(if (hasWebFormatting) Modifier.drawLinkUnderlines(styledText, layoutResult, linkUnderlineColor) else Modifier)
-            .linkTapHandler(styledText, layoutResult, context),
+            .linkTapHandler(styledText, layoutResult, context)
+            .then(
+                if (LeveragersConfig.COPIES_INLINE_CODE_ON_TAP) {
+                    Modifier.inlineCodeTapHandler(styledText, layoutResult, LocalContext.current, stringResource(CommonStrings.common_copied_to_clipboard))
+                } else {
+                    Modifier
+                }
+            ),
         style = textStyle,
         color = context.textColor ?: ElementTheme.colors.textPrimary,
         inlineContent = resolvedInlineContent,
@@ -676,6 +691,58 @@ private fun Modifier.linkTapHandler(
             }
         }
     }
+}
+
+/**
+ * Leveragers: a tap on inline code (a password, an identifier, a command) copies it, as on our Element Web and in the
+ * iOS app. Inline code inside a link opens the link ([linkTapHandler] handles it first), and a long press still opens
+ * the message menu: only a tap released before the long press timeout copies.
+ */
+private fun Modifier.inlineCodeTapHandler(
+    text: AnnotatedString,
+    layoutResult: State<TextLayoutResult?>,
+    context: Context,
+    copiedMessage: String,
+): Modifier = pointerInput(text) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = true)
+        val code = layoutResult.value?.inlineCodeAt(down.position, text) ?: return@awaitEachGesture
+        val up = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) { waitForUpOrCancellation() } ?: return@awaitEachGesture
+        up.consume()
+        copyInlineCode(context, code, copiedMessage)
+    }
+}
+
+private fun TextLayoutResult.inlineCodeAt(offset: Offset, text: AnnotatedString): String? {
+    val position = getOffsetForPosition(offset)
+    // The offset of the character under the pointer, rather than the caret position closest to it.
+    val isOverText = position < text.length && getBoundingBox(position).contains(offset)
+    if (!isOverText) return null
+    if (text.getStringAnnotations(LINK_ANNOTATION_TAG, position, position + 1).isNotEmpty()) return null
+    val code = text.getStringAnnotations(INLINE_CODE_ANNOTATION_TAG, position, position + 1).firstOrNull() ?: return null
+    return text.substring(code.start, code.end).takeIf { it.isNotBlank() }
+}
+
+/**
+ * Copies inline code, flagged as sensitive so that the system doesn't show it (it may be a password). Android 13+
+ * confirms the copy itself; older versions get a toast.
+ */
+private fun copyInlineCode(context: Context, code: String, copiedMessage: String) {
+    val clipboard = context.getSystemService<ClipboardManager>() ?: return
+    val clipData = ClipData.newPlainText("", code).apply {
+        description.extras = PersistableBundle().apply { putBoolean(EXTRA_IS_SENSITIVE, true) }
+    }
+    clipboard.setPrimaryClip(clipData)
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+        Toast.makeText(context, copiedMessage, Toast.LENGTH_SHORT).show()
+    }
+}
+
+// The constant only exists from API 33, but the documentation recommends using its value on older versions too.
+private val EXTRA_IS_SENSITIVE = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+    ClipDescription.EXTRA_IS_SENSITIVE
+} else {
+    "android.content.extra.IS_SENSITIVE"
 }
 
 private fun TextLayoutResult.urlAt(offset: Offset, text: AnnotatedString): Pair<String, String>? {
