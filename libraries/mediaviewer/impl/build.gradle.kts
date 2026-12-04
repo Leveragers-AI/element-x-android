@@ -35,7 +35,11 @@ dependencies {
     implementation(libs.androidx.media3.ui)
     implementation(libs.telephoto.zoomableimage)
     implementation(libs.telephoto.flick)
+    implementation(libs.commonmark)
+    implementation(libs.commonmark.ext.gfm.tables)
+    implementation(libs.commonmark.ext.gfm.strikethrough)
 
+    implementation(projects.appconfig)
     implementation(projects.features.enterprise.api)
     implementation(projects.features.messages.api)
     implementation(projects.features.viewfolder.api)

@@ -221,4 +221,11 @@ object LeveragersConfig {
      * bubble, every card as wide as a full bubble. Audio files keep Element's look. False: Element's file bubble.
      */
     const val HAS_WEB_FILE_CARD = true
+
+    /**
+     * Files shown formatted in the media viewer rather than as raw text or as a file to open elsewhere, as in the iOS
+     * app: Markdown with the message styles of Element Web, on a light cream page. Files over 2 MB or not UTF-8 are
+     * shown as Element does. False: Element's viewer.
+     */
+    const val HAS_FORMATTED_DOCUMENTS = true
 }

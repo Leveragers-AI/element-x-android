@@ -109,6 +109,7 @@ import io.element.android.libraries.mediaviewer.impl.details.MediaDeleteConfirma
 import io.element.android.libraries.mediaviewer.impl.details.MediaDetailsBottomSheet
 import io.element.android.libraries.mediaviewer.impl.local.LocalMediaView
 import io.element.android.libraries.mediaviewer.impl.local.PlayableState
+import io.element.android.libraries.mediaviewer.impl.local.document.FormattedDocumentParser
 import io.element.android.libraries.mediaviewer.impl.local.rememberLocalMediaViewState
 import io.element.android.libraries.mediaviewer.impl.util.bgCanvasWithTransparency
 import io.element.android.libraries.textcomposer.ElementRichTextEditorStyle
@@ -132,6 +133,7 @@ fun MediaViewerView(
     onBackClick: () -> Unit,
     audioFocus: AudioFocus?,
     modifier: Modifier = Modifier,
+    formattedDocumentParser: FormattedDocumentParser? = null,
 ) {
     val snackbarHostState = rememberSnackbarHostState(snackbarMessage = state.snackbarMessage)
     var showOverlay by remember { mutableStateOf(true) }
@@ -269,6 +271,7 @@ fun MediaViewerView(
                             bottomPaddingInPixels = (bottomPaddingInPixels - navigationBarPadding).coerceAtLeast(0),
                             data = dataForPage,
                             textFileViewer = textFileViewer,
+                            formattedDocumentParser = formattedDocumentParser,
                             onDismiss = onBackClick,
                             onRetry = {
                                 state.eventSink(MediaViewerEvent.LoadMedia(dataForPage))
@@ -372,6 +375,7 @@ private fun MediaViewerPage(
     containerPadding: PaddingValues,
     data: MediaViewerPageData.MediaViewerData,
     textFileViewer: TextFileViewer,
+    formattedDocumentParser: FormattedDocumentParser?,
     isUserSelected: Boolean,
     onDismiss: () -> Unit,
     onRetry: () -> Unit,
@@ -459,6 +463,7 @@ private fun MediaViewerPage(
                         localMedia = downloadedMedia.dataOrNull(),
                         mediaInfo = data.mediaInfo,
                         textFileViewer = textFileViewer,
+                        formattedDocumentParser = formattedDocumentParser,
                         onClick = {
                             if (playableState is PlayableState.NotPlayable) {
                                 currentOnShowOverlayChange(!currentShowOverlay)

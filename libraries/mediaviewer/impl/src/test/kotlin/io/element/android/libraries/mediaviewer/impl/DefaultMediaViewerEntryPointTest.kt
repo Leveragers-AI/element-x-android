@@ -15,14 +15,17 @@ import com.google.common.truth.Truth.assertThat
 import io.element.android.features.contentscanner.api.ContentScannerService
 import io.element.android.features.enterprise.test.FakeEnterpriseService
 import io.element.android.libraries.audio.test.FakeAudioFocus
+import io.element.android.libraries.htmlrenderer.test.FakeHtmlMessageParser
 import io.element.android.libraries.matrix.api.core.EventId
 import io.element.android.libraries.matrix.api.media.MediaSource
 import io.element.android.libraries.matrix.test.A_SESSION_ID
 import io.element.android.libraries.matrix.test.media.FakeMatrixMediaLoader
+import io.element.android.libraries.matrix.test.permalink.FakePermalinkParser
 import io.element.android.libraries.matrix.ui.media.contentvalidation.NoopEventContentValidationCache
 import io.element.android.libraries.mediaviewer.api.AvatarInfo
 import io.element.android.libraries.mediaviewer.api.MediaViewerEntryPoint
 import io.element.android.libraries.mediaviewer.impl.datasource.createTimelineMediaGalleryDataSource
+import io.element.android.libraries.mediaviewer.impl.local.document.FormattedDocumentParser
 import io.element.android.libraries.mediaviewer.impl.viewer.MediaViewerNode
 import io.element.android.libraries.mediaviewer.impl.viewer.PagerKeysHandler
 import io.element.android.libraries.mediaviewer.impl.viewer.createMediaViewerEntryPointParams
@@ -70,6 +73,7 @@ class DefaultMediaViewerEntryPointTest {
                 systemClock = FakeSystemClock(),
                 pagerKeysHandler = PagerKeysHandler(),
                 textFileViewer = { _, _ -> lambdaError() },
+                formattedDocumentParser = FormattedDocumentParser(FakeHtmlMessageParser(), FakePermalinkParser()),
                 audioFocus = FakeAudioFocus(),
                 sessionId = A_SESSION_ID,
                 enterpriseService = FakeEnterpriseService(),
@@ -119,6 +123,7 @@ class DefaultMediaViewerEntryPointTest {
                 systemClock = FakeSystemClock(),
                 pagerKeysHandler = PagerKeysHandler(),
                 textFileViewer = { _, _ -> lambdaError() },
+                formattedDocumentParser = FormattedDocumentParser(FakeHtmlMessageParser(), FakePermalinkParser()),
                 audioFocus = FakeAudioFocus(),
                 sessionId = A_SESSION_ID,
                 enterpriseService = FakeEnterpriseService(),

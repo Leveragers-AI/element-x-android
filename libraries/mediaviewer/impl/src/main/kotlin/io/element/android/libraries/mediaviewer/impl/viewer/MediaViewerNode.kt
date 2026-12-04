@@ -40,6 +40,7 @@ import io.element.android.libraries.mediaviewer.api.MediaViewerEntryPoint
 import io.element.android.libraries.mediaviewer.api.local.LocalMediaFactory
 import io.element.android.libraries.mediaviewer.impl.datasource.FocusedTimelineMediaGalleryDataSourceFactory
 import io.element.android.libraries.mediaviewer.impl.datasource.TimelineMediaGalleryDataSource
+import io.element.android.libraries.mediaviewer.impl.local.document.FormattedDocumentParser
 import io.element.android.libraries.mediaviewer.impl.model.hasEvent
 import io.element.android.services.toolbox.api.systemclock.SystemClock
 
@@ -57,6 +58,7 @@ class MediaViewerNode(
     systemClock: SystemClock,
     pagerKeysHandler: PagerKeysHandler,
     private val textFileViewer: TextFileViewer,
+    private val formattedDocumentParser: FormattedDocumentParser,
     private val audioFocus: AudioFocus,
     private val sessionId: SessionId,
     private val enterpriseService: EnterpriseService,
@@ -165,6 +167,7 @@ class MediaViewerNode(
             MediaViewerView(
                 state = state,
                 textFileViewer = textFileViewer,
+                formattedDocumentParser = formattedDocumentParser,
                 modifier = modifier,
                 audioFocus = audioFocus,
                 onBackClick = callback::onDone,
