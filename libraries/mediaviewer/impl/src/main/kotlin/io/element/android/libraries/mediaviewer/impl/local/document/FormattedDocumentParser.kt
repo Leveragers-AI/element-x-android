@@ -35,6 +35,7 @@ class FormattedDocumentParser(
         val text = readText(input) ?: return null
         return when (kind) {
             FormattedDocument.Kind.MARKDOWN -> parseMarkdown(text)
+            FormattedDocument.Kind.JSON -> JsonDocument.document(text)
             FormattedDocument.Kind.CSV -> DelimitedText.table(text, DelimitedText.likelySeparator(text))
             FormattedDocument.Kind.TSV -> DelimitedText.table(text, '\t')
         }

@@ -38,6 +38,51 @@ sealed interface FormattedDocument {
         val hiddenColumnCount: Int = 0,
     ) : FormattedDocument
 
+    /** A JSON value other than a list of records, as a tree. */
+    data class JsonTree(val root: JsonTreeNode) : FormattedDocument
+
+    /**
+     * A line of a JSON tree: a container (object or array) that opens on its children, or a value.
+     *
+     * @property id the node's place in the tree, unique in it.
+     * @property depth how deep the node is, 0 for the root.
+     * @property label the key or index of the node in its container, null for the root.
+     * @property container the node's children when it's an object or an array.
+     * @property scalar the node's value when it's neither.
+     */
+    @Immutable
+    data class JsonTreeNode(
+        val id: Int,
+        val depth: Int,
+        val label: Label?,
+        val container: Container? = null,
+        val scalar: Scalar? = null,
+    ) {
+        sealed interface Label {
+            data class Key(val key: String) : Label
+            data class Index(val index: Int) : Label
+        }
+
+        /**
+         * @property isObject whether it's an object, else an array.
+         * @property count how many members or elements it has.
+         * @property children the ones shown, at most [MAXIMUM_ROW_COUNT].
+         * @property hiddenCount the ones left out.
+         * @property isInitiallyOpen whether it starts open: the first levels do.
+         */
+        data class Container(
+            val isObject: Boolean,
+            val count: Int,
+            val children: ImmutableList<JsonTreeNode>,
+            val hiddenCount: Int,
+            val isInitiallyOpen: Boolean,
+        )
+
+        data class Scalar(val text: String, val type: ScalarType)
+
+        enum class ScalarType { STRING, NUMBER, LITERAL }
+    }
+
     companion object {
         /** A table shows this many rows at most, the rest are counted below it. */
         const val MAXIMUM_ROW_COUNT = 1000
@@ -63,6 +108,7 @@ sealed interface FormattedDocument {
     /** The formats shown formatted, going by the file's extension. */
     enum class Kind(val extensions: Set<String>) {
         MARKDOWN(setOf("md", "markdown", "mdown", "mkd", "mkdn")),
+        JSON(setOf("json")),
         CSV(setOf("csv")),
         TSV(setOf("tsv", "tab"));
 
