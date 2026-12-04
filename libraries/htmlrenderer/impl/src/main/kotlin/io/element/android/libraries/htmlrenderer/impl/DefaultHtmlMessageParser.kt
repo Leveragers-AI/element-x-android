@@ -89,7 +89,7 @@ class DefaultHtmlMessageParser(
 
     private fun parseBlock(element: Element): BlockNode? = when (val tag = element.tagName()) {
         TAG_P -> buildParagraph(element.childNodes())
-        TAG_PRE -> CodeBlockNode(code = element.wholeText().trimEnd('\n'), language = codeLanguage(element))
+        TAG_PRE -> buildCodeBlock(element)
         TAG_HR -> HorizontalRuleNode
         TAG_TABLE -> buildTable(element)
         TAG_BLOCKQUOTE -> QuoteNode(children = parseBlocks(element))
@@ -99,12 +99,35 @@ class DefaultHtmlMessageParser(
         else -> null
     }
 
-    /** Leveragers: the name Element Web shows above a code block, from the `language-…` class of its `<code>`. */
-    private fun codeLanguage(pre: Element): String? {
+    private fun buildCodeBlock(pre: Element): CodeBlockNode {
+        val code = pre.wholeText().trimEnd('\n')
+        val languageClass = codeLanguageClass(pre)
+        return CodeBlockNode(
+            code = code,
+            language = languageClass?.let { CODE_LANGUAGE_NAMES[it] },
+            isDraft = isDraft(languageClass, code),
+        )
+    }
+
+    /** Leveragers: the language of a code block, from the `language-…` class of its `<code>`, in lower case. */
+    private fun codeLanguageClass(pre: Element): String? {
         val code = pre.children().firstOrNull { it.tagName() == TAG_CODE } ?: return null
         return code.classNames()
             .firstNotNullOfOrNull { className -> className.removePrefix(LANGUAGE_CLASS_PREFIX).takeIf { it != className } }
-            ?.let { CODE_LANGUAGE_NAMES[it.lowercase()] }
+            ?.lowercase()
+    }
+
+    /**
+     * Leveragers: whether a code block holds prose rather than code, as in the iOS app: a plain text language, or no
+     * language and text that reads like prose (an email, a message), without code's symbols or indented lines.
+     */
+    private fun isDraft(languageClass: String?, code: String): Boolean {
+        if (languageClass != null) return languageClass in PROSE_LANGUAGES
+        if (code.lines().any { it.startsWith("  ") || it.startsWith("\t") }) return false
+        val characters = code.filterNot { it.isWhitespace() }
+        if (characters.isEmpty()) return false
+        val symbols = characters.count { it in CODE_SYMBOLS }
+        return symbols.toDouble() / characters.length < DRAFT_MAX_SYMBOL_RATIO
     }
 
     /**
@@ -312,6 +335,13 @@ private const val TAG_MX_REPLY = "mx-reply"
 private const val MENTION_ID_PREFIX = "mention_"
 
 private const val LANGUAGE_CLASS_PREFIX = "language-"
+
+/** Leveragers: the languages of code blocks holding prose, shown as drafts. */
+private val PROSE_LANGUAGES = setOf("text", "txt", "plain", "plaintext", "markdown", "md", "email", "mail")
+
+/** Leveragers: the characters of code; a block without language is a draft when they are under 2 % of its text. */
+private const val CODE_SYMBOLS = "{}[]()<>=;$|\\/_*#`~^&"
+private const val DRAFT_MAX_SYMBOL_RATIO = 0.02
 
 /** Leveragers: the languages Element Web names above a code block, by the name of their `language-…` class. */
 private val CODE_LANGUAGE_NAMES = mapOf(

@@ -126,6 +126,9 @@ internal class HtmlMessageContentPreviewParam : PreviewParameterProvider<Documen
             codeBlockWithLanguage(),
             horizontalRule(),
             table(),
+            draft(),
+            longCodeLine(),
+            wideTable(),
         )
 
     private fun richParagraph() = document(
@@ -343,6 +346,32 @@ internal class HtmlMessageContentPreviewParam : PreviewParameterProvider<Documen
                         }
                     ),
                 ),
+            ),
+        ),
+    )
+
+    private fun draft() = document(
+        paragraph(AnnotatedString("Here is the email:")),
+        CodeBlockNode(
+            "Subject: Friday's board meeting\n\nHello everyone,\n\nThe board meeting now takes place every Friday at 9 am, in the large meeting room.",
+            isDraft = true,
+        ),
+    )
+
+    private fun longCodeLine() = document(
+        CodeBlockNode(
+            "curl -X POST https://example.org/_matrix/client/v3/rooms/!room:example.org/send/m.room.message -d '{\"body\":\"hi\"}'",
+            language = "Bash",
+        ),
+    )
+
+    private fun wideTable() = document(
+        paragraph(AnnotatedString("Agents:")),
+        TableNode(
+            header = listOf("Agent", "State", "Owner", "Last run", "Next step").map { TableCellNode(AnnotatedString(it)) }.toImmutableList(),
+            rows = persistentListOf(
+                listOf("Writer", "Idle", "Marketing", "Yesterday", "Weekly newsletter").map { TableCellNode(AnnotatedString(it)) }.toImmutableList(),
+                listOf("Analyst", "Running", "Finance", "Today", "Monthly report").map { TableCellNode(AnnotatedString(it)) }.toImmutableList(),
             ),
         ),
     )

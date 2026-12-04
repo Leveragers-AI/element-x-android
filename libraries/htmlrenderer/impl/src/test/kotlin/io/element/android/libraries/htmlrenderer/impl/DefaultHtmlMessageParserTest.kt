@@ -140,6 +140,21 @@ class DefaultHtmlMessageParserTest : RobolectricTest() {
     }
 
     @Test
+    fun `Leveragers - a code block of prose is a draft, code and indented lines are not`() {
+        fun codeBlock(html: String) = parse(html).children.single() as CodeBlockNode
+        val draft = codeBlock("<pre><code>Objet : CODIR du vendredi\n\nMessieurs,\n\nLe CODIR se tient désormais chaque vendredi à 9 h.</code></pre>")
+        val plainText = codeBlock("""<pre><code class="language-text">if (a) { b(); }</code></pre>""")
+        val code = codeBlock("""<pre><code class="language-go">Hello world</code></pre>""")
+        val unlabelledCode = codeBlock("<pre><code>let total = items.map { \$0.price }</code></pre>")
+        val indentedCode = codeBlock("<pre><code>func run:\n    return value</code></pre>")
+        assertThat(draft.isDraft).isTrue()
+        assertThat(plainText.isDraft).isTrue()
+        assertThat(code.isDraft).isFalse()
+        assertThat(unlabelledCode.isDraft).isFalse()
+        assertThat(indentedCode.isDraft).isFalse()
+    }
+
+    @Test
     fun `Leveragers - a separator becomes a HorizontalRuleNode between its blocks`() {
         val document = parse("<p>Before</p><hr><p>After</p>")
         assertThat(document.children.map { it::class }).containsExactly(ParagraphNode::class, HorizontalRuleNode::class, ParagraphNode::class).inOrder()
