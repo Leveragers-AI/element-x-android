@@ -36,6 +36,24 @@ class JsonDocumentTest {
     }
 
     @Test
+    fun `numbers are read whole, as written`() {
+        val value = JsonDocument.parse("[0, -0, -1.5, 2e10, 3E-2, 1e+5, 120.25]")
+        assertThat(value).isEqualTo(
+            Value.Array(listOf("0", "-0", "-1.5", "2e10", "3E-2", "1e+5", "120.25").map { Value.Number(it) })
+        )
+        listOf("[-]", "[1.]", "[1e]", "[1e+]", "[-01]", "[.5]", "[+1]").forEach { text ->
+            assertThat(JsonDocument.parse(text)).isNull()
+        }
+    }
+
+    @Test
+    fun `a unicode escape takes four hex digits, no sign`() {
+        assertThat(JsonDocument.parse(""""\u0041\u00e9"""")).isEqualTo(Value.Str("Aé"))
+        assertThat(JsonDocument.parse(""""\u+041"""")).isNull()
+        assertThat(JsonDocument.parse(""""\u-041"""")).isNull()
+    }
+
+    @Test
     fun `nesting too deep is rejected rather than overflowing the stack`() {
         assertThat(JsonDocument.parse("[".repeat(10_000) + "]".repeat(10_000))).isNull()
     }
@@ -76,6 +94,34 @@ class JsonDocumentTest {
         val tree = JsonDocument.document(numbers) as FormattedDocument.JsonTree
         assertThat(tree.root.container!!.children).hasSize(FormattedDocument.MAXIMUM_ROW_COUNT)
         assertThat(tree.root.container.hiddenCount).isEqualTo(5)
+    }
+
+    @Test
+    fun `only the records shown make columns, at most the column limit`() {
+        val shown = (0 until FormattedDocument.MAXIMUM_ROW_COUNT).joinToString(",") { "{\"n\": $it}" }
+        val table = JsonDocument.document("[$shown, {\"late\": 1}]") as FormattedDocument.Table
+        assertThat(table.header).containsExactly("n")
+        assertThat(table.hiddenRowCount).isEqualTo(1)
+
+        val keys = (0 until FormattedDocument.MAXIMUM_COLUMN_COUNT + 20).joinToString(",", "[{", "}]") { "\"k$it\": $it" }
+        val wide = JsonDocument.document(keys) as FormattedDocument.Table
+        assertThat(wide.header).hasSize(FormattedDocument.MAXIMUM_COLUMN_COUNT)
+        assertThat(wide.rows.single()).hasSize(FormattedDocument.MAXIMUM_COLUMN_COUNT)
+        assertThat(wide.hiddenColumnCount).isEqualTo(20)
+    }
+
+    @Test
+    fun `long strings and keys are shortened in the table and in the tree`() {
+        val long = "A".repeat(FormattedDocument.MAXIMUM_TEXT_LENGTH * 3)
+        val shortened = "A".repeat(FormattedDocument.MAXIMUM_TEXT_LENGTH) + "…"
+        val table = JsonDocument.document("""[{"$long": "$long"}]""") as FormattedDocument.Table
+        assertThat(table.header.single()).isEqualTo(shortened)
+        assertThat(table.rows.single().single()).isEqualTo(shortened)
+
+        val tree = JsonDocument.document("""{"$long": "$long"}""") as FormattedDocument.JsonTree
+        val node = tree.root.container!!.children.single()
+        assertThat(node.label).isEqualTo(JsonTreeNode.Label.Key(shortened))
+        assertThat(node.scalar!!.text).isEqualTo("\"$shortened\"")
     }
 
     @Test

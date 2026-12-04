@@ -39,12 +39,17 @@ object JsonDocument {
     /** The value of the given JSON text (RFC 8259), null when it isn't valid JSON. */
     fun parse(text: String): Value? = Parser(text).parseDocument()
 
-    /** A table with a column per key when the value is a list of objects, null otherwise. */
+    /**
+     * A table with a column per key when the value is a list of objects, null otherwise. Only the keys of the records
+     * shown make columns, at most [FormattedDocument.MAXIMUM_COLUMN_COUNT].
+     */
     private fun recordsTable(value: Value): FormattedDocument.Table? {
         if (value !is Value.Array || value.elements.isEmpty()) return null
         val records = value.elements.map { (it as? Value.Object)?.members ?: return null }
-        val columns = records.flatMap { members -> members.map { it.first } }.distinct()
-        val rows = records.take(FormattedDocument.MAXIMUM_ROW_COUNT).map { members ->
+        val shownRecords = records.take(FormattedDocument.MAXIMUM_ROW_COUNT)
+        val allColumns = shownRecords.flatMap { members -> members.map { it.first } }.distinct()
+        val columns = allColumns.take(FormattedDocument.MAXIMUM_COLUMN_COUNT)
+        val rows = shownRecords.map { members ->
             members.reversed().toMap()
         }
         val numericColumns = columns.indices.filter { column ->
@@ -52,16 +57,17 @@ object JsonDocument {
             values.isNotEmpty() && values.all { it is Value.Number }
         }
         return FormattedDocument.Table(
-            header = columns.toImmutableList(),
+            header = columns.map(FormattedDocument::shortened).toImmutableList(),
             rows = rows.map { row -> columns.map { column -> row[column]?.let(::cellText).orEmpty() }.toImmutableList() }.toImmutableList(),
             numericColumns = numericColumns.toImmutableSet(),
             hiddenRowCount = records.size - rows.size,
+            hiddenColumnCount = allColumns.size - columns.size,
         )
     }
 
     private fun cellText(value: Value): String = when (value) {
-        is Value.Str -> value.value
-        is Value.Number -> value.text
+        is Value.Str -> FormattedDocument.shortened(value.value)
+        is Value.Number -> FormattedDocument.shortened(value.text)
         else -> compactText(value)
     }
 
@@ -75,15 +81,18 @@ object JsonDocument {
         val id = ids.next()
         return when (value) {
             is Value.Object -> containerNode(id, label, depth, isObject = true, totalCount = value.members.size) {
-                value.members.map { (key, member) -> treeNode(FormattedDocument.JsonTreeNode.Label.Key(key), member, depth + 1, ids) }
+                value.members.map { (key, member) ->
+                    treeNode(FormattedDocument.JsonTreeNode.Label.Key(FormattedDocument.shortened(key)), member, depth + 1, ids)
+                }
             }
             is Value.Array -> containerNode(id, label, depth, isObject = false, totalCount = value.elements.size) {
                 value.elements.take(FormattedDocument.MAXIMUM_ROW_COUNT).mapIndexed { index, element ->
                     treeNode(FormattedDocument.JsonTreeNode.Label.Index(index), element, depth + 1, ids)
                 }
             }
-            is Value.Str -> scalarNode(id, label, depth, "\"${value.value}\"", FormattedDocument.JsonTreeNode.ScalarType.STRING)
-            is Value.Number -> scalarNode(id, label, depth, value.text, FormattedDocument.JsonTreeNode.ScalarType.NUMBER)
+            // Shortened: a string can be a whole file in base64, too long to lay out without freezing the page.
+            is Value.Str -> scalarNode(id, label, depth, "\"${FormattedDocument.shortened(value.value)}\"", FormattedDocument.JsonTreeNode.ScalarType.STRING)
+            is Value.Number -> scalarNode(id, label, depth, FormattedDocument.shortened(value.text), FormattedDocument.JsonTreeNode.ScalarType.NUMBER)
             is Value.Bool -> scalarNode(id, label, depth, value.value.toString(), FormattedDocument.JsonTreeNode.ScalarType.LITERAL)
             Value.Null -> scalarNode(id, label, depth, "null", FormattedDocument.JsonTreeNode.ScalarType.LITERAL)
         }
@@ -252,9 +261,11 @@ object JsonDocument {
         // UTF-16 code units: a surrogate pair written as two escapes joins up in the string like any other pair.
         private fun parseHexCode(): Char? {
             if (index + 4 > text.length) return null
-            val code = text.substring(index, index + 4).toIntOrNull(16) ?: return null
+            val digits = text.substring(index, index + 4)
+            // Four hex digits exactly: toInt(16) alone would accept a sign (`\u+041`).
+            if (!digits.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) return null
             index += 4
-            return code.toChar()
+            return digits.toInt(16).toChar()
         }
 
         private fun parseLiteral(literal: String, value: Value): Value? {
@@ -263,10 +274,38 @@ object JsonDocument {
             return value
         }
 
+        /**
+         * `-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?`, read by hand: on Android, matching a regex at an index copies
+         * the whole text to native memory each time, so a file of a few MB with thousands of numbers would hang.
+         */
         private fun parseNumber(): Value? {
-            val match = numberPattern.matchAt(text, index) ?: return null
-            index = match.range.last + 1
-            return Value.Number(match.value)
+            val start = index
+            var end = index
+            if (text.getOrNull(end) == '-') end++
+            when (text.getOrNull(end)) {
+                '0' -> end++
+                in '1'..'9' -> end = digitsEnd(end)
+                else -> return null
+            }
+            // A fraction or an exponent only with digits after it; otherwise the number ends before it.
+            if (text.getOrNull(end) == '.') {
+                val fractionEnd = digitsEnd(end + 1)
+                if (fractionEnd > end + 1) end = fractionEnd
+            }
+            if (text.getOrNull(end) == 'e' || text.getOrNull(end) == 'E') {
+                val signEnd = if (text.getOrNull(end + 1) == '+' || text.getOrNull(end + 1) == '-') end + 2 else end + 1
+                val exponentEnd = digitsEnd(signEnd)
+                if (exponentEnd > signEnd) end = exponentEnd
+            }
+            index = end
+            return Value.Number(text.substring(start, end))
+        }
+
+        /** Where the digits starting at [from] end. */
+        private fun digitsEnd(from: Int): Int {
+            var end = from
+            while (text.getOrNull(end) in '0'..'9') end++
+            return end
         }
 
         private fun skipWhitespace() {
@@ -277,7 +316,6 @@ object JsonDocument {
             /** Deeper nesting is rejected rather than risking the stack. */
             private const val MAXIMUM_DEPTH = 256
             private val WHITESPACE = setOf(' ', '\t', '\n', '\r')
-            private val numberPattern = Regex("-?(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?(?:[eE][+-]?[0-9]+)?")
         }
     }
 }
