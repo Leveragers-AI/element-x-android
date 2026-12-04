@@ -214,4 +214,11 @@ object LeveragersConfig {
      * in the app.
      */
     const val SHOWS_ELEMENT_HELP_LINKS = false
+
+    /**
+     * A file is a card as on Element Web and in the iOS app (`AppSettings.hasWebFileCard`): a sheet whose coloured band
+     * names its type (PDF, MD, CSV…) beside its name and size, on the canvas colour with a fine border instead of a
+     * bubble, every card as wide as a full bubble. Audio files keep Element's look. False: Element's file bubble.
+     */
+    const val HAS_WEB_FILE_CARD = true
 }
