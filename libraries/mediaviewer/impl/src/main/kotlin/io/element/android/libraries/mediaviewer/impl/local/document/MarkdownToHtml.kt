@@ -26,7 +26,19 @@ import org.commonmark.renderer.html.HtmlRenderer
  */
 object MarkdownToHtml {
     private val extensions = listOf(TablesExtension.create(), StrikethroughExtension.create())
-    private val parser = Parser.builder().extensions(extensions).build()
+
+    /**
+     * How deeply blocks (quotes, lists) and inline styles may nest. Deeper ones show as text: the renderers that follow,
+     * commonmark's, the message parser and the message view, all recurse once per level, and a few KB of `>` would
+     * otherwise overflow the stack and crash the app.
+     */
+    internal const val MAXIMUM_NESTING = 16
+
+    private val parser = Parser.builder()
+        .extensions(extensions)
+        .maxOpenBlockParsers(MAXIMUM_NESTING)
+        .maxInlineNesting(MAXIMUM_NESTING)
+        .build()
     private val renderer = HtmlRenderer.builder()
         .extensions(extensions)
         .escapeHtml(true)
