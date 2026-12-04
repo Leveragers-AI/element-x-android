@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -278,10 +277,11 @@ private fun EmailField(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(56.dp)
+                    // At least 56 dp, taller with the font size chosen in the system settings.
+                    .heightIn(min = 56.dp)
                     .background(if (ElementTheme.isLightTheme) Color.White else ElementTheme.colors.bgSubtleSecondary, shape)
                     .border(width = if (isFocused || hasError) 1.5.dp else 1.dp, color = borderColor, shape = shape)
-                    .padding(horizontal = 18.dp),
+                    .padding(horizontal = 18.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -320,7 +320,8 @@ private fun ContinueButton(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(56.dp)
+            // At least 56 dp, taller with the font size chosen in the system settings.
+            .heightIn(min = 56.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
@@ -334,6 +335,7 @@ private fun ContinueButton(
                 role = Role.Button,
                 onClick = onClick,
             )
+            .padding(horizontal = 24.dp, vertical = 14.dp)
             .testTag(TestTags.loginContinue),
         contentAlignment = Alignment.Center,
     ) {
