@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Leveragers: French of values/leveragers.xml.
+  -->
+<resources>
+    <string name="leveragers_document_link_confirm_title">"Veuillez vérifier ce lien"</string>
+    <string name="leveragers_document_link_confirm_message">"Le lien \"%1$s\" vous redirige vers un autre site \"%2$s\".
+
+Êtes-vous sûr de vouloir continuer ?"</string>
+</resources>
