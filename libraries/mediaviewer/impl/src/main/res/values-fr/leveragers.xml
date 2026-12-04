@@ -3,6 +3,8 @@
   ~ Leveragers: French of values/leveragers.xml.
   -->
 <resources>
+    <string name="leveragers_document_rows_not_shown">"Lignes non affichées : %1$d. Enregistrez le fichier pour tout voir."</string>
+    <string name="leveragers_document_columns_not_shown">"Colonnes non affichées : %1$d. Enregistrez le fichier pour tout voir."</string>
     <string name="leveragers_document_link_confirm_title">"Veuillez vérifier ce lien"</string>
     <string name="leveragers_document_link_confirm_message">"Le lien \"%1$s\" vous redirige vers un autre site \"%2$s\".
 

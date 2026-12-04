@@ -113,14 +113,21 @@ private fun FormattedDocumentPage(
     val bottomPadding = with(LocalDensity.current) { bottomPaddingInPixels.toDp() }
     // Always light, like the page of a document, whatever the viewer's dark theme.
     ElementTheme(theme = Theme.Light, applySystemBarsUpdate = false) {
+        val pageModifier = modifier
+            .fillMaxSize()
+            .background(DocumentBackground)
         when (document) {
             is FormattedDocument.Markdown -> MarkdownPage(
                 document = document,
                 topPadding = topAppBarHeight,
                 bottomPadding = bottomPadding,
-                modifier = modifier
-                    .fillMaxSize()
-                    .background(DocumentBackground),
+                modifier = pageModifier,
+            )
+            is FormattedDocument.Table -> DocumentTablePage(
+                table = document,
+                topPadding = topAppBarHeight,
+                bottomPadding = bottomPadding,
+                modifier = pageModifier,
             )
         }
     }
@@ -224,5 +231,11 @@ internal class FormattedDocumentPreviewParam : PreviewParameterProvider<Formatte
                     )
                 )
             ),
+            DelimitedText.table(
+                "Agent;State;Requests;Last run\nWriter;Idle;128;Yesterday\nAnalyst;Running;1 024;Today\n" +
+                    "Assistant;Waiting for the weekly report from the finance team;7;Last week",
+                separator = ';',
+            )!!,
+            DelimitedText.table("Name,Total\n" + (1..1002).joinToString("\n") { "Row $it,$it €" }, separator = ',')!!,
         )
 }
