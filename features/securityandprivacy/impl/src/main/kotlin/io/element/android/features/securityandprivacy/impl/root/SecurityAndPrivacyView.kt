@@ -30,12 +30,15 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.unit.dp
 import io.element.android.appconfig.LearnMoreConfig
+import io.element.android.appconfig.LeveragersConfig
 import io.element.android.compound.theme.ElementTheme
 import io.element.android.compound.tokens.generated.CompoundIcons
 import io.element.android.features.securityandprivacy.impl.R
 import io.element.android.libraries.architecture.AsyncAction
 import io.element.android.libraries.architecture.AsyncData
 import io.element.android.libraries.architecture.coverage.ExcludeFromCoverage
+import io.element.android.libraries.core.extensions.LINK_PLACEHOLDER
+import io.element.android.libraries.core.extensions.removeLinkPlaceholder
 import io.element.android.libraries.designsystem.components.async.AsyncActionView
 import io.element.android.libraries.designsystem.components.async.AsyncActionViewDefaults
 import io.element.android.libraries.designsystem.components.button.BackButton
@@ -418,11 +421,16 @@ private fun HistoryVisibilitySection(
 ) {
     SecurityAndPrivacySection(
         title = stringResource(R.string.screen_security_and_privacy_room_history_section_header),
-        subtitle = stringWithLink(
-            textRes = R.string.screen_security_and_privacy_room_history_section_footer,
-            url = LearnMoreConfig.HISTORY_VISIBLE_URL,
-            onLinkClick = onLinkClick,
-        ),
+        subtitle = if (LeveragersConfig.SHOWS_ELEMENT_HELP_LINKS) {
+            stringWithLink(
+                textRes = R.string.screen_security_and_privacy_room_history_section_footer,
+                url = LearnMoreConfig.HISTORY_VISIBLE_URL,
+                onLinkClick = onLinkClick,
+            )
+        } else {
+            // Leveragers: no link to Element's help, the sentence ends without it.
+            AnnotatedString(stringResource(R.string.screen_security_and_privacy_room_history_section_footer, LINK_PLACEHOLDER).removeLinkPlaceholder())
+        },
         modifier = modifier,
     ) {
         for (availableOption in availableOptions) {

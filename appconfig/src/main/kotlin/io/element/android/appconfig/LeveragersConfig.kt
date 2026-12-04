@@ -206,4 +206,12 @@ object LeveragersConfig {
      * Empty: no copy, no silent setup, the app behaves like Element X.
      */
     const val RECOVERY_KEY_RECIPIENT = "BC7DZZ8JpxHe0k_JRmWaGxZJPkDCnVcjen_bMnyRP6gEkl2KoD0TtIQ9K2c3SGQaEyqv2AckbzKLSI7j2Z0PL9c"
+
+    /**
+     * Whether screens offer "Learn more" links to Element's help pages (encryption, verification, key backup, history
+     * visibility, digital identity reset), as in the iOS app (`AppSettings.showsElementHelpLinks`). False: the
+     * sentences end without them (see `removeLinkPlaceholder`). The "Learn more" of the search stays, it opens a sheet
+     * in the app.
+     */
+    const val SHOWS_ELEMENT_HELP_LINKS = false
 }

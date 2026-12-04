@@ -26,6 +26,7 @@ setupDependencyInjection()
 
 dependencies {
     implementation(projects.libraries.androidutils)
+    implementation(projects.appconfig)
     implementation(projects.libraries.core)
     implementation(projects.libraries.architecture)
     implementation(projects.libraries.dateformatter.api)
