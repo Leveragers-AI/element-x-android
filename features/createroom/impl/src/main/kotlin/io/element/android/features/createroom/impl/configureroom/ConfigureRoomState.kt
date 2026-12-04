@@ -31,6 +31,8 @@ data class ConfigureRoomState(
     // Leveragers: whether the room can only be created in a space, and whether the spaces are still loading.
     val requiresSpace: Boolean,
     val isLoadingSpaces: Boolean,
+    // Leveragers: whether the spaces couldn't be loaded, rather than there being none.
+    val hasFailedToLoadSpaces: Boolean,
     val eventSink: (ConfigureRoomEvent) -> Unit
 ) {
     // Leveragers: a room waits for its space when it can't be created outside of one.

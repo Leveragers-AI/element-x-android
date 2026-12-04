@@ -63,6 +63,7 @@ import io.element.android.tests.testutils.WarmUpRule
 import io.element.android.tests.testutils.consumeItemsUntilPredicate
 import io.element.android.tests.testutils.lambda.lambdaRecorder
 import io.element.android.tests.testutils.lambda.matching
+import io.element.android.tests.testutils.lambda.value
 import io.element.android.tests.testutils.robolectric.RobolectricTest
 import io.element.android.tests.testutils.test
 import io.mockk.mockk
@@ -704,11 +705,20 @@ class ConfigureRoomPresenterTest : RobolectricTest() {
         assumeTrue(LeveragersConfig.REQUIRES_A_SPACE_FOR_NEW_ROOMS)
         val space = aSpaceRoom()
         val addChildToSpaceResult = lambdaRecorder<RoomId, RoomId, Result<Unit>> { _, _ -> Result.failure(AN_EXCEPTION) }
-        val leaveRoomLambda = lambdaRecorder<Result<Unit>> { Result.success(Unit) }
+        val steps = mutableListOf<String>()
+        val removeChildFromSpaceResult = lambdaRecorder<RoomId, RoomId, Result<Unit>> { _, _ ->
+            steps.add("remove")
+            Result.success(Unit)
+        }
+        val leaveRoomLambda = lambdaRecorder<Result<Unit>> {
+            steps.add("leave")
+            Result.success(Unit)
+        }
         val matrixClient = createMatrixClient(
             spaceService = FakeSpaceService(
                 editableSpacesResult = { Result.success(listOf(space)) },
                 addChildToSpaceResult = addChildToSpaceResult,
+                removeChildFromSpaceResult = removeChildFromSpaceResult,
             ),
         ).apply {
             // The power levels never arrive: the attempts go ahead anyway.
@@ -722,7 +732,37 @@ class ConfigureRoomPresenterTest : RobolectricTest() {
             val finalState = consumeItemsUntilPredicate { it.createRoomAction.isSuccess() || it.createRoomAction.isFailure() }.last()
             assertThat(finalState.createRoomAction.errorOrNull()).isInstanceOf(RoomNotAddedToSpaceException::class.java)
             addChildToSpaceResult.assertions().isCalledExactly(3)
+            // A failed attempt may still have listed the room in the space: it's taken out of it before being left.
+            removeChildFromSpaceResult.assertions().isCalledOnce().with(value(space.roomId), value(A_ROOM_ID))
             leaveRoomLambda.assertions().isCalledOnce()
+            assertThat(steps).containsExactly("remove", "leave").inOrder()
+        }
+    }
+
+    @Test
+    fun `present - requires a space - spaces that couldn't be loaded can be loaded again`() = runTest {
+        assumeTrue(LeveragersConfig.REQUIRES_A_SPACE_FOR_NEW_ROOMS)
+        val space = aSpaceRoom()
+        var loadCount = 0
+        val matrixClient = createMatrixClient(
+            spaceService = FakeSpaceService(
+                editableSpacesResult = {
+                    loadCount++
+                    if (loadCount == 1) Result.failure(AN_EXCEPTION) else Result.success(listOf(space))
+                },
+            ),
+        )
+        createConfigureRoomPresenter(matrixClient = matrixClient).test {
+            val failedState = consumeItemsUntilPredicate { !it.isLoadingSpaces }.last()
+            assertThat(failedState.hasFailedToLoadSpaces).isTrue()
+            assertThat(failedState.hasNoSpaceToCreateIn).isTrue()
+
+            failedState.eventSink(ConfigureRoomEvent.ReloadSpaces)
+            val loadedState = consumeItemsUntilPredicate { !it.isLoadingSpaces && it.config.parentSpace == space }.last()
+            assertThat(loadedState.hasFailedToLoadSpaces).isFalse()
+            assertThat(loadedState.hasNoSpaceToCreateIn).isFalse()
+            assertThat(loadCount).isEqualTo(2)
+            cancelAndIgnoreRemainingEvents()
         }
     }
 

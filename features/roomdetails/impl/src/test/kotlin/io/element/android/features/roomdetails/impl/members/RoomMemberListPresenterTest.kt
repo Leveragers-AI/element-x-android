@@ -10,6 +10,7 @@ package io.element.android.features.roomdetails.impl.members
 
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import com.google.common.truth.Truth.assertThat
+import io.element.android.appconfig.LeveragersConfig
 import io.element.android.features.roommembermoderation.api.RoomMemberModerationState
 import io.element.android.libraries.architecture.Presenter
 import io.element.android.libraries.core.coroutine.CoroutineDispatchers
@@ -28,6 +29,7 @@ import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
+import org.junit.Assume.assumeFalse
 import org.junit.Rule
 import org.junit.Test
 
@@ -169,6 +171,20 @@ class RoomMemberListPresenterTest {
     }
 
     @Test
+    fun `present - a direct message never offers to invite, even when the user may`() = runTest {
+        // Leveragers: inviting from a direct message would create a new room outside of every space.
+        assumeFalse(LeveragersConfig.ALLOWS_INVITING_FROM_DIRECT_MESSAGES)
+        val presenter = createPresenter(
+            joinedRoom = createFakeJoinedRoom(isDm = true)
+        )
+        presenter.test {
+            skipItems(1)
+            val loadedState = awaitItem()
+            assertThat(loadedState.canInvite).isFalse()
+        }
+    }
+
+    @Test
     fun `present - asynchronously sets canInvite when user does not have correct power level`() = runTest {
         val presenter = createPresenter(
             joinedRoom = createFakeJoinedRoom(
@@ -228,6 +244,7 @@ class RoomMemberListPresenterTest {
 private fun createFakeJoinedRoom(
     updateMembersResult: () -> Unit = { },
     canInvite: Boolean = true,
+    isDm: Boolean = false,
 ): FakeJoinedRoom {
     return FakeJoinedRoom(
         baseRoom = FakeBaseRoom(
@@ -237,7 +254,7 @@ private fun createFakeJoinedRoom(
             ),
         ).apply {
             // Needed to avoid discarding the loaded members as a partial and invalid result
-            givenRoomInfo(aRoomInfo(joinedMembersCount = 2))
+            givenRoomInfo(aRoomInfo(joinedMembersCount = 2, isDm = isDm))
         }
     )
 }

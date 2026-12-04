@@ -131,10 +131,14 @@ fun ConfigureRoomView(
                     spaces = state.spaces,
                     selectedSpace = state.config.parentSpace,
                     onSelectSpace = { state.eventSink(ConfigureRoomEvent.SetParentSpace(it)) },
+                    allowsNoSpace = !state.requiresSpace,
                 )
             }
             if (state.hasNoSpaceToCreateIn) {
-                NoSpaceToCreateIn()
+                NoSpaceToCreateIn(
+                    hasFailedToLoadSpaces = state.hasFailedToLoadSpaces,
+                    onRetryClick = { state.eventSink(ConfigureRoomEvent.ReloadSpaces) },
+                )
             }
             if (state.showsAccessOptions) {
                 RoomJoinRuleOptions(
@@ -224,11 +228,17 @@ private fun ConfigureRoomToolbar(
     )
 }
 
-/** Leveragers: the user can't add a room to any space, so no room can be created. */
+/**
+ * Leveragers: the user can't add a room to any space, so no room can be created; or the spaces couldn't be loaded.
+ * Either way they can be loaded again, as they may not have been synced yet.
+ */
 @Composable
-private fun NoSpaceToCreateIn() {
+private fun NoSpaceToCreateIn(
+    hasFailedToLoadSpaces: Boolean,
+    onRetryClick: () -> Unit,
+) {
     Row(
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -239,9 +249,16 @@ private fun NoSpaceToCreateIn() {
             modifier = Modifier.size(16.dp),
         )
         Text(
-            text = stringResource(R.string.leveragers_create_room_no_space),
+            text = stringResource(
+                if (hasFailedToLoadSpaces) R.string.leveragers_create_room_spaces_not_loaded else R.string.leveragers_create_room_no_space
+            ),
             style = ElementTheme.typography.fontBodySmRegular,
             color = ElementTheme.colors.textCriticalPrimary,
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(
+            text = stringResource(CommonStrings.action_retry),
+            onClick = onRetryClick,
         )
     }
 }

@@ -5,5 +5,6 @@
 <resources>
     <!-- Room creation: every room goes in a space. -->
     <string name="leveragers_create_room_no_space">"You don't have a space to create a room in. Contact us."</string>
+    <string name="leveragers_create_room_spaces_not_loaded">"Your spaces couldn't be loaded."</string>
     <string name="leveragers_create_room_error_adding_to_space">"The room couldn't be added to its space, so it wasn't created. Try again."</string>
 </resources>
