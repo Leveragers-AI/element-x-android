@@ -32,7 +32,10 @@ class IdentityChangeStatePresenter(
     override fun present(): IdentityChangeState {
         val coroutineScope = rememberCoroutineScope()
         val roomMemberIdentityStateChange by produceState(persistentListOf()) {
-            room.roomMemberIdentityStateChange(waitForEncryption = true).collect { value = it }
+            room.roomMemberIdentityStateChange(waitForEncryption = true).collect {
+                // Leveragers: a reset identity is accepted without the banner, which only shows if that fails.
+                value = it.acceptingIdentityResets(encryptionService)
+            }
         }
 
         fun handleEvent(event: IdentityChangeEvent) {
