@@ -66,6 +66,14 @@ jobs:
           ./gradlew :features:preferences:impl:testDebugUnitTest --tests '*ModerationAndSafetyViewTest' $CI_GRADLE_ARG_PROPERTIES
           ./gradlew :features:roomdetails:impl:testDebugUnitTest --tests '*RoomDetailsViewTest' $CI_GRADLE_ARG_PROPERTIES
           ./gradlew :features:userprofile:shared:testDebugUnitTest --tests '*UserProfileViewTest' $CI_GRADLE_ARG_PROPERTIES
+      # The copy of a message as it is read (LEVERAGERS.md, "Copie d'un message telle qu'on la lit"): the copy itself, the
+      # Copy action of the timeline, and the timeline's own rendering, whose "draft or code" rule the copy shares.
+      - name: Unit tests of the message copy
+        run: >-
+          ./gradlew
+          :features:messages:impl:testDebugUnitTest --tests '*MessageCopyTest' --tests '*MessagesPresenterTest'
+          :libraries:htmlrenderer:impl:testDebugUnitTest
+          $CI_GRADLE_ARG_PROPERTIES
       # Gradle only prints the name of a failed test: its failure message and stack, from the JUnit results.
       - name: Show the failed unit tests
         if: failure()

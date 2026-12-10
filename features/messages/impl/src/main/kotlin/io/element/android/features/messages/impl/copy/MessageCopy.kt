@@ -84,20 +84,22 @@ data class MessageCopy(
                 }
                 tag == "ol" || tag == "ul" -> {
                     val lineBreaks = if (depth == 0) 2 else 1
-                    writer.breakLines(lineBreaks)
+                    writer.breakLines(lineBreaks, evenAfterListMarker = true)
                     writeChildren(childDepth = depth + 1)
                     writer.breakLines(lineBreaks)
                 }
                 tag == "li" -> {
                     writer.breakLines(1)
-                    writer.write(NESTED_LIST_INDENT.repeat(maxOf(depth - 1, 0)) + listMarker(node), raw = true)
+                    writer.writeListMarker(NESTED_LIST_INDENT.repeat(maxOf(depth - 1, 0)) + listMarker(node))
                     writeChildren()
-                    writer.breakLines(1)
+                    writer.breakLines(1, evenAfterListMarker = true)
                 }
                 tag == "tr" -> {
                     writer.breakLines(1)
                     var isFirstCell = true
                     node.childNodes().forEach { cell ->
+                        // The line breaks between the cells of the HTML (`marked` writes one per cell) are not text.
+                        if (cell is TextNode && cell.isBlank) return@forEach
                         if (cell is Element && cell.normalName() in setOf("td", "th")) {
                             if (!isFirstCell) writer.write(" | ", raw = true)
                             isFirstCell = false
@@ -250,6 +252,9 @@ data class MessageCopy(
 private class PlainTextWriter {
     private val output = StringBuilder()
 
+    /** Whether nothing was written since the last list marker, so that the first block of the item stays on its line. */
+    private var isAfterListMarker = false
+
     val text: String
         get() = output.toString()
             .replace(SPACES_BEFORE_LINE_BREAK, "\n")
@@ -266,11 +271,26 @@ private class PlainTextWriter {
             }
             if (value.isEmpty() || value == " " && output.endsWith(" ")) return
         }
+        if (value.isEmpty()) return
         output.append(value)
+        isAfterListMarker = false
     }
 
-    /** Ends the current line, leaving [count] line breaks (1: the next line, 2: a blank line), never at the start. */
-    fun breakLines(count: Int) {
+    /** Writes the marker of a list item ("1. ", "- "), as it is. */
+    fun writeListMarker(marker: String) {
+        output.append(marker)
+        isAfterListMarker = true
+    }
+
+    /**
+     * Ends the current line, leaving [count] line breaks (1: the next line, 2: a blank line), never at the start.
+     *
+     * Nothing right after a list marker, unless [evenAfterListMarker] (a list in a list, an empty item): the paragraph of an item
+     * (`<li><p>`, what Markdown gives for items apart from each other) starts on the marker's line, as the app shows it.
+     */
+    fun breakLines(count: Int, evenAfterListMarker: Boolean = false) {
+        if (isAfterListMarker && !evenAfterListMarker) return
+        isAfterListMarker = false
         while (output.isNotEmpty() && (output.last() == ' ' || output.last() == '\t')) {
             output.setLength(output.length - 1)
         }

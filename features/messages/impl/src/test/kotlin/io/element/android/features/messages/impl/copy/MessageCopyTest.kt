@@ -28,6 +28,20 @@ class MessageCopyTest {
     }
 
     @Test
+    fun `the paragraph of a list item stays on the marker's line, as Markdown writes items apart from each other`() {
+        // What `marked` (the pool's agents) gives for "1. Relancer Marc", a blank line, "2. Envoyer le devis".
+        val copy = MessageCopy.of("", "<p>Points :</p>\n<ol>\n<li><p>Relancer Marc</p>\n</li>\n<li><p>Envoyer le devis</p>\n</li>\n</ol>")
+        assertThat(copy.text).isEqualTo("Points :\n\n1. Relancer Marc\n\n2. Envoyer le devis")
+    }
+
+    @Test
+    fun `an item that starts with a list or a block keeps the line break after its marker`() {
+        assertThat(MessageCopy.of("", "<ol><li><ul><li>a</li></ul></li></ol>").text).isEqualTo("1.\n   - a")
+        assertThat(MessageCopy.of("", "<ul><li><pre><code>Bonjour,\nMerci.\n</code></pre></li></ul>").text).isEqualTo("- Bonjour,\nMerci.")
+        assertThat(MessageCopy.of("", "<ul><li></li><li><p></p></li><li>c</li></ul>").text).isEqualTo("-\n-\n- c")
+    }
+
+    @Test
     fun `a block keeps its lines and its indentation`() {
         val copy = MessageCopy.of("", "<p>Brouillon :</p><pre><code>Bonjour Marc,\n\n  Merci.\n</code></pre>")
         assertThat(copy.text).isEqualTo("Brouillon :\n\nBonjour Marc,\n\n  Merci.")
@@ -55,6 +69,16 @@ class MessageCopyTest {
     @Test
     fun `a table gives one line per row`() {
         val copy = MessageCopy.of("", "<table><thead><tr><th>Nom</th><th>Prix</th></tr></thead><tbody><tr><td>A</td><td>10 €</td></tr></tbody></table>")
+        assertThat(copy.text).isEqualTo("Nom | Prix\nA | 10 €")
+    }
+
+    @Test
+    fun `a table written with a line break between its cells gives the same lines`() {
+        // What `marked` (the pool's agents) gives for a Markdown table.
+        val copy = MessageCopy.of(
+            "",
+            "<table>\n<thead>\n<tr>\n<th>Nom</th>\n<th>Prix</th>\n</tr>\n</thead>\n<tbody><tr>\n<td>A</td>\n<td>10 €</td>\n</tr>\n</tbody></table>",
+        )
         assertThat(copy.text).isEqualTo("Nom | Prix\nA | 10 €")
     }
 
