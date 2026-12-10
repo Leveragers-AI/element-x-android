@@ -119,6 +119,13 @@ object LeveragersConfig {
     const val CLOSES_KEYBOARD_ON_TIMELINE_TAP = true
 
     /**
+     * Whether the new identity of a room member who reset it (usually signed in again without their recovery key) is
+     * accepted without the banner above the composer, which came back in every room shared with them, as on Element Web.
+     * A member the user had verified still shows the critical banner. If accepting fails, the usual banner shows.
+     */
+    const val ACCEPTS_IDENTITY_RESETS = true
+
+    /**
      * Whether every row of the room details is separated by a divider. Element only separates its groups of rows,
      * which, with most groups holding a single row, looks like a few dividers are missing.
      */

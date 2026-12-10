@@ -9,6 +9,7 @@
 package io.element.android.features.messages.impl.crypto.identity
 
 import com.google.common.truth.Truth.assertThat
+import io.element.android.appconfig.LeveragersConfig
 import io.element.android.libraries.designsystem.components.avatar.AvatarSize
 import io.element.android.libraries.matrix.api.core.UserId
 import io.element.android.libraries.matrix.api.encryption.EncryptionService
@@ -29,6 +30,7 @@ import io.element.android.tests.testutils.test
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
+import org.junit.Assume.assumeFalse
 import org.junit.Rule
 import org.junit.Test
 
@@ -47,6 +49,8 @@ class IdentityChangeStatePresenterTest {
 
     @Test
     fun `present - when the room emits identity change, the presenter emits new state`() = runTest {
+        // Leveragers: a reset identity is accepted without the banner (LeveragersIdentityChangeStatePresenterTest).
+        assumeFalse(LeveragersConfig.ACCEPTS_IDENTITY_RESETS)
         val identityStateChanges = MutableStateFlow(emptyList<IdentityStateChange>())
         val room = FakeJoinedRoom(identityStateChangesFlow = identityStateChanges).apply {
             givenRoomInfo(aRoomInfo(isEncrypted = true))
@@ -73,6 +77,8 @@ class IdentityChangeStatePresenterTest {
 
     @Test
     fun `present - when the clear room emits identity change, the presenter does not emit new state`() = runTest {
+        // Leveragers: a reset identity is accepted without the banner (LeveragersIdentityChangeStatePresenterTest).
+        assumeFalse(LeveragersConfig.ACCEPTS_IDENTITY_RESETS)
         val identityStateChanges = MutableStateFlow(emptyList<IdentityStateChange>())
         val room = FakeJoinedRoom(
             identityStateChangesFlow = identityStateChanges,
@@ -107,6 +113,8 @@ class IdentityChangeStatePresenterTest {
     @Test
     fun `present - when the room emits identity change, the presenter emits new state with member details`() =
         runTest {
+            // Leveragers: a reset identity is accepted without the banner (LeveragersIdentityChangeStatePresenterTest).
+            assumeFalse(LeveragersConfig.ACCEPTS_IDENTITY_RESETS)
             val identityStateChanges = MutableStateFlow(emptyList<IdentityStateChange>())
             val room = FakeJoinedRoom(identityStateChangesFlow = identityStateChanges).apply {
                 givenRoomMembersState(
