@@ -25,6 +25,7 @@ import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
 import im.vector.app.features.analytics.plan.PinUnpinAction
+import io.element.android.appconfig.LeveragersConfig
 import io.element.android.appconfig.MessageComposerConfig
 import io.element.android.features.location.api.live.ActiveLiveLocationShareManager
 import io.element.android.features.location.api.live.isCurrentlySharing
@@ -32,6 +33,7 @@ import io.element.android.features.messages.api.timeline.HtmlConverterProvider
 import io.element.android.features.messages.impl.MessagesState.Threads
 import io.element.android.features.messages.impl.actionlist.ActionListState
 import io.element.android.features.messages.impl.actionlist.model.TimelineItemAction
+import io.element.android.features.messages.impl.copy.MessageCopy
 import io.element.android.features.messages.impl.crypto.identity.IdentityChangeState
 import io.element.android.features.messages.impl.link.LinkState
 import io.element.android.features.messages.impl.messagecomposer.MessageComposerEvent
@@ -665,6 +667,15 @@ class MessagesPresenter(
     }
 
     private fun handleCopyContents(event: TimelineItem.Event) {
+        // Leveragers: the text and its formatting as the user reads it, without Markdown, for an email or WhatsApp.
+        val textContent = event.content as? TimelineItemTextBasedContent
+        if (LeveragersConfig.COPIES_MESSAGES_AS_READ && textContent != null) {
+            val copy = MessageCopy.of(textContent.body, textContent.htmlDocument?.body())
+            clipboardHelper.copyHtmlText(copy.text, copy.html) {
+                snackbarDispatcher.post(SnackbarMessage(R.string.screen_room_timeline_message_copied))
+            }
+            return
+        }
         val content = when (event.content) {
             is TimelineItemTextBasedContent -> event.content.body
             is TimelineItemStateContent -> event.content.body

@@ -45,6 +45,17 @@ class AndroidClipboardHelper(
         }
     }
 
+    override fun copyHtmlText(
+        text: String,
+        html: String,
+        onSuccessOnOldDevice: () -> Unit,
+    ) {
+        clipboardManager.setPrimaryClip(ClipData.newHtmlText("", text, html))
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            onSuccessOnOldDevice()
+        }
+    }
+
     private companion object {
         // The constant only exists from API 33, but the documentation recommends using its value on older versions too.
         val EXTRA_IS_SENSITIVE = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
