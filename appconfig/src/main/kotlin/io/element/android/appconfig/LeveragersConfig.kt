@@ -126,6 +126,13 @@ object LeveragersConfig {
     const val ACCEPTS_IDENTITY_RESETS = true
 
     /**
+     * Whether "Copy text" in a message's menu copies the message as the user reads it rather than its Markdown source,
+     * as on Element Web and in the iOS app: clean HTML for the apps that paste formatting (email) and plain text without
+     * Markdown for the others (WhatsApp). A draft written in a code block becomes ordinary paragraphs.
+     */
+    const val COPIES_MESSAGES_AS_READ = true
+
+    /**
      * Whether every row of the room details is separated by a divider. Element only separates its groups of rows,
      * which, with most groups holding a single row, looks like a few dividers are missing.
      */

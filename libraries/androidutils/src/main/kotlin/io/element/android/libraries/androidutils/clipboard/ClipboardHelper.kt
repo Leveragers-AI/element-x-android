@@ -22,4 +22,18 @@ interface ClipboardHelper {
         isSensitive: Boolean = false,
         onSuccessOnOldDevice: () -> Unit,
     )
+
+    /**
+     * Leveragers: copy a text in two versions, each app taking the one it reads: [html] for the apps that paste
+     * formatting (email, notes), [text] for the others.
+     *
+     * @param text the plain text version.
+     * @param html the HTML version.
+     * @param onSuccessOnOldDevice see [copyPlainText].
+     */
+    fun copyHtmlText(
+        text: String,
+        html: String,
+        onSuccessOnOldDevice: () -> Unit,
+    )
 }

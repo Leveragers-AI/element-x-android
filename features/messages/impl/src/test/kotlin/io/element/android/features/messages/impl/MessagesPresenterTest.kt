@@ -13,6 +13,7 @@ package io.element.android.features.messages.impl
 import androidx.lifecycle.Lifecycle
 import com.google.common.truth.Truth.assertThat
 import im.vector.app.features.analytics.plan.PinUnpinAction
+import io.element.android.appconfig.LeveragersConfig
 import io.element.android.features.location.test.FakeActiveLiveLocationShareManager
 import io.element.android.features.messages.impl.actionlist.ActionListEvent
 import io.element.android.features.messages.impl.actionlist.ActionListState
@@ -128,6 +129,8 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import org.jsoup.Jsoup
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import kotlin.time.Duration.Companion.milliseconds
@@ -336,6 +339,26 @@ class MessagesPresenterTest {
             initialState.eventSink(MessagesEvent.HandleAction(TimelineItemAction.CopyText, event))
             skipItems(2)
             assertThat(clipboardHelper.clipboardContents).isEqualTo((event.content as TimelineItemTextContent).body)
+        }
+    }
+
+    @Test
+    fun `present - handle action copy of a formatted message copies it as read`() = runTest {
+        assumeTrue(LeveragersConfig.COPIES_MESSAGES_AS_READ)
+        val clipboardHelper = FakeClipboardHelper()
+        val event = aMessageEvent(
+            content = aTimelineItemTextContent(
+                body = "**Gras** et [lien](https://exemple.fr)",
+                htmlDocument = Jsoup.parse("<p><strong>Gras</strong> et <a href=\"https://exemple.fr\">lien</a></p>"),
+            ),
+        )
+        val presenter = createMessagesPresenter(clipboardHelper = clipboardHelper)
+        presenter.testWithLifecycleOwner {
+            val initialState = awaitItem()
+            initialState.eventSink(MessagesEvent.HandleAction(TimelineItemAction.CopyText, event))
+            skipItems(2)
+            assertThat(clipboardHelper.clipboardContents).isEqualTo("Gras et lien (https://exemple.fr)")
+            assertThat(clipboardHelper.htmlContents).isEqualTo("<p><strong>Gras</strong> et <a href=\"https://exemple.fr\">lien</a></p>")
         }
     }
 

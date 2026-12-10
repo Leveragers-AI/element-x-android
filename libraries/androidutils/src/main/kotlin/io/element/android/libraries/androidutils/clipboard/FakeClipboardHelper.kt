@@ -13,6 +13,7 @@ class FakeClipboardHelper(
 ) : ClipboardHelper {
     var clipboardContents: Any? = null
     var isSensitive: Boolean? = null
+    var htmlContents: String? = null
 
     override fun copyPlainText(
         text: String,
@@ -21,6 +22,18 @@ class FakeClipboardHelper(
     ) {
         clipboardContents = text
         this.isSensitive = isSensitive
+        if (isOldDevice) {
+            onSuccessOnOldDevice()
+        }
+    }
+
+    override fun copyHtmlText(
+        text: String,
+        html: String,
+        onSuccessOnOldDevice: () -> Unit,
+    ) {
+        clipboardContents = text
+        htmlContents = html
         if (isOldDevice) {
             onSuccessOnOldDevice()
         }
