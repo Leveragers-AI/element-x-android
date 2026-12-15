@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -276,7 +275,10 @@ internal fun LeveragersCodeBlock(
     }
 }
 
-/** "Copy", which turns into "Copied" for 2 seconds once tapped. */
+/**
+ * A copy icon, without a label (as in AI apps), which turns into a check for 2 seconds once tapped.
+ * Screen readers still read "Copy", then "Copied".
+ */
 @Composable
 private fun CodeBlockCopyButton(code: String) {
     val coroutineScope = rememberCoroutineScope()
@@ -289,8 +291,7 @@ private fun CodeBlockCopyButton(code: String) {
             isCopied = false
         }
     }
-    val color = LeveragersMessageStyle.codeBlockLabel()
-    Row(
+    Box(
         modifier = Modifier
             .clip(RoundedCornerShape(6.dp))
             .clickable(role = Role.Button) {
@@ -299,20 +300,13 @@ private fun CodeBlockCopyButton(code: String) {
                 }
                 isCopied = true
             }
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(6.dp),
     ) {
         Icon(
             imageVector = if (isCopied) CompoundIcons.Check() else CompoundIcons.Copy(),
-            contentDescription = null,
-            tint = color,
-            modifier = Modifier.size(14.dp),
-        )
-        Text(
-            text = stringResource(if (isCopied) R.string.leveragers_code_block_copied else CommonStrings.action_copy),
-            style = ElementTheme.typography.fontBodyXsMedium.copy(fontWeight = FontWeight.SemiBold),
-            color = color,
+            contentDescription = stringResource(if (isCopied) R.string.leveragers_code_block_copied else CommonStrings.action_copy),
+            tint = LeveragersMessageStyle.codeBlockLabel(),
+            modifier = Modifier.size(16.dp),
         )
     }
 }
