@@ -342,9 +342,10 @@ class RoomListPresenter(
     /**
      * Leveragers: the rooms grouped into the sections of Element Web, as in the iOS app.
      *
-     * The sections are read from the account at the first launch, then whenever the joined rooms change (once they
-     * settle), and at most once a minute otherwise, to follow the changes made on the web. The last ones read are kept
-     * for the next launches; without them, the list waits for them [SECTIONS_TIMEOUT] at most.
+     * The sections and the tags of every room are read at the first launch, then at most once a minute, to follow the
+     * changes made on the web. In between, a change of the joined rooms (once they settle) only reads the tags of the
+     * rooms not read yet: one request per room. The last ones read are kept for the next launches; without them, the
+     * list waits for them [SECTIONS_TIMEOUT] at most.
      */
     @OptIn(FlowPreview::class)
     @Composable
@@ -361,17 +362,25 @@ class RoomListPresenter(
         }
         LaunchedEffect(Unit) {
             var lastLoadedRoomIds: Set<RoomId>? = null
-            var lastLoadTime = TimeSource.Monotonic.markNow()
+            var lastFullLoadTime: TimeSource.Monotonic.ValueTimeMark? = null
             snapshotFlow { currentRoomSummaries.dataOrNull() }
                 .filterNotNull()
                 .map { summaries -> summaries.filter { it.displayType == RoomSummaryDisplayType.ROOM }.map { it.roomId }.toSet() }
                 .debounce(SECTIONS_RELOAD_DEBOUNCE)
                 .collect { joinedRoomIds ->
-                    val shouldLoad = joinedRoomIds != lastLoadedRoomIds || lastLoadTime.elapsedNow() > SECTIONS_RELOAD_INTERVAL
-                    if (shouldLoad) {
+                    val loadsEveryRoom = lastFullLoadTime.let { it == null || it.elapsedNow() > SECTIONS_RELOAD_INTERVAL }
+                    if (loadsEveryRoom || joinedRoomIds != lastLoadedRoomIds) {
                         lastLoadedRoomIds = joinedRoomIds
-                        lastLoadTime = TimeSource.Monotonic.markNow()
-                        webRoomListSectionsLoader.load(joinedRoomIds)?.let { webSections = it }
+                        if (loadsEveryRoom) {
+                            lastFullLoadTime = TimeSource.Monotonic.markNow()
+                        }
+                        val loaded = webRoomListSectionsLoader.load(joinedRoomIds, previous = webSections, newRoomsOnly = !loadsEveryRoom)
+                        if (loaded != null) {
+                            webSections = loaded
+                        } else if (loadsEveryRoom) {
+                            // Try every room again at the next change.
+                            lastFullLoadTime = null
+                        }
                     }
                 }
         }

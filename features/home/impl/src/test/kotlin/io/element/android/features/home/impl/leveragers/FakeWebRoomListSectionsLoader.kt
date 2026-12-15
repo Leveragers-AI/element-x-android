@@ -11,8 +11,12 @@ import io.element.android.libraries.matrix.api.core.RoomId
 
 class FakeWebRoomListSectionsLoader(
     private val cachedResult: () -> WebRoomListSections? = { WebRoomListSections.EMPTY },
-    private val loadResult: (Collection<RoomId>) -> WebRoomListSections? = { WebRoomListSections.EMPTY },
+    private val loadResult: (Collection<RoomId>, WebRoomListSections?, Boolean) -> WebRoomListSections? = { _, _, _ -> WebRoomListSections.EMPTY },
 ) : WebRoomListSectionsLoader {
     override suspend fun cached(): WebRoomListSections? = cachedResult()
-    override suspend fun load(joinedRoomIds: Collection<RoomId>): WebRoomListSections? = loadResult(joinedRoomIds)
+    override suspend fun load(
+        joinedRoomIds: Collection<RoomId>,
+        previous: WebRoomListSections?,
+        newRoomsOnly: Boolean,
+    ): WebRoomListSections? = loadResult(joinedRoomIds, previous, newRoomsOnly)
 }

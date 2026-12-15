@@ -25,7 +25,7 @@ import kotlinx.serialization.json.contentOrNull
  * @property orderedTags the sections shown between Favourites and Low priority, in display order: custom section
  * tags, [CHATS_TAG] and [DIRECT_MESSAGES_TAG].
  * @property customSectionNames the names of the custom sections, by tag.
- * @property roomTags the custom section tags of each room, by room ID.
+ * @property roomTags the custom section tags of each room read, by room ID (empty for a room read without any).
  * @property unreadableRoomIds the rooms whose tags couldn't be read this time, so their sections aren't known.
  */
 @Serializable
@@ -91,6 +91,16 @@ data class WebRoomListSections(
         }
 
         fun fromCache(cache: String): WebRoomListSections? = tryOrNull { json.decodeFromString<WebRoomListSections>(cache) }
+    }
+
+    /**
+     * These sections, where each of [joinedRoomIds] not read this time (skipped as already known, or unreadable) keeps
+     * its tags of [previous], so that it stays in its section. The rooms no longer joined are forgotten.
+     */
+    fun keepingTagsOf(previous: WebRoomListSections?, joinedRoomIds: Set<String>): WebRoomListSections {
+        val previousRoomTags = previous?.roomTags.orEmpty()
+        val keptRoomTags = previousRoomTags.filterKeys { it in joinedRoomIds && it !in roomTags }
+        return copy(roomTags = roomTags.filterKeys { it in joinedRoomIds } + keptRoomTags)
     }
 
     fun toCache(): String = json.encodeToString(serializer(), copy(unreadableRoomIds = emptySet()))
