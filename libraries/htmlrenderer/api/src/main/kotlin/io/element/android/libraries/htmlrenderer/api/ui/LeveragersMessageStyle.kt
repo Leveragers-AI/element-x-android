@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
@@ -67,8 +68,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
+import io.element.android.compound.annotations.CoreColorToken
 import io.element.android.compound.theme.ElementTheme
 import io.element.android.compound.tokens.generated.CompoundIcons
+import io.element.android.compound.tokens.generated.internal.DarkColorTokens
 import io.element.android.libraries.designsystem.theme.components.Icon
 import io.element.android.libraries.designsystem.theme.components.Text
 import io.element.android.libraries.htmlrenderer.api.BlockNode
@@ -101,9 +104,11 @@ internal object LeveragersMessageStyle {
     @ReadOnlyComposable
     private fun lightOnly(light: Color, otherwise: Color): Color = if (ElementTheme.isLightTheme) light else otherwise
 
+    /** White, as on Element Web, or gray 100 in dark mode, the value of iOS's `_bgCodeBlock` token, which Android lacks. */
+    @OptIn(CoreColorToken::class)
     @Composable
     @ReadOnlyComposable
-    fun codeBlockBackground(): Color = lightOnly(Color.White, ElementTheme.colors.bgSubtleSecondary)
+    fun codeBlockBackground(): Color = lightOnly(Color.White, DarkColorTokens.colorGray100)
 
     @Composable
     @ReadOnlyComposable
@@ -276,7 +281,9 @@ internal fun LeveragersCodeBlock(
 }
 
 /**
- * A copy icon, without a label (as in AI apps), which turns into a check for 2 seconds once tapped.
+ * A copy icon, without a label (as in AI apps), which turns into a check for 2 seconds once tapped. It is 20 sp, so
+ * that it grows with the text size set in the system settings, as on iOS. It takes no more room than the icon, so that
+ * it lines up with the right edge of the text: Compose widens its touch target to the 48 dp minimum around it.
  * Screen readers still read "Copy", then "Copied".
  */
 @Composable
@@ -291,24 +298,25 @@ private fun CodeBlockCopyButton(code: String) {
             isCopied = false
         }
     }
-    Box(
+    val iconSize = with(LocalDensity.current) { 20.sp.toDp() }
+    Icon(
+        imageVector = if (isCopied) CompoundIcons.Check() else CompoundIcons.Copy(),
+        contentDescription = stringResource(if (isCopied) R.string.leveragers_code_block_copied else CommonStrings.action_copy),
+        tint = LeveragersMessageStyle.codeBlockLabel(),
         modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
-            .clickable(role = Role.Button) {
+            .size(iconSize)
+            .clickable(
+                interactionSource = null,
+                // As wide as the touch target, since the icon itself is smaller.
+                indication = ripple(bounded = false, radius = 24.dp),
+                role = Role.Button,
+            ) {
                 coroutineScope.launch {
                     clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(clipDataLabel, code.trim('\n'))))
                 }
                 isCopied = true
-            }
-            .padding(6.dp),
-    ) {
-        Icon(
-            imageVector = if (isCopied) CompoundIcons.Check() else CompoundIcons.Copy(),
-            contentDescription = stringResource(if (isCopied) R.string.leveragers_code_block_copied else CommonStrings.action_copy),
-            tint = LeveragersMessageStyle.codeBlockLabel(),
-            modifier = Modifier.size(16.dp),
-        )
-    }
+            },
+    )
 }
 
 /** Leveragers: a separator (`<hr>`), a fine line across the message as on Element Web. */
