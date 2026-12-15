@@ -15,6 +15,9 @@ enum class SyncIndicatorState {
     Hidden,
     Syncing,
     ServerUnreachable,
+
+    /** Leveragers: [ServerUnreachable] while the phone is on Wi-Fi, suggesting turning it off. */
+    ServerUnreachableOnWifi,
 }
 
 data class LoggedInState(

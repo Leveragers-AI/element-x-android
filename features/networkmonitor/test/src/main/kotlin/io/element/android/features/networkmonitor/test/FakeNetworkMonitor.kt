@@ -14,7 +14,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 
 class FakeNetworkMonitor(
     initialStatus: NetworkStatus = NetworkStatus.Connected,
+    private val isUsingWifi: Boolean = false,
 ) : NetworkMonitor {
+    override fun isUsingWifi(): Boolean = isUsingWifi
+
     override val connectivity = MutableStateFlow(initialStatus)
     override val isNetworkBlocked = MutableStateFlow(false)
     override val isInAirGappedEnvironment = MutableStateFlow(false)

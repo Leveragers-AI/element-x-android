@@ -31,4 +31,10 @@ interface NetworkMonitor {
      * An air-gapped environment is an environment that is not connected to the internet, and where the app can only communicate with a limited set of servers.
      */
     val isInAirGappedEnvironment: StateFlow<Boolean>
+
+    /**
+     * Leveragers: whether the active network is a Wi-Fi, so that the "Server unreachable" banner can suggest turning
+     * it off.
+     */
+    fun isUsingWifi(): Boolean = false
 }

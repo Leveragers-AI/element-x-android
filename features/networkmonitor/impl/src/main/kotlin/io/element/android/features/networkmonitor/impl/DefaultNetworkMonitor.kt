@@ -103,6 +103,11 @@ class DefaultNetworkMonitor(
         }
         .stateIn(appCoroutineScope, SharingStarted.WhileSubscribed(), connectivityManager.activeNetworkStatus())
 
+    override fun isUsingWifi(): Boolean {
+        val capabilities = connectivityManager.getNetworkCapabilities(connectivityManager.activeNetwork) ?: return false
+        return capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+    }
+
     private fun ConnectivityManager.activeNetworkStatus(): NetworkStatus {
         return if (activeNetwork != null) NetworkStatus.Connected else NetworkStatus.Disconnected
     }
