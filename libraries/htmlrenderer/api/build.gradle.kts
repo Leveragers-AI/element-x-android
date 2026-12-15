@@ -13,6 +13,12 @@ plugins {
 
 android {
     namespace = "io.element.android.libraries.htmlrenderer.api"
+
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+        }
+    }
 }
 
 dependencies {
@@ -24,5 +30,5 @@ dependencies {
 
     api(libs.jsoup)
 
-    testCommonDependencies(libs)
+    testCommonDependencies(libs, includeTestComposeView = true)
 }
