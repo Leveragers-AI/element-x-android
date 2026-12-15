@@ -103,6 +103,31 @@ class DefaultNetworkMonitor(
         }
         .stateIn(appCoroutineScope, SharingStarted.WhileSubscribed(), connectivityManager.activeNetworkStatus())
 
+    // Leveragers: the default network's callbacks also come for the new default network when the phone moves from
+    // Wi-Fi to mobile data, unlike those of the request above.
+    override val isOnWifi: StateFlow<Boolean> = callbackFlow {
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
+                trySendBlocking(networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI))
+            }
+
+            override fun onLost(network: Network) {
+                trySendBlocking(false)
+            }
+        }
+        trySendBlocking(connectivityManager.isActiveNetworkWifi())
+        connectivityManager.registerDefaultNetworkCallback(callback)
+        awaitClose {
+            connectivityManager.unregisterNetworkCallback(callback)
+        }
+    }
+        .distinctUntilChanged()
+        .stateIn(appCoroutineScope, SharingStarted.WhileSubscribed(), connectivityManager.isActiveNetworkWifi())
+
+    private fun ConnectivityManager.isActiveNetworkWifi(): Boolean {
+        return getNetworkCapabilities(activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+    }
+
     private fun ConnectivityManager.activeNetworkStatus(): NetworkStatus {
         return if (activeNetwork != null) NetworkStatus.Connected else NetworkStatus.Disconnected
     }

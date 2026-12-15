@@ -14,6 +14,7 @@ import app.cash.turbine.ReceiveTurbine
 import com.google.common.truth.Truth.assertThat
 import im.vector.app.features.analytics.plan.CryptoSessionStateChange
 import im.vector.app.features.analytics.plan.UserProperties
+import io.element.android.appconfig.LeveragersConfig
 import io.element.android.features.networkmonitor.api.NetworkStatus
 import io.element.android.features.networkmonitor.test.FakeNetworkMonitor
 import io.element.android.libraries.matrix.api.MatrixClient
@@ -51,10 +52,13 @@ import io.element.android.tests.testutils.lambda.lambdaRecorder
 import io.element.android.tests.testutils.lambda.value
 import io.element.android.tests.testutils.test
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
+import kotlin.time.Duration.Companion.seconds
 
 class LoggedInPresenterTest {
     @get:Rule
@@ -83,6 +87,8 @@ class LoggedInPresenterTest {
             advanceUntilIdle()
             accountManagementUrlResult.assertions().isCalledOnce()
                 .with(value(null))
+            // Leveragers: advancing until idle lets the sync go without a response long enough to show the banner.
+            cancelAndIgnoreRemainingEvents()
         }
     }
 
@@ -108,6 +114,36 @@ class LoggedInPresenterTest {
             syncState = SyncState.Offline,
             networkMonitor = FakeNetworkMonitor(initialStatus = NetworkStatus.Connected),
         ).test {
+            consumeItemsUntilPredicate { it.syncIndicatorState == SyncIndicatorState.ServerUnreachable }
+            cancelAndConsumeRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `present - Leveragers - say the server is unreachable when the running sync gets no response`() = runTest {
+        assumeTrue(LeveragersConfig.ALERTS_ON_STALLED_SYNC)
+        val syncService = FakeSyncService(initialSyncState = SyncState.Running)
+        createLoggedInPresenter(syncService = syncService).test {
+            assertThat(awaitItem().syncIndicatorState).isEqualTo(SyncIndicatorState.Hidden)
+            advanceTimeBy(16.seconds)
+            consumeItemsUntilPredicate { it.syncIndicatorState == SyncIndicatorState.ServerUnreachable }
+            syncService.emitHeartBeat()
+            consumeItemsUntilPredicate { it.syncIndicatorState == SyncIndicatorState.Hidden }
+            cancelAndConsumeRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `present - Leveragers - on Wi-Fi only, the server unreachable banner suggests turning it off`() = runTest {
+        assumeTrue(LeveragersConfig.ALERTS_ON_STALLED_SYNC)
+        val networkMonitor = FakeNetworkMonitor(initialStatus = NetworkStatus.Connected, isOnWifi = true)
+        createLoggedInPresenter(
+            syncState = SyncState.Offline,
+            networkMonitor = networkMonitor,
+        ).test {
+            consumeItemsUntilPredicate { it.syncIndicatorState == SyncIndicatorState.ServerUnreachableOnWifi }
+            // Moved to mobile data: no more Wi-Fi to turn off.
+            networkMonitor.isOnWifi.value = false
             consumeItemsUntilPredicate { it.syncIndicatorState == SyncIndicatorState.ServerUnreachable }
             cancelAndConsumeRemainingEvents()
         }
@@ -320,6 +356,8 @@ class LoggedInPresenterTest {
             advanceUntilIdle()
 
             refreshLambda.assertions().isCalledOnce()
+            // Leveragers: advancing until idle lets the sync go without a response long enough to show the banner.
+            cancelAndIgnoreRemainingEvents()
         }
     }
 
@@ -376,10 +414,11 @@ class LoggedInPresenterTest {
             accountManagementUrlResult = { Result.success(null) },
         ),
         networkMonitor: FakeNetworkMonitor = FakeNetworkMonitor(),
+        syncService: FakeSyncService = FakeSyncService(initialSyncState = syncState),
     ): LoggedInPresenter {
         return LoggedInPresenter(
             matrixClient = matrixClient,
-            syncService = FakeSyncService(initialSyncState = syncState),
+            syncService = syncService,
             pushService = pushService,
             sessionVerificationService = sessionVerificationService,
             analyticsService = analyticsService,

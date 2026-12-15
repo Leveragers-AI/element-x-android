@@ -137,6 +137,7 @@ class KonsistPreviewTest {
         "SelectedUserCannotRemovePreview",
         "SelectionIndicatorSelectedPreview",
         "SpaceMembersViewNoHeroesPreview",
+        "SyncStateViewServerUnreachableOnWifiPreview",
         "SyncStateViewServerUnreachablePreview",
         "TextComposerAddCaptionPreview",
         "TextComposerCaptionPreview",

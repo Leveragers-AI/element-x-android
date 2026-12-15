@@ -257,4 +257,13 @@ object LeveragersConfig {
      * keep their copy button and a long press still opens the message menu. False: a tap on inline code does nothing.
      */
     const val COPIES_INLINE_CODE_ON_TAP = true
+
+    /**
+     * The homeserver is said unreachable when the running sync gets no response for 15 s after starting or 45 s after
+     * the previous one (the homeserver answers at least every 30 s), as in the iOS app (`SyncStallDetector`): a Wi-Fi
+     * that no longer reaches the internet can leave the sync waiting without it ever going offline. On Wi-Fi, the
+     * "Server unreachable" banner then suggests turning it off. False: only an offline sync shows the banner, with
+     * Element's text.
+     */
+    const val ALERTS_ON_STALLED_SYNC = true
 }

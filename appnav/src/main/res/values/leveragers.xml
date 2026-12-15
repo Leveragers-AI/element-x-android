@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Leveragers: our own strings, kept out of the Localazy files.
+  -->
+<resources>
+    <!-- Banner at the top of the screen when the homeserver can't be reached while the phone is on Wi-Fi (often a Wi-Fi that no longer reaches the internet). Elsewhere, Element's "Server unreachable". -->
+    <string name="leveragers_server_unreachable_on_wifi">"Server unreachable, try turning off Wi-Fi"</string>
+</resources>

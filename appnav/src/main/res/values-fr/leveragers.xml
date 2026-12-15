@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Leveragers: French of values/leveragers.xml.
+  -->
+<resources>
+    <string name="leveragers_server_unreachable_on_wifi">"Serveur inaccessible, essayez de couper le Wi-Fi"</string>
+</resources>

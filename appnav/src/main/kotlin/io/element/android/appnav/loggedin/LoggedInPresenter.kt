@@ -23,6 +23,7 @@ import androidx.compose.runtime.setValue
 import dev.zacsweers.metro.Inject
 import im.vector.app.features.analytics.plan.CryptoSessionStateChange
 import im.vector.app.features.analytics.plan.UserProperties
+import io.element.android.appconfig.LeveragersConfig
 import io.element.android.features.networkmonitor.api.NetworkMonitor
 import io.element.android.features.networkmonitor.api.NetworkStatus
 import io.element.android.libraries.architecture.AsyncData
@@ -44,6 +45,7 @@ import io.element.android.libraries.push.api.PusherRegistrationFailure
 import io.element.android.services.analytics.api.AnalyticsService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
@@ -102,15 +104,24 @@ class LoggedInPresenter(
         val syncIndicator by matrixClient.roomListService.syncIndicator.collectAsState()
         val isOnline by syncService.isOnline.collectAsState()
         val hasNetwork by networkMonitor.connectivity.collectAsState()
+        val isOnWifi by networkMonitor.isOnWifi.collectAsState()
+        // Leveragers: a sync that stops getting responses makes the homeserver unreachable, as in the iOS app.
+        val isSyncStalled by remember {
+            if (LeveragersConfig.ALERTS_ON_STALLED_SYNC) syncService.stalls() else flowOf(false)
+        }.collectAsState(initial = false)
         val syncIndicatorState by remember {
             derivedStateOf {
                 when {
-                    isOnline -> if (syncIndicator == RoomListService.SyncIndicator.Show) {
+                    isOnline && !isSyncStalled -> if (syncIndicator == RoomListService.SyncIndicator.Show) {
                         SyncIndicatorState.Syncing
                     } else {
                         SyncIndicatorState.Hidden
                     }
-                    hasNetwork == NetworkStatus.Connected -> SyncIndicatorState.ServerUnreachable
+                    hasNetwork == NetworkStatus.Connected -> if (LeveragersConfig.ALERTS_ON_STALLED_SYNC && isOnWifi) {
+                        SyncIndicatorState.ServerUnreachableOnWifi
+                    } else {
+                        SyncIndicatorState.ServerUnreachable
+                    }
                     else -> SyncIndicatorState.Hidden
                 }
             }

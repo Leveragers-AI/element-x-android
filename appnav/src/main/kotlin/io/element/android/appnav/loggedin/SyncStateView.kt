@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import io.element.android.appnav.R
 import io.element.android.libraries.designsystem.components.async.AsyncIndicator
 import io.element.android.libraries.designsystem.preview.ElementPreview
 import io.element.android.libraries.designsystem.preview.PreviewsDayNight
@@ -37,6 +38,9 @@ fun SyncStateView(
         when (state) {
             SyncIndicatorState.ServerUnreachable -> AsyncIndicator.Failure(
                 text = stringResource(id = CommonStrings.common_server_unreachable),
+            )
+            SyncIndicatorState.ServerUnreachableOnWifi -> AsyncIndicator.Failure(
+                text = stringResource(id = R.string.leveragers_server_unreachable_on_wifi),
             )
             else -> AsyncIndicator.Loading(
                 text = stringResource(id = CommonStrings.common_syncing),
@@ -63,6 +67,17 @@ internal fun SyncStateViewServerUnreachablePreview() = ElementPreview {
     Box(modifier = Modifier.padding(24.dp)) {
         SyncStateView(
             state = SyncIndicatorState.ServerUnreachable
+        )
+    }
+}
+
+@PreviewsDayNight
+@Composable
+internal fun SyncStateViewServerUnreachableOnWifiPreview() = ElementPreview {
+    // Add a box to see the shadow
+    Box(modifier = Modifier.padding(24.dp)) {
+        SyncStateView(
+            state = SyncIndicatorState.ServerUnreachableOnWifi
         )
     }
 }
