@@ -80,6 +80,12 @@ jobs:
           ./gradlew
           :appnav:testDebugUnitTest --tests '*SyncStallTest' --tests '*LoggedInPresenterTest'
           $CI_GRADLE_ARG_PROPERTIES
+      # The Element Web sections (LEVERAGERS.md, "Sections d'Element Web"): the tags kept between reads.
+      - name: Unit tests of the Element Web sections
+        run: >-
+          ./gradlew
+          :features:home:impl:testDebugUnitTest --tests '*WebRoomListSectionsTest'
+          $CI_GRADLE_ARG_PROPERTIES
       # Gradle only prints the name of a failed test: its failure message and stack, from the JUnit results.
       - name: Show the failed unit tests
         if: failure()
