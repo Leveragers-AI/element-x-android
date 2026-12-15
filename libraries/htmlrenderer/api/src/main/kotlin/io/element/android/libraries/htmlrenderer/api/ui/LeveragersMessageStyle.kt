@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -231,9 +230,9 @@ internal fun Modifier.drawLinkUnderlines(
 
 /**
  * Leveragers: a code block on a plain card with a fine border, as on Element Web, its lines wrapping rather than
- * scrolling sideways. Code keeps its monospaced font with its language and a copy button above it; a draft (an email,
- * a message, see [CodeBlockNode.isDraft]) reads in the message's font with the copy button below it. The rest of the
- * block has no click of its own: a long press on it opens the message menu, as on the rest of the message.
+ * scrolling sideways. Code keeps its monospaced font with its language above it; a draft (an email, a message, see
+ * [CodeBlockNode.isDraft]) reads in the message's font. Every block ends with its copy button at the bottom right. The
+ * rest of the block has no click of its own: a long press on it opens the message menu, as on the rest of the message.
  */
 @Composable
 internal fun LeveragersCodeBlock(
@@ -253,22 +252,12 @@ internal fun LeveragersCodeBlock(
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (!isDraft) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (language != null) {
-                    Text(
-                        text = language,
-                        style = ElementTheme.typography.fontBodyXsMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = LeveragersMessageStyle.codeBlockLabel(),
-                    )
-                }
-                Spacer(modifier = Modifier.weight(1f))
-                CodeBlockCopyButton(code = code)
-            }
+        if (!isDraft && language != null) {
+            Text(
+                text = language,
+                style = ElementTheme.typography.fontBodyXsMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = LeveragersMessageStyle.codeBlockLabel(),
+            )
         }
         val textStyle = if (isDraft) LocalTextStyle.current else ElementTheme.typography.fontBodySmRegular.copy(fontFamily = FontFamily.Monospace)
         // Airier lines, as on the web.
@@ -281,10 +270,8 @@ internal fun LeveragersCodeBlock(
             ),
             color = ElementTheme.colors.textPrimary,
         )
-        if (isDraft) {
-            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-                CodeBlockCopyButton(code = code)
-            }
+        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+            CodeBlockCopyButton(code = code)
         }
     }
 }
