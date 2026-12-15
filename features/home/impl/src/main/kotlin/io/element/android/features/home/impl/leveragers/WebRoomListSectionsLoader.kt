@@ -37,8 +37,15 @@ interface WebRoomListSectionsLoader {
 
     /**
      * Reads the sections and the section tags of the given joined rooms, or null if the sections can't be read.
+     *
+     * With [newRoomsOnly], only the rooms whose tags [previous] doesn't hold yet are asked for. Every room not read
+     * this time (already known, or whose tags couldn't be read) keeps its tags of [previous].
      */
-    suspend fun load(joinedRoomIds: Collection<RoomId>): WebRoomListSections?
+    suspend fun load(
+        joinedRoomIds: Collection<RoomId>,
+        previous: WebRoomListSections? = null,
+        newRoomsOnly: Boolean = false,
+    ): WebRoomListSections?
 }
 
 @ContributesBinding(SessionScope::class)
@@ -54,7 +61,11 @@ class DefaultWebRoomListSectionsLoader(
         cachePreferences.getString(client.sessionId.value, null)?.let(WebRoomListSections::fromCache)
     }
 
-    override suspend fun load(joinedRoomIds: Collection<RoomId>): WebRoomListSections? = withContext(dispatchers.io) {
+    override suspend fun load(
+        joinedRoomIds: Collection<RoomId>,
+        previous: WebRoomListSections?,
+        newRoomsOnly: Boolean,
+    ): WebRoomListSections? = withContext(dispatchers.io) {
         val settingsJson = client.getAccountData(WebRoomListSections.SETTINGS_EVENT_TYPE)
             .onFailure { Timber.e(it, "Failed loading the Element Web room list sections") }
             .getOrElse { return@withContext null }
@@ -64,7 +75,8 @@ class DefaultWebRoomListSectionsLoader(
         }
 
         // The SDK drops the room tags that aren't `m.*` or `u.*`, so ask the homeserver for each room's tags.
-        var fetched = fetchCustomSectionTags(joinedRoomIds)
+        val knownRoomIds = if (newRoomsOnly) previous?.roomTags?.keys.orEmpty() else emptySet()
+        var fetched = fetchCustomSectionTags(joinedRoomIds.filter { it.value !in knownRoomIds })
         // These requests don't go through the SDK, which renews the access token when the homeserver refuses it.
         // So let an SDK request renew it, then try those rooms once more with the new one.
         if (fetched.unauthorizedRoomIds.isNotEmpty()) {
@@ -80,7 +92,9 @@ class DefaultWebRoomListSectionsLoader(
         sections.copy(
             roomTags = fetched.roomTags,
             unreadableRoomIds = fetched.unauthorizedRoomIds + fetched.failedRoomIds,
-        ).also(::save)
+        )
+            .keepingTagsOf(previous, joinedRoomIds.map { it.value }.toSet())
+            .also(::save)
     }
 
     private fun save(sections: WebRoomListSections) {
@@ -117,7 +131,8 @@ class DefaultWebRoomListSectionsLoader(
         }.awaitAll()
         FetchedCustomSectionTags(
             roomTags = responses.mapNotNull { (roomId, response) ->
-                (response as? CustomSectionTagsResponse.Tags)?.tags?.takeIf { it.isNotEmpty() }?.let { roomId to it }
+                // Kept even when empty, so that the room is known to have been read.
+                (response as? CustomSectionTagsResponse.Tags)?.let { roomId to it.tags }
             }.toMap(),
             unauthorizedRoomIds = responses.filter { it.second == CustomSectionTagsResponse.Unauthorized }.map { it.first }.toSet(),
             failedRoomIds = responses.filter { it.second == CustomSectionTagsResponse.Failed }.map { it.first }.toSet(),

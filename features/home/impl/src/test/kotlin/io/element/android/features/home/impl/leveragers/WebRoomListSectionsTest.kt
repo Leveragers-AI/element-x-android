@@ -61,4 +61,32 @@ class WebRoomListSectionsTest {
         assertThat(WebRoomListSections.fromCache(sections.toCache())).isEqualTo(sections.copy(unreadableRoomIds = emptySet()))
         assertThat(WebRoomListSections.fromCache("broken")).isNull()
     }
+
+    @Test
+    fun `the rooms not read this time keep their tags, the rooms left are forgotten`() {
+        val previous = WebRoomListSections.EMPTY.copy(
+            roomTags = mapOf(
+                "!known:server" to setOf("element.io.section.a"),
+                "!unreadable:server" to setOf("element.io.section.b"),
+                "!moved:server" to setOf("element.io.section.a"),
+                "!left:server" to setOf("element.io.section.a"),
+            )
+        )
+        val loaded = WebRoomListSections.EMPTY.copy(
+            roomTags = mapOf("!moved:server" to emptySet(), "!new:server" to setOf("element.io.section.b")),
+            unreadableRoomIds = setOf("!unreadable:server"),
+        )
+        val joinedRoomIds = setOf("!known:server", "!unreadable:server", "!moved:server", "!new:server")
+        assertThat(loaded.keepingTagsOf(previous, joinedRoomIds).roomTags).containsExactly(
+            "!known:server",
+            setOf("element.io.section.a"),
+            "!unreadable:server",
+            setOf("element.io.section.b"),
+            "!moved:server",
+            emptySet<String>(),
+            "!new:server",
+            setOf("element.io.section.b"),
+        )
+        assertThat(loaded.keepingTagsOf(null, joinedRoomIds).roomTags.keys).containsExactly("!moved:server", "!new:server")
+    }
 }

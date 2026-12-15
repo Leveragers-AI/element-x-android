@@ -22,6 +22,7 @@ import io.element.android.features.home.impl.leveragers.CollapsedRoomListSection
 import io.element.android.features.home.impl.leveragers.FakeCollapsedRoomListSectionsStore
 import io.element.android.features.home.impl.leveragers.FakeWebRoomListSectionsLoader
 import io.element.android.features.home.impl.leveragers.RoomListSection
+import io.element.android.features.home.impl.leveragers.WebRoomListSections
 import io.element.android.features.home.impl.leveragers.WebRoomListSectionsLoader
 import io.element.android.features.home.impl.model.createRoomListRoomSummary
 import io.element.android.features.home.impl.search.RoomListSearchEvent
@@ -272,6 +273,39 @@ class RoomListPresenterTest {
             state.eventSink(RoomListEvent.ToggleSection(RoomListSection.Kind.Favourites))
             runCurrent()
             assertThat(store.collapsedKeys.value).isEmpty()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `present - Leveragers - a change of the joined rooms only reads the tags of the new rooms`() = runTest {
+        val loads = mutableListOf<Triple<Set<RoomId>, WebRoomListSections?, Boolean>>()
+        val firstSections = WebRoomListSections.EMPTY.copy(roomTags = mapOf(A_ROOM_ID.value to emptySet()))
+        val loader = FakeWebRoomListSectionsLoader(
+            loadResult = { roomIds, previous, newRoomsOnly ->
+                loads.add(Triple(roomIds.toSet(), previous, newRoomsOnly))
+                firstSections
+            }
+        )
+        val roomList = FakeDynamicRoomList()
+        val presenter = createRoomListPresenter(
+            client = FakeMatrixClient(roomListService = FakeRoomListService(createRoomListLambda = { roomList })),
+            webRoomListSectionsLoader = loader,
+        )
+        presenter.test {
+            roomList.loadingState.emit(RoomList.LoadingState.Loaded(1))
+            roomList.summaries.emit(listOf(aRoomSummary(roomId = A_ROOM_ID)))
+            advanceTimeBy(2.seconds)
+            roomList.summaries.emit(listOf(aRoomSummary(roomId = A_ROOM_ID), aRoomSummary(roomId = A_ROOM_ID_2)))
+            advanceTimeBy(2.seconds)
+            assertThat(loads).hasSize(2)
+            // The first time, every room.
+            assertThat(loads[0].first).containsExactly(A_ROOM_ID)
+            assertThat(loads[0].third).isFalse()
+            // Then the new rooms only, the rooms read before being known from the sections read the first time.
+            assertThat(loads[1].first).containsExactly(A_ROOM_ID, A_ROOM_ID_2)
+            assertThat(loads[1].second).isEqualTo(firstSections)
+            assertThat(loads[1].third).isTrue()
             cancelAndIgnoreRemainingEvents()
         }
     }
