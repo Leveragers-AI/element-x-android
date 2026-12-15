@@ -134,13 +134,17 @@ class LoggedInPresenterTest {
     }
 
     @Test
-    fun `present - Leveragers - on Wi-Fi, the server unreachable banner suggests turning it off`() = runTest {
+    fun `present - Leveragers - on Wi-Fi only, the server unreachable banner suggests turning it off`() = runTest {
         assumeTrue(LeveragersConfig.ALERTS_ON_STALLED_SYNC)
+        val networkMonitor = FakeNetworkMonitor(initialStatus = NetworkStatus.Connected, isOnWifi = true)
         createLoggedInPresenter(
             syncState = SyncState.Offline,
-            networkMonitor = FakeNetworkMonitor(initialStatus = NetworkStatus.Connected, isUsingWifi = true),
+            networkMonitor = networkMonitor,
         ).test {
             consumeItemsUntilPredicate { it.syncIndicatorState == SyncIndicatorState.ServerUnreachableOnWifi }
+            // Moved to mobile data: no more Wi-Fi to turn off.
+            networkMonitor.isOnWifi.value = false
+            consumeItemsUntilPredicate { it.syncIndicatorState == SyncIndicatorState.ServerUnreachable }
             cancelAndConsumeRemainingEvents()
         }
     }

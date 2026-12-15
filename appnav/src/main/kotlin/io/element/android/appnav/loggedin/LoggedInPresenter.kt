@@ -104,6 +104,7 @@ class LoggedInPresenter(
         val syncIndicator by matrixClient.roomListService.syncIndicator.collectAsState()
         val isOnline by syncService.isOnline.collectAsState()
         val hasNetwork by networkMonitor.connectivity.collectAsState()
+        val isOnWifi by networkMonitor.isOnWifi.collectAsState()
         // Leveragers: a sync that stops getting responses makes the homeserver unreachable, as in the iOS app.
         val isSyncStalled by remember {
             if (LeveragersConfig.ALERTS_ON_STALLED_SYNC) syncService.stalls() else flowOf(false)
@@ -116,7 +117,7 @@ class LoggedInPresenter(
                     } else {
                         SyncIndicatorState.Hidden
                     }
-                    hasNetwork == NetworkStatus.Connected -> if (LeveragersConfig.ALERTS_ON_STALLED_SYNC && networkMonitor.isUsingWifi()) {
+                    hasNetwork == NetworkStatus.Connected -> if (LeveragersConfig.ALERTS_ON_STALLED_SYNC && isOnWifi) {
                         SyncIndicatorState.ServerUnreachableOnWifi
                     } else {
                         SyncIndicatorState.ServerUnreachable

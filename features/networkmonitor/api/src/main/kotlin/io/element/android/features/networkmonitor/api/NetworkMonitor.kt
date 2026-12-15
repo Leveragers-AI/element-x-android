@@ -33,8 +33,8 @@ interface NetworkMonitor {
     val isInAirGappedEnvironment: StateFlow<Boolean>
 
     /**
-     * Leveragers: whether the active network is a Wi-Fi, so that the "Server unreachable" banner can suggest turning
-     * it off.
+     * Leveragers: whether the default network is a Wi-Fi, so that the "Server unreachable" banner can suggest turning
+     * it off, and stops doing so once the phone has moved to mobile data.
      */
-    fun isUsingWifi(): Boolean = false
+    val isOnWifi: StateFlow<Boolean>
 }
