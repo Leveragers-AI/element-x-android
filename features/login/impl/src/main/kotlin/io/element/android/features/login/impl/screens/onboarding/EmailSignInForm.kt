@@ -10,9 +10,17 @@ package io.element.android.features.login.impl.screens.onboarding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldBuffer
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
@@ -44,13 +52,26 @@ fun EmailSignInForm(
         focusManager.clearFocus()
         onSubmit()
     }
+    // Element's text field reads a TextFieldState since 26.12: the email stays in the presenter's state, both are kept
+    // in step.
+    val emailFieldState = rememberTextFieldState(state.email)
+    val currentEmail by rememberUpdatedState(state.email)
+    val currentOnEmailChange by rememberUpdatedState(onEmailChange)
+    LaunchedEffect(state.email) {
+        if (emailFieldState.text.toString() != state.email) emailFieldState.setTextAndPlaceCursorAtEnd(state.email)
+    }
+    LaunchedEffect(emailFieldState) {
+        snapshotFlow { emailFieldState.text.toString() }.collect { text ->
+            if (text != currentEmail) currentOnEmailChange(text)
+        }
+    }
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         TextField(
-            value = state.email,
-            onValueChange = { value -> onEmailChange(value.filterNot { it == '\n' || it == '\r' }) },
+            state = emailFieldState,
+            inputTransformation = NoLineBreakInputTransformation,
             label = stringResource(R.string.leveragers_sign_in_email_label),
             supportingText = when (state.error) {
                 EmailSignInError.InvalidEmail -> stringResource(R.string.leveragers_sign_in_invalid_email)
@@ -59,12 +80,12 @@ fun EmailSignInForm(
             },
             validity = if (state.error != null) TextFieldValidity.Invalid else TextFieldValidity.None,
             enabled = !isBusy,
-            singleLine = true,
+            lineLimits = TextFieldLineLimits.SingleLine,
             keyboardOptions = KeyboardOptions(
                 keyboardType = KeyboardType.Email,
                 imeAction = ImeAction.Done,
             ),
-            keyboardActions = KeyboardActions(onDone = { submit() }),
+            onKeyboardAction = { submit() },
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag(TestTags.loginEmailUsername),
@@ -78,5 +99,17 @@ fun EmailSignInForm(
                 .fillMaxWidth()
                 .testTag(TestTags.loginContinue),
         )
+    }
+}
+
+/**
+ * Leveragers: no line breaks in the email, typed or pasted.
+ */
+private object NoLineBreakInputTransformation : InputTransformation {
+    override fun TextFieldBuffer.transformInput() {
+        val text = asCharSequence()
+        if (text.any { it == '\n' || it == '\r' }) {
+            replace(0, length, text.filterNot { it == '\n' || it == '\r' })
+        }
     }
 }
