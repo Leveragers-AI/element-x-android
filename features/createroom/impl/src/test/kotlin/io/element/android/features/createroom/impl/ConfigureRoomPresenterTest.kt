@@ -521,6 +521,8 @@ class ConfigureRoomPresenterTest : RobolectricTest() {
 
     @Test
     fun `present - room address text field is synced with the address derived from the room name`() = runTest {
+        // Leveragers: the access options are not offered in the simplified room creation.
+        assumeFalse(LeveragersConfig.HAS_SIMPLIFIED_ROOM_CREATION)
         val roomAliasHelper = FakeRoomAliasHelper()
         val presenter = createConfigureRoomPresenter(
             dataStore = CreateRoomConfigStore(roomAliasHelper),
@@ -563,6 +565,8 @@ class ConfigureRoomPresenterTest : RobolectricTest() {
 
     @Test
     fun `present - quick successive edits of the room address are not lost`() = runTest {
+        // Leveragers: the access options are not offered in the simplified room creation.
+        assumeFalse(LeveragersConfig.HAS_SIMPLIFIED_ROOM_CREATION)
         val roomAliasHelper = FakeRoomAliasHelper()
         val presenter = createConfigureRoomPresenter(
             dataStore = CreateRoomConfigStore(roomAliasHelper),
