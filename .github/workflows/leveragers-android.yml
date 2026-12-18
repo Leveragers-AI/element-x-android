@@ -18,7 +18,9 @@ permissions:
 
 env:
   GRADLE_OPTS: -Dorg.gradle.jvmargs=-Xmx8g -XX:MaxMetaspaceSize=512m -Dfile.encoding=UTF-8 -XX:+UseG1GC -Dkotlin.daemon.jvm.options=-Xmx4g
-  CI_GRADLE_ARG_PROPERTIES: --stacktrace --no-daemon --no-configuration-cache
+  # Element 26.12 turns on Gradle project isolation (gradle.properties), which needs the configuration cache: off here
+  # with it, as in Element's own workflows.
+  CI_GRADLE_ARG_PROPERTIES: --stacktrace --no-daemon --no-configuration-cache -Dorg.gradle.unsafe.isolated-projects=false
   # Our build number, part of the version code (plugins/src/main/kotlin/Versions.kt): every upload to Google Play
   # must have a higher version code than the one before. A re-run keeps the same number, so Play would refuse its AAB.
   LEVERAGERS_BUILD_NUMBER: ${{ github.run_number }}
