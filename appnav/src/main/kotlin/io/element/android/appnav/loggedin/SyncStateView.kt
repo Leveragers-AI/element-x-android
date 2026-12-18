@@ -42,7 +42,8 @@ fun SyncStateView(
             SyncIndicatorState.ServerUnreachableOnWifi -> AsyncIndicator.Failure(
                 text = stringResource(id = R.string.leveragers_server_unreachable_on_wifi),
             )
-            else -> AsyncIndicator.Loading(
+            SyncIndicatorState.Hidden,
+            SyncIndicatorState.Syncing -> AsyncIndicator.Loading(
                 text = stringResource(id = CommonStrings.common_syncing),
             )
         }

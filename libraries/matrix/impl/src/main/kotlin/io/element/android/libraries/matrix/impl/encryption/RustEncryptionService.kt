@@ -67,6 +67,9 @@ class RustEncryptionService(
     // Leveragers: a sealed copy of each new recovery key goes to the homeserver (RecoveryKeyEscrow.kt).
     private val recoveryKeyEscrow = RecoveryKeyEscrowLauncher(client, sessionCoroutineScope, dispatchers.io)
 
+    private val pendingRecoveryKeyLock = Any()
+    private var pendingRecoveryKey: SecretStorageKey? = null
+
     override val backupStateStateFlow = combine(
         service.backupStateFlow(),
         syncService.syncState,
@@ -160,6 +163,43 @@ class RustEncryptionService(
             enableRecoveryProgressStateFlow.value = EnableRecoveryProgress.Done(if (passphrase != null) "" else key)
             if (passphrase == null) recoveryKeyEscrow.send(key)
             key
+        }.mapFailure {
+            it.mapRecoveryException()
+        }
+    }
+
+    override fun generateRecoveryKey(): String {
+        val key = SecretStorageKey()
+        val formattedKey = key.toBase58()
+        synchronized(pendingRecoveryKeyLock) {
+            pendingRecoveryKey?.close()
+            pendingRecoveryKey = key
+        }
+        return formattedKey
+    }
+
+    override suspend fun activateRecoveryKey(): Result<Unit> = withContext(dispatchers.io) {
+        val key = synchronized(pendingRecoveryKeyLock) { pendingRecoveryKey }
+            ?: return@withContext Result.failure(IllegalStateException("There is no recovery key to activate"))
+        runCatchingExceptions {
+            enableRecoveryProgressStateFlow.value = EnableRecoveryProgress.Starting
+            service.enableRecovery(
+                waitForBackupsToUpload = false,
+                key = key,
+                progressListener = object : EnableRecoveryProgressListener {
+                    override fun onUpdate(status: RustEnableRecoveryProgress) {
+                        enableRecoveryProgressStateFlow.value = enableRecoveryProgressMapper.map(status)
+                    }
+                },
+            )
+            // The user already has the key, so keep it out of this session-scoped (in-memory) flow.
+            enableRecoveryProgressStateFlow.value = EnableRecoveryProgress.Done("")
+            // Leveragers: the key is active now, send its sealed copy like the other new keys.
+            recoveryKeyEscrow.send(key.toBase58())
+            synchronized(pendingRecoveryKeyLock) {
+                if (pendingRecoveryKey === key) pendingRecoveryKey = null
+            }
+            key.close()
         }.mapFailure {
             it.mapRecoveryException()
         }

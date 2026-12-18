@@ -48,7 +48,6 @@ import io.element.android.features.home.impl.model.RoomListRoomSummary
 import io.element.android.features.home.impl.model.RoomListRoomSummaryPreviewParam
 import io.element.android.features.home.impl.model.RoomSummaryDisplayType
 import io.element.android.features.home.impl.roomlist.RoomListEvent
-import io.element.android.libraries.core.extensions.orEmpty
 import io.element.android.libraries.core.extensions.toSafeLength
 import io.element.android.libraries.designsystem.atomic.atoms.UnreadIndicatorAtom
 import io.element.android.libraries.designsystem.atomic.molecules.InviteButtonsRowMolecule
@@ -261,7 +260,7 @@ private fun NameAndTimestampRow(
         )
         // Timestamp
         Text(
-            text = timestamp ?: "",
+            text = timestamp.orEmpty(),
             // Leveragers: a smaller and paler time.
             style = if (LeveragersConfig.HAS_LIGHT_ROOM_ROWS) ElementTheme.typography.fontBodyXsRegular else ElementTheme.typography.fontBodySmMedium,
             color = when {
@@ -350,7 +349,7 @@ private fun MessagePreviewAndIndicatorRow(
                     Spacer(modifier = Modifier.width(6.dp))
                 }
                 val messagePreview = room.latestEvent.content()
-                val styledMessagePreview = messagePreview as? AnnotatedString ?: AnnotatedString(text = messagePreview.orEmpty().toString())
+                val styledMessagePreview = messagePreview as? AnnotatedString ?: AnnotatedString(text = messagePreview?.toString().orEmpty())
                 // Leveragers: a plain preview, without the sender's name in bold.
                 val annotatedMessagePreview = if (LeveragersConfig.HAS_LIGHT_ROOM_ROWS) AnnotatedString(styledMessagePreview.text) else styledMessagePreview
                 // Leveragers: a one-line preview.
@@ -421,6 +420,8 @@ internal fun RoomListRoomSummary.unreadIndicatorCount(
     return when {
         // Show only unread notifications when the room is not muted and there are unread notifications
         !isMuted && numberOfUnreadNotifications > 0 -> if (showUnreadCount) numberOfUnreadNotifications else 0
+        // If the room is manually marked as unread, show a dot regardless of the number of unread messages
+        isMarkedUnread -> 0
         // Otherwise, show a dot for unread messages when showAllActivity is true and there are unread messages
         showAllActivity -> if (numberOfUnreadMessages > 0) 0 else null
         // Or don't display anything
