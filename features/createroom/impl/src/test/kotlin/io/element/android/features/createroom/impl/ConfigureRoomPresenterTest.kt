@@ -740,8 +740,8 @@ class ConfigureRoomPresenterTest : RobolectricTest() {
 
             val loadedState = consumeItemsUntilPredicate { !it.isLoadingSpaces }.last()
             assertThat(loadedState.hasNoSpaceToCreateIn).isTrue()
-            loadedState.eventSink(ConfigureRoomEvent.RoomNameChanged(A_ROOM_NAME))
-            val namedState = awaitItem()
+            loadedState.roomName.setTextAndPlaceCursorAtEnd(A_ROOM_NAME)
+            val namedState = consumeItemsUntilPredicate { it.config.roomName == A_ROOM_NAME }.last()
             assertThat(namedState.isValid).isFalse()
 
             namedState.eventSink(ConfigureRoomEvent.CreateRoom)
@@ -770,8 +770,8 @@ class ConfigureRoomPresenterTest : RobolectricTest() {
         }
         createConfigureRoomPresenter(matrixClient = matrixClient).test {
             val state = consumeItemsUntilPredicate { it.config.parentSpace == space && !it.isLoadingSpaces }.last()
-            state.eventSink(ConfigureRoomEvent.RoomNameChanged(A_ROOM_NAME))
-            val namedState = awaitItem()
+            state.roomName.setTextAndPlaceCursorAtEnd(A_ROOM_NAME)
+            val namedState = consumeItemsUntilPredicate { it.config.roomName == A_ROOM_NAME }.last()
             assertThat(namedState.isValid).isTrue()
 
             namedState.eventSink(ConfigureRoomEvent.CreateRoom)
@@ -808,8 +808,8 @@ class ConfigureRoomPresenterTest : RobolectricTest() {
         }
         createConfigureRoomPresenter(matrixClient = matrixClient).test {
             val state = consumeItemsUntilPredicate { it.config.parentSpace == space && !it.isLoadingSpaces }.last()
-            state.eventSink(ConfigureRoomEvent.RoomNameChanged(A_ROOM_NAME))
-            awaitItem().eventSink(ConfigureRoomEvent.CreateRoom)
+            state.roomName.setTextAndPlaceCursorAtEnd(A_ROOM_NAME)
+            consumeItemsUntilPredicate { it.config.roomName == A_ROOM_NAME }.last().eventSink(ConfigureRoomEvent.CreateRoom)
             val finalState = consumeItemsUntilPredicate { it.createRoomAction.isSuccess() || it.createRoomAction.isFailure() }.last()
             assertThat(finalState.createRoomAction.errorOrNull()).isInstanceOf(RoomNotAddedToSpaceException::class.java)
             addChildToSpaceResult.assertions().isCalledExactly(3)
