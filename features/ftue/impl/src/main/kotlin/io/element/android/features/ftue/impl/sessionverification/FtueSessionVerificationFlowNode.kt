@@ -15,9 +15,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.lifecycleScope
 import com.bumble.appyx.core.modality.BuildContext
 import com.bumble.appyx.core.node.Node
+import com.bumble.appyx.core.node.node
 import com.bumble.appyx.core.plugin.Plugin
 import com.bumble.appyx.navmodel.backstack.BackStack
 import com.bumble.appyx.navmodel.backstack.operation.newRoot
@@ -27,6 +29,7 @@ import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedInject
 import io.element.android.annotations.ContributesNode
 import io.element.android.appconfig.LearnMoreConfig
+import io.element.android.appconfig.LeveragersConfig
 import io.element.android.features.ftue.impl.sessionverification.choosemode.ChooseSelfVerificationModeNode
 import io.element.android.features.logout.api.direct.DirectLogoutEvent
 import io.element.android.features.logout.api.direct.DirectLogoutState
@@ -38,9 +41,11 @@ import io.element.android.libraries.architecture.BaseFlowNode
 import io.element.android.libraries.architecture.Presenter
 import io.element.android.libraries.architecture.callback
 import io.element.android.libraries.architecture.createNode
+import io.element.android.libraries.designsystem.leveragers.LeveragersIdentityConfirmedView
 import io.element.android.libraries.designsystem.utils.OpenUrlInTabView
 import io.element.android.libraries.di.SessionScope
 import io.element.android.libraries.matrix.api.verification.VerificationRequest
+import io.element.android.libraries.ui.strings.CommonStrings
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
@@ -75,6 +80,10 @@ class FtueSessionVerificationFlowNode(
 
         @Parcelize
         data object ResetIdentity : NavTarget
+
+        /** Leveragers: the confirmed screen as on Element Web, once the recovery key is accepted. */
+        @Parcelize
+        data object Confirmed : NavTarget
     }
 
     interface Callback : Plugin {
@@ -88,7 +97,9 @@ class FtueSessionVerificationFlowNode(
         override fun onDone() {
             lifecycleScope.launch {
                 // Move to the completed state view in the verification flow
-                backstack.newRoot(NavTarget.UseAnotherDevice)
+                // Leveragers: the confirmed screen as on Element Web. The verification screen would send a request
+                // to the other devices at once, before the device is known to be verified.
+                backstack.newRoot(if (LeveragersConfig.HAS_BRANDED_IDENTITY_CONFIRMATION) NavTarget.Confirmed else NavTarget.UseAnotherDevice)
             }
         }
 
@@ -108,7 +119,10 @@ class FtueSessionVerificationFlowNode(
                     }
 
                     override fun navigateToResetKey() {
-                        backstack.push(NavTarget.ResetIdentity)
+                        // Leveragers: no identity reset in the app.
+                        if (LeveragersConfig.OFFERS_IDENTITY_RESET) {
+                            backstack.push(NavTarget.ResetIdentity)
+                        }
                     }
 
                     override fun navigateToLearnMoreAboutEncryption() {
@@ -126,6 +140,7 @@ class FtueSessionVerificationFlowNode(
                     params = OutgoingVerificationEntryPoint.Params(
                         showDeviceVerifiedScreen = true,
                         verificationRequest = VerificationRequest.Outgoing.CurrentSession,
+                        isBranded = LeveragersConfig.HAS_BRANDED_IDENTITY_CONFIRMATION,
                     ),
                     callback = object : OutgoingVerificationEntryPoint.Callback {
                         override fun onDone() {
@@ -163,6 +178,13 @@ class FtueSessionVerificationFlowNode(
 
                         override fun onSignOut() = signOut()
                     },
+                )
+            }
+            NavTarget.Confirmed -> node(buildContext) { modifier ->
+                LeveragersIdentityConfirmedView(
+                    onContinueClick = callback::onDone,
+                    continueText = stringResource(CommonStrings.action_continue),
+                    modifier = modifier,
                 )
             }
         }

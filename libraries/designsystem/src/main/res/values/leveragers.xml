@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Leveragers: texts shared by the identity confirmation screens (see LEVERAGERS.md), as in the iOS app's
+  ~ Leveragers.strings. Kept out of Localazy's files (localazy.xml, translations.xml), which are regenerated at each sync.
+  -->
+<resources>
+    <string name="leveragers_brand_tagline" translatable="false">"by Leveragers"</string>
+    <string name="screen_identity_confirmed_leveragers_title">"You're all set"</string>
+    <string name="screen_identity_confirmed_leveragers_subtitle">"This device can now read all your conversations."</string>
+</resources>

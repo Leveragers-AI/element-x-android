@@ -16,6 +16,12 @@ import io.element.android.libraries.matrix.api.verification.VerificationRequest
 data class OutgoingVerificationState(
     val step: Step,
     val request: VerificationRequest.Outgoing,
+    /** Leveragers: whether the screen looks like on Element Web, for the confirmation of this device by another one. */
+    val isBranded: Boolean = false,
+    /** Leveragers: whether the other device hasn't answered the request for a while. */
+    val isRequestUnanswered: Boolean = false,
+    /** Leveragers: whether the request is being cancelled to send a new one. */
+    val isResendingRequest: Boolean = false,
     val eventSink: (OutgoingVerificationViewEvent) -> Unit,
 ) {
     @Stable

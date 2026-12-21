@@ -4,9 +4,17 @@
 appId: com.leveragers.agents
 ---
 - extendedWaitUntil:
-    visible: "Terminé|Done|by Leveragers"
+    visible: "Terminé|Done|C'est confirmé|You're all set|by Leveragers"
     timeout: 60000
 - takeScreenshot: shots/06-after-key
+# The confirmed screen as on Element Web (LeveragersConfig.HAS_BRANDED_IDENTITY_CONFIRMATION), Element's otherwise.
+- runFlow:
+    when:
+      visible: "C'est confirmé|You're all set"
+    commands:
+      - tapOn:
+          text: "Continuer|Continue"
+          waitToSettleTimeoutMs: 500
 - runFlow:
     when:
       visible: "Terminé|Done"

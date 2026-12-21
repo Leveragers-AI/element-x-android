@@ -16,6 +16,7 @@ import com.bumble.appyx.core.plugin.Plugin
 import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedInject
 import io.element.android.annotations.ContributesNode
+import io.element.android.appconfig.LeveragersConfig
 import io.element.android.libraries.architecture.Presenter
 import io.element.android.libraries.architecture.callback
 import io.element.android.libraries.di.SessionScope
@@ -41,6 +42,17 @@ class ChooseSelfVerificationModeNode(
     override fun View(modifier: Modifier) {
         val state = presenter.present()
 
+        // Leveragers: the choice as on Element Web, without identity reset.
+        if (LeveragersConfig.HAS_BRANDED_IDENTITY_CONFIRMATION) {
+            LeveragersChooseSelfVerificationModeView(
+                state = state,
+                onUseAnotherDevice = callback::navigateToUseAnotherDevice,
+                onUseRecoveryKey = callback::navigateToUseRecoveryKey,
+                onSignOut = callback::onSignOut,
+                modifier = modifier,
+            )
+            return
+        }
         ChooseSelfVerificationModeView(
             state = state,
             onUseAnotherDevice = callback::navigateToUseAnotherDevice,

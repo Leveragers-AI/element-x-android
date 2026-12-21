@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Leveragers: texts of the identity confirmation of a new device, as on Element Web (see LEVERAGERS.md), the same as
+  ~ the iOS app's Leveragers.strings. Kept out of Localazy's files, which are regenerated at each sync.
+  -->
+<resources>
+    <string name="screen_identity_confirmation_leveragers_title">"Confirm it's you"</string>
+    <string name="screen_identity_confirmation_leveragers_subtitle">"To protect your conversations, each new device is confirmed once. It takes less than a minute."</string>
+    <string name="screen_identity_confirmation_leveragers_subtitle_alone">"No other device is signed in to your account. Open Agents on your computer or another phone, then come back here."</string>
+    <string name="screen_identity_confirmation_leveragers_device_title">"With another device"</string>
+    <string name="screen_identity_confirmation_leveragers_device_description">"A computer or phone where Agents is already open."</string>
+    <string name="screen_identity_confirmation_leveragers_device_none">"No other device is signed in to your account."</string>
+    <string name="screen_identity_confirmation_leveragers_use_recovery_key">"Use a recovery key"</string>
+    <string name="screen_identity_confirmation_leveragers_alone_tip">"Don't use Agents anywhere else? Use your recovery key. Don't have it? Contact the Leveragers team."</string>
+    <string name="screen_identity_confirmation_leveragers_contact">"Contact the Leveragers team: they will help you confirm this device."</string>
+</resources>

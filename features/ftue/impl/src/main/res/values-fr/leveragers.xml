@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Leveragers: texts of the identity confirmation of a new device (see LEVERAGERS.md).
+  -->
+<resources>
+    <string name="screen_identity_confirmation_leveragers_title">"Confirmez que c'est bien vous"</string>
+    <string name="screen_identity_confirmation_leveragers_subtitle">"Pour protéger vos conversations, chaque nouvel appareil est confirmé une fois. Cela prend moins d'une minute."</string>
+    <string name="screen_identity_confirmation_leveragers_subtitle_alone">"Aucun autre appareil n'est connecté à votre compte. Ouvrez Agents sur votre ordinateur ou sur un autre téléphone, puis revenez ici."</string>
+    <string name="screen_identity_confirmation_leveragers_device_title">"Avec un autre appareil"</string>
+    <string name="screen_identity_confirmation_leveragers_device_description">"Un ordinateur ou un téléphone où Agents est déjà ouvert."</string>
+    <string name="screen_identity_confirmation_leveragers_device_none">"Aucun autre appareil n'est connecté à votre compte."</string>
+    <string name="screen_identity_confirmation_leveragers_use_recovery_key">"Utiliser une clé de récupération"</string>
+    <string name="screen_identity_confirmation_leveragers_alone_tip">"Vous n'utilisez Agents nulle part ailleurs ? Utilisez votre clé de récupération. Vous ne l'avez pas ? Contactez l'équipe Leveragers."</string>
+    <string name="screen_identity_confirmation_leveragers_contact">"Contactez l'équipe Leveragers : elle vous aidera à confirmer cet appareil."</string>
+</resources>
