@@ -88,6 +88,15 @@ jobs:
           ./gradlew
           :features:home:impl:testDebugUnitTest --tests '*WebRoomListSectionsTest'
           $CI_GRADLE_ARG_PROPERTIES
+      # The identity confirmation (LEVERAGERS.md, "Confirmation d'identité comme sur le web"): the choice screen without
+      # identity reset, the request sent and resent to the other device, the wrong recovery key shown under the field.
+      - name: Unit tests of the identity confirmation
+        run: >-
+          ./gradlew
+          :features:ftue:impl:testDebugUnitTest --tests '*ChooseSelfVerificationModeViewTest' --tests '*ChooseSessionVerificationModeViewTest'
+          :features:verifysession:impl:testDebugUnitTest --tests '*OutgoingVerificationPresenterTest'
+          :features:securebackup:impl:testDebugUnitTest --tests '*SecureBackupEnterRecoveryKeyPresenterTest'
+          $CI_GRADLE_ARG_PROPERTIES
       # Gradle only prints the name of a failed test: its failure message and stack, from the JUnit results.
       - name: Show the failed unit tests
         if: failure()
