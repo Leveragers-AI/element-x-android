@@ -49,11 +49,13 @@ import io.element.android.libraries.designsystem.theme.components.Text
 
 /**
  * Leveragers: the identity confirmation of a new device, as on Element Web and in the iOS app: another device first, the
- * recovery key second, and no reset of the identity. Without either, the Leveragers team helps confirm the device.
+ * recovery key second, and no reset of the identity. Without either, or when the recovery key was accepted without
+ * confirming this device ([hasRecoveryKeyFailed]), the Leveragers team helps confirm the device.
  */
 @Composable
 fun LeveragersChooseSelfVerificationModeView(
     state: ChooseSelfVerificationModeState,
+    hasRecoveryKeyFailed: Boolean,
     onUseAnotherDevice: () -> Unit,
     onUseRecoveryKey: () -> Unit,
     onSignOut: () -> Unit,
@@ -76,6 +78,7 @@ fun LeveragersChooseSelfVerificationModeView(
             is AsyncData.Success -> Choice(
                 hasDevice = buttonsState.data.canUseAnotherDevice,
                 hasKey = buttonsState.data.canUseRecoveryKey,
+                hasRecoveryKeyFailed = hasRecoveryKeyFailed,
                 onUseAnotherDevice = onUseAnotherDevice,
                 onUseRecoveryKey = onUseRecoveryKey,
             )
@@ -90,6 +93,7 @@ fun LeveragersChooseSelfVerificationModeView(
 private fun ColumnScope.Choice(
     hasDevice: Boolean,
     hasKey: Boolean,
+    hasRecoveryKeyFailed: Boolean,
     onUseAnotherDevice: () -> Unit,
     onUseRecoveryKey: () -> Unit,
 ) {
@@ -100,12 +104,22 @@ private fun ColumnScope.Choice(
             if (hasDevice) R.string.screen_identity_confirmation_leveragers_subtitle else R.string.screen_identity_confirmation_leveragers_subtitle_alone
         ),
     )
+    if (hasRecoveryKeyFailed) {
+        Text(
+            text = stringResource(R.string.screen_identity_confirmation_leveragers_key_failed),
+            style = ElementTheme.typography.fontBodySmRegular,
+            color = ElementTheme.colors.textCriticalPrimary,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = 16.dp),
+        )
+    }
     DeviceOption(
         hasDevice = hasDevice,
         onClick = onUseAnotherDevice,
         modifier = Modifier.padding(top = 28.dp),
     )
-    if (!hasDevice) {
+    // The message above already says to contact the Leveragers team.
+    if (!hasDevice && !hasRecoveryKeyFailed) {
         Text(
             text = stringResource(
                 if (hasKey) R.string.screen_identity_confirmation_leveragers_alone_tip else R.string.screen_identity_confirmation_leveragers_contact
@@ -217,6 +231,7 @@ internal fun LeveragersChooseSelfVerificationModeViewPreview(
 ) = ElementPreview {
     LeveragersChooseSelfVerificationModeView(
         state = state,
+        hasRecoveryKeyFailed = false,
         onUseAnotherDevice = {},
         onUseRecoveryKey = {},
         onSignOut = {},

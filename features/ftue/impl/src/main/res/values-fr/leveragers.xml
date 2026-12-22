@@ -12,4 +12,5 @@
     <string name="screen_identity_confirmation_leveragers_use_recovery_key">"Utiliser une clé de récupération"</string>
     <string name="screen_identity_confirmation_leveragers_alone_tip">"Vous n'utilisez Agents nulle part ailleurs ? Utilisez votre clé de récupération. Vous ne l'avez pas ? Contactez l'équipe Leveragers."</string>
     <string name="screen_identity_confirmation_leveragers_contact">"Contactez l'équipe Leveragers : elle vous aidera à confirmer cet appareil."</string>
+    <string name="screen_identity_confirmation_leveragers_key_failed">"Votre clé de récupération n'a pas permis de confirmer cet appareil. Contactez l'équipe Leveragers : elle vous aidera."</string>
 </resources>

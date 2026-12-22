@@ -82,6 +82,19 @@ class LeveragersChooseSelfVerificationModeViewTest : RobolectricTest() {
         onNodeWithText(context.getString(R.string.screen_identity_confirmation_cannot_confirm)).assertDoesNotExist()
     }
 
+    @Config(qualifiers = "h1024dp")
+    @Test
+    fun `when the recovery key didn't confirm the device, the Leveragers team is the way`() = runAndroidComposeUiTest {
+        setView(
+            aChooseSelfVerificationModeState(AsyncData.Success(aButtonsState(canUseAnotherDevice = false, canUseRecoveryKey = true))),
+            hasRecoveryKeyFailed = true,
+        )
+        val context = activity!!
+        onNodeWithText(context.getString(R.string.screen_identity_confirmation_leveragers_key_failed)).assertExists()
+        // No longer invited to use the recovery key.
+        onNodeWithText(context.getString(R.string.screen_identity_confirmation_leveragers_alone_tip)).assertDoesNotExist()
+    }
+
     @Test
     fun `clicking on sign out calls the callback`() = runAndroidComposeUiTest {
         ensureCalledOnce { callback ->
@@ -92,6 +105,7 @@ class LeveragersChooseSelfVerificationModeViewTest : RobolectricTest() {
 
     private fun AndroidComposeUiTest<ComponentActivity>.setView(
         state: ChooseSelfVerificationModeState,
+        hasRecoveryKeyFailed: Boolean = false,
         onUseAnotherDevice: () -> Unit = EnsureNeverCalled(),
         onUseRecoveryKey: () -> Unit = EnsureNeverCalled(),
         onSignOut: () -> Unit = EnsureNeverCalled(),
@@ -99,6 +113,7 @@ class LeveragersChooseSelfVerificationModeViewTest : RobolectricTest() {
         setContent {
             LeveragersChooseSelfVerificationModeView(
                 state = state,
+                hasRecoveryKeyFailed = hasRecoveryKeyFailed,
                 onUseAnotherDevice = onUseAnotherDevice,
                 onUseRecoveryKey = onUseRecoveryKey,
                 onSignOut = onSignOut,

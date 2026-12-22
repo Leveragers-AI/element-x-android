@@ -17,8 +17,10 @@ import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedInject
 import io.element.android.annotations.ContributesNode
 import io.element.android.appconfig.LeveragersConfig
+import io.element.android.libraries.architecture.NodeInputs
 import io.element.android.libraries.architecture.Presenter
 import io.element.android.libraries.architecture.callback
+import io.element.android.libraries.architecture.inputs
 import io.element.android.libraries.di.SessionScope
 
 @ContributesNode(SessionScope::class)
@@ -36,7 +38,13 @@ class ChooseSelfVerificationModeNode(
         fun onSignOut()
     }
 
+    /** Leveragers: see FtueSessionVerificationFlowNode.NavTarget.Root. */
+    data class Inputs(
+        val hasRecoveryKeyFailed: Boolean,
+    ) : NodeInputs
+
     private val callback: Callback = callback()
+    private val inputs: Inputs = inputs()
 
     @Composable
     override fun View(modifier: Modifier) {
@@ -46,6 +54,7 @@ class ChooseSelfVerificationModeNode(
         if (LeveragersConfig.HAS_BRANDED_IDENTITY_CONFIRMATION) {
             LeveragersChooseSelfVerificationModeView(
                 state = state,
+                hasRecoveryKeyFailed = inputs.hasRecoveryKeyFailed,
                 onUseAnotherDevice = callback::navigateToUseAnotherDevice,
                 onUseRecoveryKey = callback::navigateToUseRecoveryKey,
                 onSignOut = callback::onSignOut,

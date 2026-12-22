@@ -11,11 +11,11 @@ package io.element.android.features.ftue.impl.sessionverification
 import android.os.Parcelable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.lifecycleScope
 import com.bumble.appyx.core.modality.BuildContext
 import com.bumble.appyx.core.node.Node
@@ -41,12 +41,12 @@ import io.element.android.libraries.architecture.BaseFlowNode
 import io.element.android.libraries.architecture.Presenter
 import io.element.android.libraries.architecture.callback
 import io.element.android.libraries.architecture.createNode
-import io.element.android.libraries.designsystem.leveragers.LeveragersIdentityConfirmedView
 import io.element.android.libraries.designsystem.utils.OpenUrlInTabView
 import io.element.android.libraries.di.SessionScope
+import io.element.android.libraries.matrix.api.verification.SessionVerificationService
 import io.element.android.libraries.matrix.api.verification.VerificationRequest
-import io.element.android.libraries.ui.strings.CommonStrings
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.parcelize.Parcelize
@@ -60,17 +60,19 @@ class FtueSessionVerificationFlowNode(
     private val secureBackupEntryPoint: SecureBackupEntryPoint,
     private val directLogoutPresenter: Presenter<DirectLogoutState>,
     private val directLogoutView: DirectLogoutView,
+    private val sessionVerificationService: SessionVerificationService,
 ) : BaseFlowNode<FtueSessionVerificationFlowNode.NavTarget>(
     backstack = BackStack(
-        initialElement = NavTarget.Root,
+        initialElement = NavTarget.Root(),
         savedStateMap = buildContext.savedStateMap,
     ),
     buildContext = buildContext,
     plugins = plugins,
 ) {
     sealed interface NavTarget : Parcelable {
+        /** Leveragers: [hasRecoveryKeyFailed] when the recovery key was accepted but didn't confirm this device. */
         @Parcelize
-        data object Root : NavTarget
+        data class Root(val hasRecoveryKeyFailed: Boolean = false) : NavTarget
 
         @Parcelize
         data object UseAnotherDevice : NavTarget
@@ -81,7 +83,7 @@ class FtueSessionVerificationFlowNode(
         @Parcelize
         data object ResetIdentity : NavTarget
 
-        /** Leveragers: the confirmed screen as on Element Web, once the recovery key is accepted. */
+        /** Leveragers: the confirmed screen as on Element Web, once the recovery key is accepted and this device is verified. */
         @Parcelize
         data object Confirmed : NavTarget
     }
@@ -131,7 +133,8 @@ class FtueSessionVerificationFlowNode(
 
                     override fun onSignOut() = signOut()
                 }
-                createNode<ChooseSelfVerificationModeNode>(buildContext, plugins = listOf(callback))
+                val inputs = ChooseSelfVerificationModeNode.Inputs(hasRecoveryKeyFailed = navTarget.hasRecoveryKeyFailed)
+                createNode<ChooseSelfVerificationModeNode>(buildContext, plugins = listOf(callback, inputs))
             }
             is NavTarget.UseAnotherDevice -> {
                 outgoingVerificationEntryPoint.createNode(
@@ -181,12 +184,24 @@ class FtueSessionVerificationFlowNode(
                 )
             }
             NavTarget.Confirmed -> node(buildContext) { modifier ->
-                LeveragersIdentityConfirmedView(
+                val sessionVerifiedStatus by sessionVerificationService.sessionVerifiedStatus.collectAsState()
+                LeveragersRecoveryKeyConfirmationView(
+                    isDeviceVerified = sessionVerifiedStatus.isVerified(),
                     onContinueClick = callback::onDone,
-                    continueText = stringResource(CommonStrings.action_continue),
+                    onNotConfirmed = ::onRecoveryKeyNotConfirmed,
                     modifier = modifier,
                 )
             }
+        }
+    }
+
+    /** Leveragers: back to the choice, where the person can sign out, with a message. */
+    private fun onRecoveryKeyNotConfirmed() {
+        backstack.newRoot(NavTarget.Root(hasRecoveryKeyFailed = true))
+        lifecycleScope.launch {
+            // On a slow network this device can still become verified later.
+            sessionVerificationService.sessionVerifiedStatus.first { it.isVerified() }
+            backstack.newRoot(NavTarget.Confirmed)
         }
     }
 

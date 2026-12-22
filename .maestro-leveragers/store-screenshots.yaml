@@ -3,8 +3,9 @@
 # screen is there, without waitForAnimationToEnd: on 30/11 the emulator stopped while Maestro waited on the home screen.
 appId: com.leveragers.agents
 ---
+# Not "by Leveragers": it is also at the top of the page that waits for the device to be verified, before "C'est confirmé".
 - extendedWaitUntil:
-    visible: "Terminé|Done|C'est confirmé|You're all set|by Leveragers"
+    visible: "Terminé|Done|C'est confirmé|You're all set|Démonstration"
     timeout: 60000
 - takeScreenshot: shots/06-after-key
 # The confirmed screen as on Element Web (LeveragersConfig.HAS_BRANDED_IDENTITY_CONFIRMATION), Element's otherwise.
