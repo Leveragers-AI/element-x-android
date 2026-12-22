@@ -7,9 +7,11 @@
 
 package io.element.android.features.verifysession.impl.outgoing
 
+import app.cash.turbine.ReceiveTurbine
 import com.google.common.truth.Truth.assertThat
 import io.element.android.features.verifysession.impl.outgoing.OutgoingVerificationState.Step
 import io.element.android.libraries.matrix.api.verification.SessionVerificationData
+import io.element.android.libraries.matrix.api.verification.SessionVerificationService
 import io.element.android.libraries.matrix.api.verification.SessionVerifiedStatus
 import io.element.android.libraries.matrix.api.verification.VerificationFlowState
 import io.element.android.libraries.matrix.test.verification.FakeSessionVerificationService
@@ -18,10 +20,13 @@ import io.element.android.tests.testutils.consumeItemsUntilPredicate
 import io.element.android.tests.testutils.lambda.lambdaRecorder
 import io.element.android.tests.testutils.test
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -76,44 +81,104 @@ class LeveragersOutgoingVerificationPresenterTest {
 
     @Test
     fun `present - sending the request again cancels the unanswered one first, then sends a new one`() = runTest {
-        val requestDeviceVerificationRecorder = lambdaRecorder<Unit> {}
-        val cancelVerificationRecorder = lambdaRecorder<Unit> {}
-        val service = unverifiedSessionService(
-            requestDeviceVerificationLambda = requestDeviceVerificationRecorder,
-            cancelVerificationLambda = cancelVerificationRecorder,
-        )
+        val service = SdkLikeSessionVerificationService()
         createOutgoingVerificationPresenter(service = service, isBranded = true).test {
-            consumeItemsUntilPredicate { it.step == Step.AwaitingOtherDeviceResponse }
-            advanceTimeBy(UNANSWERED_REQUEST_DELAY + 1.seconds)
-            val unanswered = consumeItemsUntilPredicate { it.isRequestUnanswered }.last()
+            val unanswered = awaitUnansweredRequest()
 
             unanswered.eventSink(OutgoingVerificationViewEvent.ResendRequest)
             consumeItemsUntilPredicate { it.isResendingRequest }
-            val resent = consumeItemsUntilPredicate { it.step == Step.AwaitingOtherDeviceResponse && !it.isResendingRequest }.last()
-            assertThat(resent.isRequestUnanswered).isFalse()
-            advanceTimeBy(1.seconds)
+            val resent = consumeItemsUntilPredicate { it.isRequestSent() }
+            assertThat(resent.last().isRequestUnanswered).isFalse()
+            // The service says that the previous request is cancelled when the cancellation starts, and again when it ends.
+            advanceTimeBy(service.cancellationDuration + 1.seconds)
+            assertThat(service.cancelledRequests).isEqualTo(1)
+            assertThat(service.sentRequests).isEqualTo(2)
 
-            cancelVerificationRecorder.assertions().isCalledOnce()
-            requestDeviceVerificationRecorder.assertions().isCalledExactly(2)
+            // The new request is active all the same: its acceptance is heard.
+            service.fake.emitVerificationFlowState(VerificationFlowState.DidAcceptVerificationRequest)
+            val accepted = consumeItemsUntilPredicate { it.step == Step.Ready }
+            assertThat((resent + accepted).none { it.offersToResendCancelledRequest() }).isTrue()
             cancelAndIgnoreRemainingEvents()
         }
     }
 
     @Test
     fun `present - after a cancellation, sending the request again sends a new one`() = runTest {
-        val requestDeviceVerificationRecorder = lambdaRecorder<Unit> {}
-        val service = unverifiedSessionService(requestDeviceVerificationLambda = requestDeviceVerificationRecorder)
+        val service = SdkLikeSessionVerificationService()
         createOutgoingVerificationPresenter(service = service, isBranded = true).test {
-            consumeItemsUntilPredicate { it.step == Step.AwaitingOtherDeviceResponse }
+            consumeItemsUntilPredicate { it.isRequestSent() }
             advanceTimeBy(1.seconds)
-            service.emitVerificationFlowState(VerificationFlowState.DidCancel)
-            val cancelled = consumeItemsUntilPredicate { it.step == Step.Canceled }.last()
+            service.fake.emitVerificationFlowState(VerificationFlowState.DidCancel)
+            val cancelled = consumeItemsUntilPredicate { it.offersToResendCancelledRequest() }.last()
 
             cancelled.eventSink(OutgoingVerificationViewEvent.ResendRequest)
-            consumeItemsUntilPredicate { it.step == Step.AwaitingOtherDeviceResponse && !it.isResendingRequest }
+            consumeItemsUntilPredicate { it.isRequestSent() }
             advanceTimeBy(1.seconds)
+            assertThat(service.sentRequests).isEqualTo(2)
 
-            requestDeviceVerificationRecorder.assertions().isCalledExactly(2)
+            // Declined again on the other device: the same state as the last time, and still heard.
+            service.fake.emitVerificationFlowState(VerificationFlowState.DidCancel)
+            consumeItemsUntilPredicate { it.offersToResendCancelledRequest() }
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `present - after a failure, the request still active in the SDK is cancelled before the new one`() = runTest {
+        val service = SdkLikeSessionVerificationService()
+        createOutgoingVerificationPresenter(service = service, isBranded = true).test {
+            consumeItemsUntilPredicate { it.isRequestSent() }
+            advanceTimeBy(1.seconds)
+            service.fake.emitVerificationFlowState(VerificationFlowState.DidFail)
+            val failed = consumeItemsUntilPredicate { it.offersToResendCancelledRequest() }.last()
+
+            failed.eventSink(OutgoingVerificationViewEvent.ResendRequest)
+            consumeItemsUntilPredicate { it.isRequestSent() }
+            advanceTimeBy(1.seconds)
+            assertThat(service.cancelledRequests).isEqualTo(1)
+
+            service.fake.emitVerificationFlowState(VerificationFlowState.DidAcceptVerificationRequest)
+            consumeItemsUntilPredicate { it.step == Step.Ready }
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `present - sending the request again without network offers to send it again`() = runTest {
+        val service = SdkLikeSessionVerificationService()
+        createOutgoingVerificationPresenter(service = service, isBranded = true).test {
+            val unanswered = awaitUnansweredRequest()
+
+            // Neither the cancellation nor the new request reaches the homeserver.
+            service.isOnline = false
+            unanswered.eventSink(OutgoingVerificationViewEvent.ResendRequest)
+            val failed = consumeItemsUntilPredicate { it.offersToResendCancelledRequest() }.last()
+            assertThat(service.sentRequests).isEqualTo(1)
+
+            // The network is back.
+            service.isOnline = true
+            failed.eventSink(OutgoingVerificationViewEvent.ResendRequest)
+            consumeItemsUntilPredicate { it.isRequestSent() }
+            advanceTimeBy(1.seconds)
+            assertThat(service.sentRequests).isEqualTo(2)
+            service.fake.emitVerificationFlowState(VerificationFlowState.DidAcceptVerificationRequest)
+            consumeItemsUntilPredicate { it.step == Step.Ready }
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `present - a cancellation the homeserver leaves unanswered offers to send the request again`() = runTest {
+        val service = SdkLikeSessionVerificationService(cancellationDuration = 10.minutes)
+        createOutgoingVerificationPresenter(service = service, isBranded = true).test {
+            val unanswered = awaitUnansweredRequest()
+
+            unanswered.eventSink(OutgoingVerificationViewEvent.ResendRequest)
+            consumeItemsUntilPredicate { it.isResendingRequest }
+            advanceTimeBy(UNANSWERED_REQUEST_DELAY + 1.seconds)
+            val stillWaiting = consumeItemsUntilPredicate { it.isRequestUnanswered }.last()
+            assertThat(stillWaiting.isResendingRequest).isFalse()
+            assertThat(service.sentRequests).isEqualTo(1)
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -134,15 +199,75 @@ class LeveragersOutgoingVerificationPresenterTest {
         }
     }
 
+    private suspend fun ReceiveTurbine<OutgoingVerificationState>.awaitUnansweredRequest(): OutgoingVerificationState {
+        return consumeItemsUntilPredicate { it.isRequestUnanswered }.last()
+    }
+
+    /** Whether the screen waits for the other device to answer the request. */
+    private fun OutgoingVerificationState.isRequestSent() = step == Step.AwaitingOtherDeviceResponse && !isResendingRequest
+
+    /** Whether the screen says that the request was cancelled, with the button to send it again. */
+    private fun OutgoingVerificationState.offersToResendCancelledRequest() = step == Step.Canceled && !isResendingRequest
+
     private fun unverifiedSessionService(
         requestDeviceVerificationLambda: () -> Unit = {},
-        cancelVerificationLambda: () -> Unit = {},
         startSasVerificationLambda: () -> Unit = {},
     ) = FakeSessionVerificationService(
         initialSessionVerifiedStatus = SessionVerifiedStatus.NotVerified,
         requestDeviceVerificationLambda = requestDeviceVerificationLambda,
-        cancelVerificationLambda = cancelVerificationLambda,
         startSasVerificationLambda = startSasVerificationLambda,
         resetLambda = {},
     )
+}
+
+/**
+ * Requests and cancellations as RustSessionVerificationService and the SDK do them, on top of [fake]: a second request is
+ * refused while one is active, a cancellation says DidCancel at once then again (DidFail without network) when the
+ * homeserver has answered, and a reset goes back to Initial.
+ */
+private class SdkLikeSessionVerificationService(
+    val cancellationDuration: Duration = 5.seconds,
+    val fake: FakeSessionVerificationService = FakeSessionVerificationService(
+        initialSessionVerifiedStatus = SessionVerifiedStatus.NotVerified,
+        requestDeviceVerificationLambda = {},
+        startSasVerificationLambda = {},
+        resetLambda = {},
+    ),
+) : SessionVerificationService by fake {
+    var isOnline = true
+    var sentRequests = 0
+        private set
+    var cancelledRequests = 0
+        private set
+    private var isRequestActive = false
+
+    override suspend fun requestDeviceVerification() {
+        fake.requestDeviceVerification()
+        if (!isOnline) {
+            fake.emitVerificationFlowState(VerificationFlowState.DidFail)
+            return
+        }
+        // The other device gets the request even when the SDK then refuses it.
+        sentRequests++
+        if (isRequestActive) {
+            fake.emitVerificationFlowState(VerificationFlowState.DidFail)
+        } else {
+            isRequestActive = true
+        }
+    }
+
+    override suspend fun cancelVerification() {
+        if (isRequestActive) {
+            isRequestActive = false
+            cancelledRequests++
+            fake.emitVerificationFlowState(VerificationFlowState.DidCancel)
+        }
+        delay(cancellationDuration)
+        fake.emitVerificationFlowState(if (isOnline) VerificationFlowState.DidCancel else VerificationFlowState.DidFail)
+    }
+
+    override suspend fun reset(cancelAnyPendingVerificationAttempt: Boolean) {
+        fake.reset(cancelAnyPendingVerificationAttempt)
+        fake.emitVerificationFlowState(VerificationFlowState.Initial)
+    }
 }

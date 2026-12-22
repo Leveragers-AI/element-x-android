@@ -92,10 +92,24 @@ class OutgoingVerificationPresenter(
             }
         }
 
+        val leveragersFlow = if (isBranded) {
+            leveragersVerificationFlow(
+                machineState = stateAndDispatch.state.value,
+                dispatch = stateAndDispatch.dispatchAction,
+            )
+        } else {
+            LeveragersVerificationFlow.NONE
+        }
+
         // Start this after observing state machine
-        LaunchedEffect(Unit) {
-            // Force reset, just in case the service was left in a broken state
-            sessionVerificationService.reset(cancelAnyPendingVerificationAttempt = true)
+        // Leveragers: and again each time the request is sent again, which stops the previous observation of the service.
+        LaunchedEffect(leveragersFlow.resendCount) {
+            if (leveragersFlow.resendCount == 0) {
+                // Force reset, just in case the service was left in a broken state
+                sessionVerificationService.reset(cancelAnyPendingVerificationAttempt = true)
+            } else {
+                sessionVerificationService.cancelPreviousRequest(stateMachine) { stateAndDispatch.state.value }
+            }
 
             observeVerificationService()
 
@@ -105,17 +119,8 @@ class OutgoingVerificationPresenter(
                 if (step == OutgoingVerificationState.Step.Initial) {
                     stateMachine.dispatch(StateMachineEvent.RequestVerification(verificationRequest))
                 }
+                leveragersFlow.onRequestSent()
             }
-        }
-
-        val leveragersFlow = if (isBranded) {
-            leveragersVerificationFlow(
-                verificationRequest = verificationRequest,
-                machineState = stateAndDispatch.state.value,
-                dispatch = stateAndDispatch.dispatchAction,
-            )
-        } else {
-            LeveragersVerificationFlow.NONE
         }
 
         fun handleEvent(event: OutgoingVerificationViewEvent) {
