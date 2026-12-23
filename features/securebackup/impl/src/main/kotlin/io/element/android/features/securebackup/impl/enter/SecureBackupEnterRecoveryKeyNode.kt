@@ -16,6 +16,7 @@ import com.bumble.appyx.core.plugin.Plugin
 import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedInject
 import io.element.android.annotations.ContributesNode
+import io.element.android.appconfig.LeveragersConfig
 import io.element.android.libraries.architecture.callback
 import io.element.android.libraries.di.SessionScope
 
@@ -35,6 +36,16 @@ class SecureBackupEnterRecoveryKeyNode(
     @Composable
     override fun View(modifier: Modifier) {
         val state = presenter.present()
+        // Leveragers: as on Element Web, the key in clear and the error under the field.
+        if (LeveragersConfig.HAS_BRANDED_IDENTITY_CONFIRMATION) {
+            LeveragersEnterRecoveryKeyView(
+                state = state,
+                modifier = modifier,
+                onSuccess = callback::onEnterRecoveryKeySuccess,
+                onBackClick = ::navigateUp,
+            )
+            return
+        }
         SecureBackupEnterRecoveryKeyView(
             state = state,
             modifier = modifier,

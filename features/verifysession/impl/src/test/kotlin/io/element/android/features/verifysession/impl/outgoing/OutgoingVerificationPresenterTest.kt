@@ -435,10 +435,12 @@ internal fun createOutgoingVerificationPresenter(
     verificationRequest: VerificationRequest.Outgoing = anOutgoingSessionVerificationRequest(),
     encryptionService: EncryptionService = FakeEncryptionService(),
     showDeviceVerifiedScreen: Boolean = false,
+    isBranded: Boolean = false,
 ): OutgoingVerificationPresenter {
     return OutgoingVerificationPresenter(
         showDeviceVerifiedScreen = showDeviceVerifiedScreen,
         verificationRequest = verificationRequest,
+        isBranded = isBranded,
         sessionVerificationService = service,
         encryptionService = encryptionService,
     )

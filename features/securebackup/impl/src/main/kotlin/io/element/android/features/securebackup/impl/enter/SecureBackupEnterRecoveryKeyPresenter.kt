@@ -10,6 +10,7 @@ package io.element.android.features.securebackup.impl.enter
 
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -17,7 +18,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import dev.zacsweers.metro.Inject
+import io.element.android.appconfig.LeveragersConfig
 import io.element.android.features.securebackup.impl.setup.views.RecoveryKeyUserStory
 import io.element.android.features.securebackup.impl.setup.views.RecoveryKeyViewState
 import io.element.android.features.securebackup.impl.tools.RecoveryKeyInputTransformation
@@ -27,6 +30,7 @@ import io.element.android.libraries.architecture.Presenter
 import io.element.android.libraries.architecture.runCatchingUpdatingState
 import io.element.android.libraries.matrix.api.encryption.EncryptionService
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 @Inject
@@ -45,6 +49,17 @@ class SecureBackupEnterRecoveryKeyPresenter(
         val recoveryKeyInputTransformation = remember { RecoveryKeyInputTransformation(recoveryKeyTools) }
         val submitAction: MutableState<AsyncAction<Unit>> = remember {
             mutableStateOf(AsyncAction.Uninitialized)
+        }
+
+        // Leveragers: a wrong key shows under the field (LeveragersEnterRecoveryKeyView) until the key changes.
+        if (LeveragersConfig.HAS_BRANDED_IDENTITY_CONFIRMATION) {
+            LaunchedEffect(recoveryKey) {
+                snapshotFlow { recoveryKey.text.toString() }
+                    .drop(1)
+                    .collect {
+                        if (submitAction.value is AsyncAction.Failure) submitAction.value = AsyncAction.Uninitialized
+                    }
+            }
         }
 
         fun handleEvent(event: SecureBackupEnterRecoveryKeyEvent) {

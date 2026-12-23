@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Leveragers: texts of the confirmation of this device by another one, as on Element Web (see LEVERAGERS.md), the same
+  ~ as the iOS app's Leveragers.strings. Kept out of Localazy's files, which are regenerated at each sync.
+  -->
+<resources>
+    <string name="screen_session_verification_leveragers_step">"Step %1$d of 2"</string>
+    <string name="screen_session_verification_leveragers_waiting_title">"Accept the request on your other device"</string>
+    <string name="screen_session_verification_leveragers_waiting_subtitle">"Open Agents on your computer or other phone: a confirmation request just arrived there."</string>
+    <string name="screen_session_verification_leveragers_waiting_status">"Waiting for your other device…"</string>
+    <string name="screen_session_verification_leveragers_notification_title">"New sign-in to confirm"</string>
+    <string name="screen_session_verification_leveragers_notification_decline">"Decline"</string>
+    <string name="screen_session_verification_leveragers_notification_accept">"Accept"</string>
+    <string name="screen_session_verification_leveragers_silent_title">"Nothing on your other device?"</string>
+    <string name="screen_session_verification_leveragers_silent_subtitle">"Check that Agents is open on that device and online, then send the request again."</string>
+    <string name="screen_session_verification_leveragers_resend">"Send the request again"</string>
+    <string name="screen_session_verification_leveragers_cancelled_title">"The request was cancelled"</string>
+    <string name="screen_session_verification_leveragers_cancelled_subtitle">"You can send it again."</string>
+    <string name="screen_session_verification_leveragers_compare_title">"Do the symbols match?"</string>
+    <string name="screen_session_verification_leveragers_compare_subtitle">"Compare them with the ones on your other device, in the same order."</string>
+    <string name="screen_session_verification_leveragers_match">"Yes, they match"</string>
+    <string name="screen_session_verification_leveragers_no_match">"No, they're different"</string>
+</resources>
