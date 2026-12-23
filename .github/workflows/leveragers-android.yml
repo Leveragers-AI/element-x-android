@@ -70,11 +70,13 @@ jobs:
           ./gradlew :features:userprofile:shared:testDebugUnitTest --tests '*UserProfileViewTest' $CI_GRADLE_ARG_PROPERTIES
       # The copy of a message as it is read (LEVERAGERS.md, "Copie d'un message telle qu'on la lit"): the copy itself, the
       # Copy action of the timeline, and the timeline's own rendering, whose "draft or code" rule the copy shares.
+      # And the copy button of the code blocks and drafts.
       - name: Unit tests of the message copy
         run: >-
           ./gradlew
           :features:messages:impl:testDebugUnitTest --tests '*MessageCopyTest' --tests '*MessagesPresenterTest'
           :libraries:htmlrenderer:impl:testDebugUnitTest
+          :libraries:htmlrenderer:api:testDebugUnitTest --tests '*LeveragersCodeBlockTest'
           $CI_GRADLE_ARG_PROPERTIES
       # The stalled sync alert (LEVERAGERS.md, "Alerte de synchro bloquée"): the stall detection and the banner it shows.
       - name: Unit tests of the stalled sync alert
