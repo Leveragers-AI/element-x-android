@@ -78,6 +78,13 @@ jobs:
           :libraries:htmlrenderer:impl:testDebugUnitTest
           :libraries:htmlrenderer:api:testDebugUnitTest --tests '*LeveragersCodeBlockTest'
           $CI_GRADLE_ARG_PROPERTIES
+      # The platform's messages as cards (LEVERAGERS.md, "Messages de la plateforme en cartes"): the facts read and the
+      # addresses refused, the texts for each reader, the app colours, the text kept, the button.
+      - name: Unit tests of the platform cards
+        run: >-
+          ./gradlew
+          :features:messages:impl:testDebugUnitTest --tests '*.platformnotice.*'
+          $CI_GRADLE_ARG_PROPERTIES
       # The stalled sync alert (LEVERAGERS.md, "Alerte de synchro bloquée"): the stall detection and the banner it shows.
       - name: Unit tests of the stalled sync alert
         run: >-
