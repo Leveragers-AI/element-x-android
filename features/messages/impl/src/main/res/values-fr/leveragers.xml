@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Leveragers: texts of the platform's messages shown as cards, the same as in the iOS app (see LEVERAGERS.md).
+  -->
+<resources>
+    <string name="platform_notice_a_member">"un membre"</string>
+    <string name="platform_notice_app_open">"Ouvrir"</string>
+    <string name="platform_notice_app_shared">"%1$s vient de te partager une application"</string>
+    <string name="platform_notice_app_shared_member">"%1$s vient de partager une application avec %2$s"</string>
+    <string name="platform_notice_claude_login">"Ton compte Claude est déconnecté"</string>
+    <string name="platform_notice_claude_login_detail">"Tes messages sont gardés et seront traités dès la reconnexion."</string>
+    <string name="platform_notice_claude_login_member">"Le compte Claude %1$s est déconnecté"</string>
+    <string name="platform_notice_claude_login_member_detail">"Ses messages sont gardés et seront traités dès la reconnexion."</string>
+    <string name="platform_notice_claude_restored">"Ton compte Claude est reconnecté"</string>
+    <string name="platform_notice_claude_restored_detail">"Tu peux reprendre, tes messages en attente sont en cours de traitement."</string>
+    <string name="platform_notice_claude_restored_member">"Le compte Claude %1$s est reconnecté"</string>
+    <string name="platform_notice_claude_restored_member_detail">"Ses messages en attente sont en cours de traitement."</string>
+    <string name="platform_notice_connect">"Connecter"</string>
+    <string name="platform_notice_connect_detail_minutes">"Lien valable %1$s minutes"</string>
+    <string name="platform_notice_connect_request">"Pour utiliser %1$s, %2$s a besoin que tu connectes ton compte"</string>
+    <string name="platform_notice_connect_request_member">"%1$s a besoin du compte %3$s %2$s"</string>
+    <string name="platform_notice_connect_title">"Compte %1$s"</string>
+    <string name="platform_notice_integration_broken">"%1$s ne fonctionne plus"</string>
+    <string name="platform_notice_integration_broken_detail">"Reconnecte ton compte pour que tes agents puissent s'en servir."</string>
+    <string name="platform_notice_integration_broken_member">"Le compte %2$s %1$s ne fonctionne plus"</string>
+    <string name="platform_notice_integration_broken_member_detail">"Ses agents ne peuvent plus s'en servir."</string>
+    <string name="platform_notice_key_add">"Ajouter ma clé"</string>
+    <string name="platform_notice_key_detail">"Page sécurisée"</string>
+    <string name="platform_notice_key_detail_minutes">"Page sécurisée, ouverte %1$s minutes"</string>
+    <string name="platform_notice_key_request">"Pour connecter %1$s, %2$s a besoin de ta clé"</string>
+    <!-- %1$s: the agent, %2$s: whose (platform_notice_of_…), %3$s: the service. -->
+    <string name="platform_notice_key_request_member">"%1$s a besoin de la clé %3$s %2$s"</string>
+    <string name="platform_notice_key_title">"Clé %1$s"</string>
+    <string name="platform_notice_message_failed">"Ton message n'a pas été traité"</string>
+    <string name="platform_notice_message_failed_detail">"Réessaie dans quelques instants."</string>
+    <string name="platform_notice_message_failed_member">"Le message %1$s n'a pas été traité"</string>
+    <string name="platform_notice_message_held">"Ton message est en attente"</string>
+    <string name="platform_notice_message_held_claude">"Il sera traité dès que ton compte Claude sera reconnecté."</string>
+    <string name="platform_notice_message_held_limit">"Il sera traité dès que ta limite d'utilisation sera réinitialisée."</string>
+    <string name="platform_notice_message_held_member">"Le message %1$s est en attente"</string>
+    <string name="platform_notice_message_held_member_claude">"Il sera traité dès que son compte Claude sera reconnecté."</string>
+    <string name="platform_notice_message_held_member_limit">"Il sera traité dès que sa limite d'utilisation sera réinitialisée."</string>
+    <string name="platform_notice_message_unread">"%1$s n'a pas pu lire ton message"</string>
+    <string name="platform_notice_message_unread_detail">"Envoie-le à nouveau pour avoir une réponse."</string>
+    <string name="platform_notice_message_unread_member">"%1$s n'a pas pu lire le message %2$s"</string>
+    <string name="platform_notice_of_member">"d'un membre"</string>
+    <string name="platform_notice_of_name">"de %1$s"</string>
+    <string name="platform_notice_of_name_vowel">"d'%1$s"</string>
+    <string name="platform_notice_reconnect">"Reconnecter"</string>
+    <string name="platform_notice_skill_detail">"Choisis les agents qui vont l'utiliser"</string>
+    <string name="platform_notice_skill_open">"Voir le skill"</string>
+    <string name="platform_notice_skill_shared">"%1$s vient de te partager un skill"</string>
+    <string name="platform_notice_skill_shared_member">"%1$s vient de partager un skill avec %2$s"</string>
+    <string name="platform_notice_usage_limit">"Tu as atteint ta limite d'utilisation"</string>
+    <string name="platform_notice_usage_limit_date">"Elle sera réinitialisée le %1$s à %2$s."</string>
+    <string name="platform_notice_usage_limit_member">"%1$s a atteint sa limite d'utilisation"</string>
+    <string name="platform_notice_usage_limit_member_date">"La limite sera réinitialisée le %1$s à %2$s."</string>
+    <string name="platform_notice_usage_limit_member_resume">"%1$s reprendra sa dernière demande à ce moment-là."</string>
+    <string name="platform_notice_usage_limit_member_time">"La limite sera réinitialisée à %1$s."</string>
+    <string name="platform_notice_usage_limit_resume">"%1$s reprendra ta dernière demande à ce moment-là."</string>
+    <string name="platform_notice_usage_limit_time">"Elle sera réinitialisée à %1$s."</string>
+    <string name="platform_notice_usage_restored">"%1$s peut de nouveau te répondre"</string>
+    <string name="platform_notice_usage_restored_detail">"Ta limite d'utilisation a été réinitialisée."</string>
+    <string name="platform_notice_usage_restored_member">"%1$s peut de nouveau répondre à %2$s"</string>
+    <string name="platform_notice_usage_restored_member_detail">"Sa limite d'utilisation a été réinitialisée."</string>
+    <string name="platform_notice_your_agent">"Ton agent"</string>
+</resources>
