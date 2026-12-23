@@ -17,8 +17,12 @@ import com.google.common.truth.Truth.assertThat
 import io.element.android.features.messages.impl.timeline.platformnotice.PlatformNotice.HeldReason
 import io.element.android.features.messages.impl.timeline.platformnotice.PlatformNotice.Kind
 import io.element.android.libraries.matrix.api.core.UserId
+import io.element.android.libraries.matrix.api.room.RoomMembersState
+import io.element.android.libraries.matrix.api.room.RoomMembershipState
+import io.element.android.libraries.matrix.api.room.activeRoomMembers
 import io.element.android.libraries.matrix.test.room.aRoomMember
 import io.element.android.tests.testutils.robolectric.RobolectricTest
+import kotlinx.collections.immutable.persistentListOf
 import org.junit.Test
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -162,9 +166,31 @@ class PlatformNoticeWordingTest : RobolectricTest() {
         assertThat(reader(null)).isEqualTo(PlatformNoticeReader.PersonConcerned)
         assertThat(reader("@me:example.org")).isEqualTo(PlatformNoticeReader.PersonConcerned)
         assertThat(reader(lea.value, "Léa")).isEqualTo(PlatformNoticeReader.Other("Léa"))
-        assertThat(reader(lea.value, "Léa", isNameAmbiguous = true)).isEqualTo(PlatformNoticeReader.Other("Léa (@lea:example.org)"))
+        assertThat(reader(lea.value, "Léa", isNameAmbiguous = true)).isEqualTo(PlatformNoticeReader.Other("Léa (@lea)"))
         listOf(null, "", lea.value).forEach { assertThat(reader(lea.value, it)).isEqualTo(PlatformNoticeReader.Other(null)) }
         assertThat(PlatformNoticeReader.from(lea.value, UserId("@me:example.org"), member = null)).isEqualTo(PlatformNoticeReader.Other(null))
+    }
+
+    @Test
+    fun `a namesake is followed by their username, or by their whole user ID from another server`() {
+        fun title(userId: String, displayName: String, isNameAmbiguous: Boolean = true, currentUserId: String = "@me:example.org") = text(
+            Kind.MessageFailed,
+            PlatformNoticeReader.from(userId, UserId(currentUserId), aRoomMember(UserId(userId), displayName, isNameAmbiguous = isNameAmbiguous)),
+        )
+        assertThat(title("@lea:example.org", "Léa")).isEqualTo("Le message de Léa (@lea) n'a pas été traité")
+        assertThat(title("@arnaud.coutin:example.org", "Arnaud")).isEqualTo("Le message d'Arnaud (@arnaud.coutin) n'a pas été traité")
+        assertThat(title("@lea:other.org", "Léa")).isEqualTo("Le message de Léa (@lea:other.org) n'a pas été traité")
+        assertThat(title("@zoe:other.org", "Zoé", isNameAmbiguous = false)).isEqualTo("Le message de Zoé n'a pas été traité")
+        // The port is part of the server.
+        assertThat(title("@lea:example.org:8448", "Léa")).isEqualTo("Le message de Léa (@lea:example.org:8448) n'a pas été traité")
+        assertThat(title("@lea:example.org:8448", "Léa", currentUserId = "@me:example.org:8448")).isEqualTo("Le message de Léa (@lea) n'a pas été traité")
+    }
+
+    @Test
+    fun `a namesake who left the room is a member`() {
+        val lea = aRoomMember(UserId("@lea:example.org"), "Léa", membership = RoomMembershipState.LEAVE, isNameAmbiguous = true)
+        val member = RoomMembersState.Ready(persistentListOf(lea)).activeRoomMembers().find { it.userId == lea.userId }
+        assertThat(PlatformNoticeReader.from(lea.userId.value, UserId("@me:example.org"), member)).isEqualTo(PlatformNoticeReader.Other(null))
     }
 
     private fun timestamp(day: Int) = LocalDateTime.of(2026, 12, day, 12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()

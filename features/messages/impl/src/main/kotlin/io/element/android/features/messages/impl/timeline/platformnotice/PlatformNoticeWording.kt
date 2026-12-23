@@ -38,8 +38,16 @@ sealed interface PlatformNoticeReader {
         /** [member] is the person with the Matrix ID [personId], when they are in the room. */
         fun from(personId: String?, currentUserId: UserId?, member: RoomMember?): PlatformNoticeReader = when {
             personId == null || personId == currentUserId?.value -> PersonConcerned
-            else -> Other(name = member?.takeUnless { it.displayName.isNullOrBlank() || it.displayName == personId }?.disambiguatedDisplayName)
+            else -> Other(name = member?.takeUnless { it.displayName.isNullOrBlank() || it.displayName == personId }?.nameFor(currentUserId))
         }
+
+        /** "Léa (@lea)" for a namesake on the reader's server, the whole user ID otherwise as "@lea" may exist on both. */
+        private fun RoomMember.nameFor(currentUserId: UserId?): String =
+            if (isNameAmbiguous && userId.domainName == currentUserId?.domainName) {
+                "$displayName (${userId.value.substringBefore(":")})"
+            } else {
+                disambiguatedDisplayName
+            }
     }
 }
 
