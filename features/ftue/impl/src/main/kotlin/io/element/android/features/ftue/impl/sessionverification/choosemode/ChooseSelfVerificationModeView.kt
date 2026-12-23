@@ -160,14 +160,15 @@ private fun ChooseSelfVerificationModeButtons(
                     enabled = buttonsState.canUseRecoveryKey,
                 )
                 val cannotConfirmText = stringResource(R.string.screen_identity_confirmation_cannot_confirm)
-                if (buttonsState.hasConfirmationOptions) {
-                    OutlinedButton(
+                when {
+                    // Leveragers: no identity reset in the app, the Leveragers team helps confirm the device.
+                    !LeveragersConfig.OFFERS_IDENTITY_RESET -> Unit
+                    buttonsState.hasConfirmationOptions -> OutlinedButton(
                         modifier = Modifier.fillMaxWidth(),
                         text = cannotConfirmText,
                         onClick = onResetKey,
                     )
-                } else {
-                    Button(
+                    else -> Button(
                         modifier = Modifier.fillMaxWidth(),
                         text = cannotConfirmText,
                         onClick = onResetKey,

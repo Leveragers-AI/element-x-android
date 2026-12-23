@@ -4,6 +4,6 @@
 appId: ${APP_ID}
 ---
 - extendedWaitUntil:
-    visible: "Chats|by Leveragers|Confirm your digital identity|Help improve Element X"
+    visible: "Chats|by Leveragers|Confirm your digital identity|Confirm it's you|Confirmez que c'est bien vous|Help improve Element X"
     timeout: 90000
 - takeScreenshot: shots/05-signed-in

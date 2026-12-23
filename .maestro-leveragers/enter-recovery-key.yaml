@@ -1,13 +1,14 @@
 # Leveragers: the review account confirms its identity on this new device with its recovery key (secret
-# REVIEW_RECOVERY_KEY), the app in French. No screenshot here, the app masks the field, and run.sh keeps Maestro's own
-# files of this flow in a folder deleted right after: the artifacts of this public repository are readable by anyone
-# signed in to GitHub. Ends once the key screen is gone; run.sh then looks at what the app shows.
+# REVIEW_RECOVERY_KEY), the app in French. No screenshot here: the field shows the key in clear (as on Element Web), and
+# run.sh keeps Maestro's own files of this flow in a folder deleted right after: the artifacts of this public repository
+# are readable by anyone signed in to GitHub. Ends once the key screen is gone; run.sh then looks at what the app shows.
+# The texts of Element's screens stay as alternatives (LeveragersConfig.HAS_BRANDED_IDENTITY_CONFIRMATION false).
 appId: com.leveragers.agents
 ---
 - extendedWaitUntil:
-    visible: "Utiliser la clé de récupération|Use recovery key"
+    visible: "Utiliser une clé de récupération|Use a recovery key|Utiliser la clé de récupération|Use recovery key"
     timeout: 60000
-- tapOn: "Utiliser la clé de récupération|Use recovery key"
+- tapOn: "Utiliser une clé de récupération|Use a recovery key|Utiliser la clé de récupération|Use recovery key"
 - extendedWaitUntil:
     visible:
       id: "verification-recovery_key"
@@ -16,7 +17,7 @@ appId: com.leveragers.agents
     id: "verification-recovery_key"
 - inputText: ${RECOVERY_KEY}
 - hideKeyboard
-- tapOn: "Continuer|Continue"
+- tapOn: "Confirmer|Confirm|Continuer|Continue"
 - extendedWaitUntil:
     notVisible:
       id: "verification-recovery_key"

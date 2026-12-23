@@ -52,7 +52,8 @@ if [ "${STORE_SCREENSHOTS:-0}" = "1" ]; then
   adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
   sleep 30
   # The review account confirms its identity with its recovery key. Maestro's own files of this flow go to a folder
-  # deleted right after. The app then shows "Session vérifiée" ("Terminé"): store-screenshots.yaml goes on from there,
+  # deleted right after. The app then shows "C'est confirmé" ("Continuer"; Element's "Session vérifiée" and "Terminé"
+  # without LeveragersConfig.HAS_BRANDED_IDENTITY_CONFIRMATION): store-screenshots.yaml goes on from there,
   # without closing the app (the emulator's graphics stopped each time on 30/11).
   if [ -n "${RECOVERY_KEY:-}" ]; then
     KEY_DEBUG="$(mktemp -d)"

@@ -34,11 +34,21 @@ class OutgoingVerificationNode(
     private val presenter = presenterFactory.create(
         showDeviceVerifiedScreen = inputs.showDeviceVerifiedScreen,
         verificationRequest = inputs.verificationRequest,
+        isBranded = inputs.isBranded,
     )
 
     @Composable
     override fun View(modifier: Modifier) {
         val state = presenter.present()
+        if (state.isBranded) {
+            LeveragersOutgoingVerificationView(
+                state = state,
+                modifier = modifier,
+                onFinish = callback::onDone,
+                onBack = callback::onBack,
+            )
+            return
+        }
         OutgoingVerificationView(
             state = state,
             modifier = modifier,

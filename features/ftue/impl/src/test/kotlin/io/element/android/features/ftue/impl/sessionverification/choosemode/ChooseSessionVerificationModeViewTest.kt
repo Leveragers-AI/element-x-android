@@ -74,6 +74,12 @@ class ChooseSessionVerificationModeViewTest : RobolectricTest() {
     @Config(qualifiers = "h1024dp")
     @Test
     fun `clicking on cannot confirm calls the reset keys callback`() = runAndroidComposeUiTest {
+        // Leveragers: no identity reset in the app.
+        if (!LeveragersConfig.OFFERS_IDENTITY_RESET) {
+            setChooseSelfVerificationModeView(aChooseSelfVerificationModeState())
+            onNodeWithText(activity!!.getString(R.string.screen_identity_confirmation_cannot_confirm)).assertDoesNotExist()
+            return@runAndroidComposeUiTest
+        }
         ensureCalledOnce { callback ->
             setChooseSelfVerificationModeView(
                 aChooseSelfVerificationModeState(),
@@ -97,6 +103,14 @@ class ChooseSessionVerificationModeViewTest : RobolectricTest() {
     @Config(qualifiers = "h1024dp")
     @Test
     fun `clicking on cannot confirm without any other option calls the reset keys callback`() = runAndroidComposeUiTest {
+        // Leveragers: no identity reset in the app, even without any other option.
+        if (!LeveragersConfig.OFFERS_IDENTITY_RESET) {
+            setChooseSelfVerificationModeView(
+                aChooseSelfVerificationModeState(AsyncData.Success(aButtonsState(canUseAnotherDevice = false, canUseRecoveryKey = false))),
+            )
+            onNodeWithText(activity!!.getString(R.string.screen_identity_confirmation_cannot_confirm)).assertDoesNotExist()
+            return@runAndroidComposeUiTest
+        }
         ensureCalledOnce { callback ->
             setChooseSelfVerificationModeView(
                 aChooseSelfVerificationModeState(AsyncData.Success(aButtonsState(canUseAnotherDevice = false, canUseRecoveryKey = false))),
@@ -118,7 +132,12 @@ class ChooseSessionVerificationModeViewTest : RobolectricTest() {
         val cannotConfirm = context.getString(R.string.screen_identity_confirmation_cannot_confirm)
         onNodeWithText(useAnotherDevice).assertIsNotEnabled()
         onNodeWithText(useRecoveryKey).assertIsNotEnabled()
-        onNodeWithText(cannotConfirm).assertIsEnabled()
+        // Leveragers: no identity reset in the app.
+        if (LeveragersConfig.OFFERS_IDENTITY_RESET) {
+            onNodeWithText(cannotConfirm).assertIsEnabled()
+        } else {
+            onNodeWithText(cannotConfirm).assertDoesNotExist()
+        }
     }
 
     private fun AndroidComposeUiTest<ComponentActivity>.setChooseSelfVerificationModeView(

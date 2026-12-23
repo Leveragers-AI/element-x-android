@@ -16,6 +16,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import com.freeletics.flowredux.compose.rememberStateAndDispatch
 import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
@@ -29,6 +30,7 @@ import io.element.android.libraries.matrix.api.verification.VerificationFlowStat
 import io.element.android.libraries.matrix.api.verification.VerificationRequest
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import timber.log.Timber
@@ -39,6 +41,7 @@ import io.element.android.features.verifysession.impl.outgoing.OutgoingVerificat
 class OutgoingVerificationPresenter(
     @Assisted private val showDeviceVerifiedScreen: Boolean,
     @Assisted private val verificationRequest: VerificationRequest.Outgoing,
+    @Assisted isBranded: Boolean,
     private val sessionVerificationService: SessionVerificationService,
     encryptionService: EncryptionService,
 ) : Presenter<OutgoingVerificationState> {
@@ -47,8 +50,12 @@ class OutgoingVerificationPresenter(
         fun create(
             verificationRequest: VerificationRequest.Outgoing,
             showDeviceVerifiedScreen: Boolean,
+            isBranded: Boolean,
         ): OutgoingVerificationPresenter
     }
+
+    /** Leveragers: the confirmation of this device by another one, as on Element Web (OutgoingVerificationEntryPoint.Params.isBranded). */
+    private val isBranded = isBranded && verificationRequest is VerificationRequest.Outgoing.CurrentSession
 
     private val stateMachine = OutgoingVerificationStateMachine(
         sessionVerificationService = sessionVerificationService,
@@ -85,12 +92,35 @@ class OutgoingVerificationPresenter(
             }
         }
 
+        val leveragersFlow = if (isBranded) {
+            leveragersVerificationFlow(
+                machineState = stateAndDispatch.state.value,
+                dispatch = stateAndDispatch.dispatchAction,
+            )
+        } else {
+            LeveragersVerificationFlow.NONE
+        }
+
         // Start this after observing state machine
-        LaunchedEffect(Unit) {
-            // Force reset, just in case the service was left in a broken state
-            sessionVerificationService.reset(cancelAnyPendingVerificationAttempt = true)
+        // Leveragers: and again each time the request is sent again, which stops the previous observation of the service.
+        LaunchedEffect(leveragersFlow.resendCount) {
+            if (leveragersFlow.resendCount == 0) {
+                // Force reset, just in case the service was left in a broken state
+                sessionVerificationService.reset(cancelAnyPendingVerificationAttempt = true)
+            } else {
+                sessionVerificationService.cancelPreviousRequest(stateMachine) { stateAndDispatch.state.value }
+            }
 
             observeVerificationService()
+
+            // Leveragers: as on Element Web, choosing the other device sends the request, no extra tap needed.
+            if (isBranded) {
+                snapshotFlow { step }.first { it != OutgoingVerificationState.Step.Loading }
+                if (step == OutgoingVerificationState.Step.Initial) {
+                    stateMachine.dispatch(StateMachineEvent.RequestVerification(verificationRequest))
+                }
+                leveragersFlow.onRequestSent()
+            }
         }
 
         fun handleEvent(event: OutgoingVerificationViewEvent) {
@@ -103,12 +133,19 @@ class OutgoingVerificationPresenter(
                 OutgoingVerificationViewEvent.DeclineVerification -> StateMachineEvent.DeclineChallenge
                 OutgoingVerificationViewEvent.Cancel -> StateMachineEvent.Cancel
                 OutgoingVerificationViewEvent.Reset -> StateMachineEvent.Reset
+                OutgoingVerificationViewEvent.ResendRequest -> {
+                    leveragersFlow.resendRequest()
+                    return
+                }
             }
             stateAndDispatch.dispatchAction(stateMachineEvent)
         }
         return OutgoingVerificationState(
             step = step,
             request = verificationRequest,
+            isBranded = isBranded,
+            isRequestUnanswered = leveragersFlow.isRequestUnanswered,
+            isResendingRequest = leveragersFlow.isResendingRequest,
             eventSink = ::handleEvent,
         )
     }

@@ -19,6 +19,12 @@ interface OutgoingVerificationEntryPoint : FeatureEntryPoint {
     data class Params(
         val showDeviceVerifiedScreen: Boolean,
         val verificationRequest: VerificationRequest.Outgoing,
+        /**
+         * Leveragers: the confirmation of this device by another one looks like on Element Web, as in the iOS app: the
+         * request is sent at once, can be sent again after a while without an answer, and the symbols are on a grid.
+         * Only for [VerificationRequest.Outgoing.CurrentSession].
+         */
+        val isBranded: Boolean = false,
     ) : NodeInputs
 
     fun createNode(

@@ -13,6 +13,7 @@ import app.cash.molecule.RecompositionMode
 import app.cash.molecule.moleculeFlow
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
+import io.element.android.appconfig.LeveragersConfig
 import io.element.android.features.securebackup.impl.setup.views.RecoveryKeyUserStory
 import io.element.android.features.securebackup.impl.setup.views.RecoveryKeyViewState
 import io.element.android.features.securebackup.impl.tools.RecoveryKeyTools
@@ -22,6 +23,7 @@ import io.element.android.libraries.matrix.test.AN_EXCEPTION
 import io.element.android.libraries.matrix.test.encryption.FakeEncryptionService
 import io.element.android.tests.testutils.WarmUpRule
 import io.element.android.tests.testutils.awaitLastSequentialItem
+import io.element.android.tests.testutils.consumeItemsUntilPredicate
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
@@ -106,6 +108,28 @@ class SecureBackupEnterRecoveryKeyPresenterTest {
             assertThat(pastedState.recoveryKeyViewState.formattedRecoveryKey).isEqualTo(A_FORMATTED_RECOVERY_KEY.replace(" ", ""))
             pastedState.enterRecoveryKey("1234 5678")
             assertThat(awaitLastSequentialItem().recoveryKey.text.toString()).isEqualTo("1234 5678")
+        }
+    }
+
+    @Test
+    fun `present - Leveragers, a wrong key stays shown until the key changes`() = runTest {
+        if (!LeveragersConfig.HAS_BRANDED_IDENTITY_CONFIRMATION) return@runTest
+        val encryptionService = FakeEncryptionService()
+        val presenter = createPresenter(encryptionService)
+        moleculeFlow(RecompositionMode.Immediate) {
+            presenter.present()
+        }.test {
+            awaitItem().recoveryKey.setTextAndPlaceCursorAtEnd("1234")
+            val withRecoveryKeyState = awaitLastSequentialItem()
+            encryptionService.givenRecoverFailure(AN_EXCEPTION)
+            withRecoveryKeyState.eventSink(SecureBackupEnterRecoveryKeyEvent.Submit)
+            val errorState = consumeItemsUntilPredicate { it.submitAction is AsyncAction.Failure }.last()
+            assertThat(errorState.isSubmitEnabled).isFalse()
+
+            errorState.recoveryKey.setTextAndPlaceCursorAtEnd("12345")
+            val editedState = awaitLastSequentialItem()
+            assertThat(editedState.submitAction).isEqualTo(AsyncAction.Uninitialized)
+            assertThat(editedState.isSubmitEnabled).isTrue()
         }
     }
 

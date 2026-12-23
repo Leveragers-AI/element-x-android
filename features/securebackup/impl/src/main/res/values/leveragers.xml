@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Leveragers: texts of the confirmation of a new device with the recovery key, as on Element Web (see LEVERAGERS.md),
+  ~ the same as the iOS app's Leveragers.strings. Kept out of Localazy's files, which are regenerated at each sync.
+  -->
+<resources>
+    <string name="screen_recovery_key_confirm_leveragers_title">"Enter your recovery key"</string>
+    <string name="screen_recovery_key_confirm_leveragers_subtitle">"48 characters, in groups of 4."</string>
+    <string name="screen_recovery_key_confirm_leveragers_label">"Recovery key"</string>
+    <string name="screen_recovery_key_confirm_leveragers_wrong">"This key doesn't match. Check each group of characters."</string>
+    <string name="screen_recovery_key_confirm_leveragers_help">"Don't have your key? Ask the Leveragers team for it."</string>
+</resources>

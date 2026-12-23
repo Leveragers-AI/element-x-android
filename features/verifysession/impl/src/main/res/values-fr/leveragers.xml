@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Leveragers: texts of the confirmation of this device by another one (see LEVERAGERS.md).
+  -->
+<resources>
+    <string name="screen_session_verification_leveragers_step">"Étape %1$d sur 2"</string>
+    <string name="screen_session_verification_leveragers_waiting_title">"Acceptez la demande sur votre autre appareil"</string>
+    <string name="screen_session_verification_leveragers_waiting_subtitle">"Ouvrez Agents sur votre ordinateur ou votre autre téléphone : une demande de confirmation vient d'y arriver."</string>
+    <string name="screen_session_verification_leveragers_waiting_status">"En attente de votre autre appareil…"</string>
+    <string name="screen_session_verification_leveragers_notification_title">"Nouvelle connexion à confirmer"</string>
+    <string name="screen_session_verification_leveragers_notification_decline">"Refuser"</string>
+    <string name="screen_session_verification_leveragers_notification_accept">"Accepter"</string>
+    <string name="screen_session_verification_leveragers_silent_title">"Rien n'est arrivé sur votre autre appareil ?"</string>
+    <string name="screen_session_verification_leveragers_silent_subtitle">"Vérifiez qu'Agents est ouvert sur cet appareil et connecté à internet, puis renvoyez la demande."</string>
+    <string name="screen_session_verification_leveragers_resend">"Renvoyer la demande"</string>
+    <string name="screen_session_verification_leveragers_cancelled_title">"La demande a été annulée"</string>
+    <string name="screen_session_verification_leveragers_cancelled_subtitle">"Vous pouvez la renvoyer."</string>
+    <string name="screen_session_verification_leveragers_compare_title">"Les symboles sont-ils les mêmes ?"</string>
+    <string name="screen_session_verification_leveragers_compare_subtitle">"Comparez avec ceux affichés sur votre autre appareil, dans le même ordre."</string>
+    <string name="screen_session_verification_leveragers_match">"Oui, ce sont les mêmes"</string>
+    <string name="screen_session_verification_leveragers_no_match">"Non, ils sont différents"</string>
+</resources>

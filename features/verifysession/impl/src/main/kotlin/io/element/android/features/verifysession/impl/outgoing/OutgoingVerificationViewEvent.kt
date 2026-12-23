@@ -15,4 +15,7 @@ sealed interface OutgoingVerificationViewEvent {
     data object DeclineVerification : OutgoingVerificationViewEvent
     data object Cancel : OutgoingVerificationViewEvent
     data object Reset : OutgoingVerificationViewEvent
+
+    /** Leveragers: cancels the unanswered or cancelled request and sends a new one. */
+    data object ResendRequest : OutgoingVerificationViewEvent
 }

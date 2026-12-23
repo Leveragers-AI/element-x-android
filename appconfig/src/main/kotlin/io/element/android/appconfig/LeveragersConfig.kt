@@ -266,4 +266,20 @@ object LeveragersConfig {
      * Element's text.
      */
     const val ALERTS_ON_STALLED_SYNC = true
+
+    /**
+     * Whether the user can reset their own identity ("Can't confirm?" on the identity confirmation screen), as on Element
+     * Web and in the iOS app (`AppSettings.offersIdentityReset`). False: without another device or the recovery key, the
+     * Leveragers team helps confirm the device.
+     */
+    const val OFFERS_IDENTITY_RESET = false
+
+    /**
+     * Whether the confirmation of a new device looks like on Element Web, as in the iOS app
+     * (`LeveragersTheme.hasBrandedIdentityConfirmation`): the brand on top and one centred column for the choice, the
+     * confirmation with another device (the request is sent at once, "Send the request again" after 45 s without an
+     * answer, the symbols on a grid), the recovery key (in clear, the error under the field) and the confirmed screen.
+     * The verifications requested by another device or another person keep Element's screens.
+     */
+    const val HAS_BRANDED_IDENTITY_CONFIRMATION = true
 }
