@@ -22,10 +22,12 @@ class FormattedDocumentParserTest {
         var parsedHtml: String? = null
         val node = DocumentNode(persistentListOf(ParagraphNode(AnnotatedString("Hello"))))
         val parser = FormattedDocumentParser(
-            htmlMessageParser = FakeHtmlMessageParser { document ->
-                parsedHtml = document.body().html()
-                node
-            },
+            htmlMessageParser = FakeHtmlMessageParser(
+                parseResult = { document ->
+                    parsedHtml = document.body().html()
+                    node
+                },
+            ),
             permalinkParser = FakePermalinkParser(),
         )
         val document = parser.parse(FormattedDocument.Kind.MARKDOWN, "# Notes\n\n**Hello**".byteInputStream())

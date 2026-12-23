@@ -40,8 +40,8 @@ interface SyncService {
     val isOnline: StateFlow<Boolean>
 
     /**
-     * Flow that will emit every time the sync has received a response from the server, even if it was empty.
-     * Useful for triggering UI updates when the sync is running.
+     * Leveragers: emits every time the sync has received a response from the server, even if it was empty, for the
+     * stalled sync alert (appnav SyncStall.kt). Element removed it in 26.12 (unused, and it leaked a room list service).
      */
     val heartBeat: Flow<Unit>
 }

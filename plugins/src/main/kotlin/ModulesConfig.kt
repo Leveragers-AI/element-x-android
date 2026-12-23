@@ -17,8 +17,10 @@ object ModulesConfig {
     )
 
     // Leveragers: analytics follow the configured keys on every build (none are set, so the no-op module is used),
-    // instead of always shipping Element's Posthog and Sentry on non-enterprise builds.
-    val analyticsConfig: AnalyticsConfig = run {
+    // instead of always shipping Element's Posthog and Sentry on non-enterprise builds. The parameter stays for
+    // Element's callers.
+    @Suppress("UNUSED_PARAMETER")
+    fun analyticsConfig(isEnterpriseBuild: Boolean): AnalyticsConfig = run {
         // Is Posthog configuration available?
         val withPosthog = BuildTimeConfig.SERVICES_POSTHOG_APIKEY.isNullOrEmpty().not() &&
             BuildTimeConfig.SERVICES_POSTHOG_HOST.isNullOrEmpty().not()

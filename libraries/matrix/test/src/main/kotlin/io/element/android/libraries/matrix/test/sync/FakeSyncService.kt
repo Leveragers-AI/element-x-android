@@ -35,6 +35,7 @@ class FakeSyncService(
 
     override val isOnline: StateFlow<Boolean> = syncState.mapState { it != SyncState.Offline }
 
+    // Leveragers: the heartbeat of the stalled sync alert, see SyncService.heartBeat.
     private val heartBeatFlow = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
     override val heartBeat: Flow<Unit> = heartBeatFlow

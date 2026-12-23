@@ -8,6 +8,7 @@
 
 package io.element.android.features.createroom.impl.configureroom
 
+import androidx.compose.foundation.text.input.TextFieldState
 import io.element.android.libraries.architecture.AsyncAction
 import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.spaces.SpaceRoom
@@ -21,6 +22,9 @@ data class ConfigureRoomState(
     // Leveragers: whether the access options (and the address of a public room) are offered.
     val showsAccessOptions: Boolean,
     val config: CreateRoomConfig,
+    val roomName: TextFieldState,
+    val topic: TextFieldState,
+    val roomAddress: TextFieldState,
     val avatarActions: ImmutableList<AvatarAction>,
     val createRoomAction: AsyncAction<RoomId>,
     val cameraPermissionState: PermissionsState,

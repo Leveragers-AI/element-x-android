@@ -20,11 +20,13 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.withContext
+import org.matrix.rustcomponents.sdk.RoomListServiceInterface
 import org.matrix.rustcomponents.sdk.RoomListServiceState
 import org.matrix.rustcomponents.sdk.SyncServiceState
 import timber.log.Timber
@@ -35,12 +37,14 @@ class RustSyncService(
     private val inner: InnerSyncService,
     private val dispatcher: CoroutineDispatcher,
     sessionCoroutineScope: CoroutineScope,
+    // Leveragers: the client's own room list service (closed by RustMatrixClient), for heartBeat.
+    roomListService: RoomListServiceInterface? = null,
 ) : SyncService {
     private val isServiceReady = AtomicBoolean(true)
 
     override suspend fun startSync() = withContext(dispatcher) {
         runCatchingExceptions {
-            if (!isServiceReady.get()) {
+            if (!isServiceReady.get() || inner.uniffiIsDestroyed) {
                 Timber.d("Can't start sync: service is not ready")
                 return@runCatchingExceptions
             }
@@ -53,7 +57,7 @@ class RustSyncService(
 
     override suspend fun stopSync() = withContext(dispatcher) {
         runCatchingExceptions {
-            if (!isServiceReady.get()) {
+            if (!isServiceReady.get() || inner.uniffiIsDestroyed) {
                 Timber.d("Can't stop sync: service is not ready")
                 return@runCatchingExceptions
             }
@@ -67,8 +71,8 @@ class RustSyncService(
     suspend fun destroy() = withContext(NonCancellable) {
         // If the service was still running, stop it
         stopSync()
+        if (!isServiceReady.getAndSet(false) || inner.uniffiIsDestroyed) return@withContext
         Timber.d("Destroying sync service")
-        isServiceReady.set(false)
         inner.destroy()
     }
 
@@ -83,9 +87,11 @@ class RustSyncService(
 
     override val isOnline: StateFlow<Boolean> = syncState.mapState { it != SyncState.Offline }
 
-    // TODO actually use a heartbeat mechanism from the SDK, not simulate it with the room list service
-    override val heartBeat: Flow<Unit> = inner.roomListService()
-        .stateFlow()
-        .filter { it == RoomListServiceState.RUNNING }
-        .map {}
+    // Leveragers: the room list service sets its state again after every sync response, so each RUNNING is a response.
+    // Read from the client's room list service rather than a new one (Element's removed version leaked one).
+    override val heartBeat: Flow<Unit> = roomListService
+        ?.stateFlow()
+        ?.filter { it == RoomListServiceState.RUNNING }
+        ?.map {}
+        ?: emptyFlow()
 }
