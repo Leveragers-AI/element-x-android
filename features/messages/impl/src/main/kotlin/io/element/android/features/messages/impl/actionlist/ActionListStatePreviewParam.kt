@@ -207,6 +207,7 @@ fun aTimelineItemActionList(
         TimelineItemAction.Forward,
         copyAction,
         TimelineItemAction.CopyLink,
+        TimelineItemAction.MarkAsUnreadFromHere,
         TimelineItemAction.Edit,
         TimelineItemAction.Redact,
         TimelineItemAction.ReportContent,

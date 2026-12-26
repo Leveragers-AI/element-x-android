@@ -21,6 +21,9 @@ import io.element.android.features.messages.impl.actionlist.anActionListState
 import io.element.android.features.messages.impl.actionlist.model.TimelineItemAction
 import io.element.android.features.messages.impl.crypto.identity.anIdentityChangeState
 import io.element.android.features.messages.impl.fixtures.aMessageEvent
+import io.element.android.features.messages.impl.leveragers.FakeUnreadFromStore
+import io.element.android.features.messages.impl.leveragers.UnreadFromHere
+import io.element.android.features.messages.impl.leveragers.anUnreadFromHere
 import io.element.android.features.messages.impl.link.aLinkState
 import io.element.android.features.messages.impl.messagecomposer.MessageComposerEvent
 import io.element.android.features.messages.impl.messagecomposer.MessageComposerState
@@ -112,6 +115,7 @@ import io.element.android.libraries.matrix.ui.messages.reply.InReplyToDetails
 import io.element.android.libraries.textcomposer.model.MessageComposerMode
 import io.element.android.libraries.textcomposer.model.TextEditorState
 import io.element.android.libraries.textcomposer.model.aTextEditorStateMarkdown
+import io.element.android.libraries.ui.strings.CommonStrings
 import io.element.android.services.analytics.test.FakeAnalyticsService
 import io.element.android.tests.testutils.EventsRecorder
 import io.element.android.tests.testutils.FakeLifecycleOwner
@@ -130,6 +134,7 @@ import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
@@ -385,6 +390,59 @@ class MessagesPresenterTest {
             skipItems(2)
             assertThat(clipboardHelper.clipboardContents).isEqualTo("a link")
             forEventLambda.assertions().isCalledOnce().with(any(), value(event.eventId))
+        }
+    }
+
+    @Test
+    fun `present - mark as unread from here keeps the mark until the room is left`() = runTest {
+        val event = aMessageEvent()
+        val writeResult = lambdaRecorder<RoomId, EventId, Result<Unit>> { _, _ -> Result.success(Unit) }
+        val markAsFullyRead = lambdaRecorder<RoomId, EventId, Unit> { _, _ -> }
+        val closeLambda = lambdaRecorder<Unit> {}
+        val room = FakeJoinedRoom(baseRoom = FakeBaseRoom(roomPermissions = roomPermissions()), typingNoticeResult = { Result.success(Unit) })
+        val unreadFromHere = anUnreadFromHere(room, FakeUnreadFromStore(writeResult = { roomId, eventId -> writeResult(roomId, eventId) }))
+        fun createPresenter() = createMessagesPresenter(
+            joinedRoom = room,
+            navigator = FakeMessagesNavigator(closeLambda = closeLambda),
+            markAsFullyRead = FakeMarkAsFullyRead(markAsFullyRead),
+            unreadFromHere = unreadFromHere,
+        )
+        createPresenter().testWithLifecycleOwner {
+            val initialState = awaitItem()
+            runCurrent()
+            assertThat(room.baseRoom.setUnreadFlagCalls).containsExactly(false)
+            initialState.eventSink(MessagesEvent.HandleAction(TimelineItemAction.MarkAsUnreadFromHere, event))
+            runCurrent()
+            writeResult.assertions().isCalledOnce().with(value(room.roomId), value(event.eventId))
+            cancelAndIgnoreRemainingEvents()
+        }
+        // Back from another screen: the mark isn't cleared, and leaving the room doesn't send any receipt
+        createPresenter().testWithLifecycleOwner {
+            val initialState = awaitItem()
+            runCurrent()
+            assertThat(room.baseRoom.setUnreadFlagCalls).containsExactly(false)
+            initialState.eventSink(MessagesEvent.MarkAsFullyReadAndExit)
+            runCurrent()
+            markAsFullyRead.assertions().isNeverCalled()
+            closeLambda.assertions().isCalledOnce()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `present - mark as unread from here shows an error when it fails`() = runTest {
+        val room = FakeJoinedRoom(baseRoom = FakeBaseRoom(roomPermissions = roomPermissions()), typingNoticeResult = { Result.success(Unit) })
+        val snackbarDispatcher = SnackbarDispatcher()
+        val presenter = createMessagesPresenter(
+            joinedRoom = room,
+            unreadFromHere = anUnreadFromHere(room, FakeUnreadFromStore(writeResult = { _, _ -> Result.failure(AN_EXCEPTION) })),
+            snackbarDispatcher = snackbarDispatcher,
+        )
+        presenter.testWithLifecycleOwner {
+            awaitItem().eventSink(MessagesEvent.HandleAction(TimelineItemAction.MarkAsUnreadFromHere, aMessageEvent()))
+            runCurrent()
+            assertThat(snackbarDispatcher.snackbarMessage.first()?.messageResId).isEqualTo(CommonStrings.common_error)
+            cancelAndIgnoreRemainingEvents()
         }
     }
 
@@ -1716,6 +1774,8 @@ class MessagesPresenterTest {
         addRecentEmoji: AddRecentEmoji = AddRecentEmoji { _ -> lambdaError() },
         markAsFullyRead: MarkAsFullyRead = FakeMarkAsFullyRead(),
         liveLocationShareManager: FakeActiveLiveLocationShareManager = FakeActiveLiveLocationShareManager(),
+        unreadFromHere: UnreadFromHere = anUnreadFromHere(joinedRoom),
+        snackbarDispatcher: SnackbarDispatcher = SnackbarDispatcher(),
     ): MessagesPresenter {
         return MessagesPresenter(
             navigator = navigator,
@@ -1733,7 +1793,7 @@ class MessagesPresenterTest {
             pinnedMessagesBannerPresenter = { aLoadedPinnedMessagesBannerState() },
             roomCallStatePresenter = { aStandByCallState() },
             roomMemberModerationPresenter = roomMemberModerationPresenter,
-            snackbarDispatcher = SnackbarDispatcher(),
+            snackbarDispatcher = snackbarDispatcher,
             dispatchers = coroutineDispatchers,
             clipboardHelper = clipboardHelper,
             htmlConverterProvider = FakeHtmlConverterProvider(),
@@ -1753,6 +1813,7 @@ class MessagesPresenterTest {
             markAsFullyRead = markAsFullyRead,
             liveLocationShareManager = liveLocationShareManager,
             sessionCoroutineScope = backgroundScope,
+            unreadFromHere = unreadFromHere,
         )
     }
 }

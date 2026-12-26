@@ -184,6 +184,7 @@ class ActionListPresenterTest {
                         TimelineItemAction.Reply,
                         TimelineItemAction.Forward,
                         TimelineItemAction.CopyLink,
+                        TimelineItemAction.MarkAsUnreadFromHere,
                         TimelineItemAction.Pin,
                         TimelineItemAction.CopyText,
                         *viewSourceAction,
@@ -231,6 +232,7 @@ class ActionListPresenterTest {
                         TimelineItemAction.ReplyInThread,
                         TimelineItemAction.Forward,
                         TimelineItemAction.CopyLink,
+                        TimelineItemAction.MarkAsUnreadFromHere,
                         TimelineItemAction.Pin,
                         TimelineItemAction.CopyText,
                         *viewSourceAction,
@@ -276,6 +278,7 @@ class ActionListPresenterTest {
                     actions = persistentListOf(
                         TimelineItemAction.Forward,
                         TimelineItemAction.CopyLink,
+                        TimelineItemAction.MarkAsUnreadFromHere,
                         TimelineItemAction.Pin,
                         TimelineItemAction.CopyText,
                         *viewSourceAction,
@@ -322,6 +325,7 @@ class ActionListPresenterTest {
                         TimelineItemAction.Reply,
                         TimelineItemAction.Forward,
                         TimelineItemAction.CopyLink,
+                        TimelineItemAction.MarkAsUnreadFromHere,
                         TimelineItemAction.Pin,
                         TimelineItemAction.CopyText,
                         *viewSourceAction,
@@ -369,6 +373,7 @@ class ActionListPresenterTest {
                         TimelineItemAction.Reply,
                         TimelineItemAction.Forward,
                         TimelineItemAction.CopyLink,
+                        TimelineItemAction.MarkAsUnreadFromHere,
                         TimelineItemAction.Pin,
                         TimelineItemAction.CopyText,
                         *viewSourceAction,
@@ -416,6 +421,7 @@ class ActionListPresenterTest {
                         TimelineItemAction.Forward,
                         TimelineItemAction.Edit,
                         TimelineItemAction.CopyLink,
+                        TimelineItemAction.MarkAsUnreadFromHere,
                         TimelineItemAction.Pin,
                         TimelineItemAction.CopyText,
                         *viewSourceAction,
@@ -463,6 +469,7 @@ class ActionListPresenterTest {
                         TimelineItemAction.Forward,
                         TimelineItemAction.Edit,
                         TimelineItemAction.CopyLink,
+                        TimelineItemAction.MarkAsUnreadFromHere,
                         TimelineItemAction.Pin,
                         TimelineItemAction.CopyText,
                         *viewSourceAction,
@@ -509,6 +516,7 @@ class ActionListPresenterTest {
                         TimelineItemAction.Forward,
                         TimelineItemAction.Edit,
                         TimelineItemAction.CopyLink,
+                        TimelineItemAction.MarkAsUnreadFromHere,
                         TimelineItemAction.Pin,
                         TimelineItemAction.CopyText,
                         *viewSourceAction,
@@ -552,6 +560,7 @@ class ActionListPresenterTest {
                     actions = persistentListOf(
                         TimelineItemAction.Forward,
                         TimelineItemAction.CopyLink,
+                        TimelineItemAction.MarkAsUnreadFromHere,
                         TimelineItemAction.CopyText,
                         *viewSourceAction,
                     ),
@@ -597,6 +606,7 @@ class ActionListPresenterTest {
                         TimelineItemAction.Forward,
                         TimelineItemAction.AddCaption,
                         TimelineItemAction.CopyLink,
+                        TimelineItemAction.MarkAsUnreadFromHere,
                         TimelineItemAction.Pin,
                         *viewSourceAction,
                         TimelineItemAction.Redact,
@@ -642,6 +652,7 @@ class ActionListPresenterTest {
                         TimelineItemAction.Reply,
                         TimelineItemAction.Forward,
                         TimelineItemAction.CopyLink,
+                        TimelineItemAction.MarkAsUnreadFromHere,
                         TimelineItemAction.Pin,
                         *viewSourceAction,
                         TimelineItemAction.Redact,
@@ -686,6 +697,7 @@ class ActionListPresenterTest {
                     actions = persistentListOf(
                         TimelineItemAction.Reply,
                         TimelineItemAction.CopyLink,
+                        TimelineItemAction.MarkAsUnreadFromHere,
                         TimelineItemAction.Pin,
                         *viewSourceAction,
                         TimelineItemAction.Redact,
@@ -762,6 +774,7 @@ class ActionListPresenterTest {
                         TimelineItemAction.Forward,
                         TimelineItemAction.EditCaption,
                         TimelineItemAction.CopyLink,
+                        TimelineItemAction.MarkAsUnreadFromHere,
                         TimelineItemAction.Pin,
                         TimelineItemAction.CopyCaption,
                         TimelineItemAction.RemoveCaption,
@@ -811,6 +824,7 @@ class ActionListPresenterTest {
                         TimelineItemAction.Reply,
                         TimelineItemAction.Forward,
                         TimelineItemAction.CopyLink,
+                        TimelineItemAction.MarkAsUnreadFromHere,
                         TimelineItemAction.Pin,
                         TimelineItemAction.CopyCaption,
                         *viewSourceAction,
@@ -923,6 +937,7 @@ class ActionListPresenterTest {
                         TimelineItemAction.Forward,
                         TimelineItemAction.Edit,
                         TimelineItemAction.CopyLink,
+                        TimelineItemAction.MarkAsUnreadFromHere,
                         TimelineItemAction.Pin,
                         TimelineItemAction.CopyText,
                         TimelineItemAction.Redact,
@@ -968,6 +983,7 @@ class ActionListPresenterTest {
                         TimelineItemAction.Forward,
                         TimelineItemAction.Edit,
                         TimelineItemAction.CopyLink,
+                        TimelineItemAction.MarkAsUnreadFromHere,
                         TimelineItemAction.CopyText,
                         *viewSourceAction,
                         TimelineItemAction.Redact,
@@ -1019,6 +1035,7 @@ class ActionListPresenterTest {
                         TimelineItemAction.Forward,
                         TimelineItemAction.Edit,
                         TimelineItemAction.CopyLink,
+                        TimelineItemAction.MarkAsUnreadFromHere,
                         TimelineItemAction.Unpin,
                         TimelineItemAction.CopyText,
                         *viewSourceAction,
@@ -1154,6 +1171,7 @@ class ActionListPresenterTest {
                         TimelineItemAction.Reply,
                         TimelineItemAction.EditPoll,
                         TimelineItemAction.CopyLink,
+                        TimelineItemAction.MarkAsUnreadFromHere,
                         TimelineItemAction.Pin,
                         TimelineItemAction.Redact,
                     ),
@@ -1196,6 +1214,7 @@ class ActionListPresenterTest {
                         TimelineItemAction.EndPoll,
                         TimelineItemAction.Reply,
                         TimelineItemAction.CopyLink,
+                        TimelineItemAction.MarkAsUnreadFromHere,
                         TimelineItemAction.Pin,
                         TimelineItemAction.Redact,
                     ),
@@ -1237,6 +1256,7 @@ class ActionListPresenterTest {
                     actions = persistentListOf(
                         TimelineItemAction.Reply,
                         TimelineItemAction.CopyLink,
+                        TimelineItemAction.MarkAsUnreadFromHere,
                         TimelineItemAction.Pin,
                         TimelineItemAction.Redact,
                     ),
@@ -1281,6 +1301,7 @@ class ActionListPresenterTest {
                         TimelineItemAction.Reply,
                         TimelineItemAction.Forward,
                         TimelineItemAction.CopyLink,
+                        TimelineItemAction.MarkAsUnreadFromHere,
                         TimelineItemAction.Pin,
                         TimelineItemAction.Redact,
                     ),
@@ -1403,6 +1424,22 @@ class ActionListPresenterTest {
     }
 
     @Test
+    fun `present - mark as unread from here is only offered in the main timeline`() = runTest {
+        listOf(
+            Timeline.Mode.Live to true,
+            Timeline.Mode.Thread(A_THREAD_ID) to false,
+            Timeline.Mode.PinnedEvents to false,
+        ).forEach { (timelineMode, isOffered) ->
+            createActionListPresenter(isDeveloperModeEnabled = false, timelineMode = timelineMode).test {
+                awaitItem().eventSink(ActionListEvent.ComputeForMessage(aMessageEvent(), aUserEventPermissions()))
+                val target = awaitItem().target as ActionListState.Target.Success
+                assertThat(TimelineItemAction.MarkAsUnreadFromHere in target.actions).isEqualTo(isOffered)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+    }
+
+    @Test
     fun `present - compute for remote timeline item with threads enabled`() = runTest {
         val presenter = createActionListPresenter(
             isDeveloperModeEnabled = false,
@@ -1445,6 +1482,7 @@ class ActionListPresenterTest {
                         TimelineItemAction.ReplyInThread,
                         TimelineItemAction.Forward,
                         TimelineItemAction.CopyLink,
+                        TimelineItemAction.MarkAsUnreadFromHere,
                         TimelineItemAction.Pin,
                         TimelineItemAction.Redact,
                     ),
@@ -1498,6 +1536,7 @@ class ActionListPresenterTest {
                         TimelineItemAction.ReplyInThread,
                         TimelineItemAction.Forward,
                         TimelineItemAction.CopyLink,
+                        TimelineItemAction.MarkAsUnreadFromHere,
                         TimelineItemAction.Pin,
                         TimelineItemAction.Redact,
                     ),

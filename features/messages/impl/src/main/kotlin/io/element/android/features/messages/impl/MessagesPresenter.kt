@@ -35,6 +35,7 @@ import io.element.android.features.messages.impl.actionlist.ActionListState
 import io.element.android.features.messages.impl.actionlist.model.TimelineItemAction
 import io.element.android.features.messages.impl.copy.MessageCopy
 import io.element.android.features.messages.impl.crypto.identity.IdentityChangeState
+import io.element.android.features.messages.impl.leveragers.UnreadFromHere
 import io.element.android.features.messages.impl.link.LinkState
 import io.element.android.features.messages.impl.messagecomposer.MessageComposerEvent
 import io.element.android.features.messages.impl.messagecomposer.MessageComposerState
@@ -150,6 +151,7 @@ class MessagesPresenter(
     private val markAsFullyRead: MarkAsFullyRead,
     private val liveLocationShareManager: ActiveLiveLocationShareManager,
     @SessionCoroutineScope private val sessionCoroutineScope: CoroutineScope,
+    private val unreadFromHere: UnreadFromHere,
 ) : Presenter<MessagesState> {
     @AssistedFactory
     interface Factory {
@@ -213,7 +215,8 @@ class MessagesPresenter(
             // Remove the unread flag on entering but don't send read receipts
             // as those will be handled by the timeline.
             withContext(dispatchers.io) {
-                room.setUnreadFlag(isUnread = false)
+                // Leveragers: once the message the room was marked as unread from has been read.
+                launch { unreadFromHere.clearMark() }
 
                 // If for some reason the encryption state is unknown, fetch it
                 if (roomInfo.isEncrypted == null) {
@@ -321,8 +324,13 @@ class MessagesPresenter(
                 }
                 is MessagesEvent.MarkAsFullyReadAndExit -> if (!markingAsReadAndExiting.getAndSet(true)) {
                     coroutineScope.launch {
-                        val latestEventId = room.liveTimeline.getLatestEventId().getOrElse {
-                            Timber.w(it, "Failed to get latest event id to mark as fully read")
+                        // Leveragers: a receipt would clear the unread mark.
+                        val latestEventId = if (unreadFromHere.leave()) {
+                            room.liveTimeline.getLatestEventId().getOrElse {
+                                Timber.w(it, "Failed to get latest event id to mark as fully read")
+                                null
+                            }
+                        } else {
                             null
                         }
                         latestEventId?.let { eventId ->
@@ -419,6 +427,7 @@ class MessagesPresenter(
             TimelineItemAction.CopyText -> handleCopyContents(targetEvent)
             TimelineItemAction.CopyCaption -> handleCopyCaption(targetEvent)
             TimelineItemAction.CopyLink -> handleCopyLink(targetEvent)
+            TimelineItemAction.MarkAsUnreadFromHere -> handleMarkAsUnreadFromHere(targetEvent)
             TimelineItemAction.Redact -> handleActionRedact(targetEvent, redactEventAction)
             TimelineItemAction.Edit,
             TimelineItemAction.EditPoll -> handleActionEdit(targetEvent, composerState, enableTextFormatting)
@@ -682,6 +691,17 @@ class MessagesPresenter(
                 snackbarDispatcher.post(SnackbarMessage(CommonStrings.common_error))
             }
         )
+    }
+
+    private fun handleMarkAsUnreadFromHere(event: TimelineItem.Event) {
+        val eventId = event.eventId ?: return
+        // Not in the scope of the screen, so that the mark is set even if the room is left right after.
+        sessionCoroutineScope.launch {
+            unreadFromHere.mark(eventId).onFailure {
+                Timber.e(it, "Failed to mark the room as unread from $eventId")
+                snackbarDispatcher.post(SnackbarMessage(CommonStrings.common_error))
+            }
+        }
     }
 
     private fun handleCopyContents(event: TimelineItem.Event) {

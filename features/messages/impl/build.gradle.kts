@@ -54,6 +54,7 @@ dependencies {
     implementation(projects.libraries.preferences.api)
     implementation(projects.libraries.emoji.api)
     implementation(projects.libraries.slashcommands.api)
+    implementation(projects.libraries.sessionStorage.api)
     implementation(projects.libraries.audio.api)
     implementation(projects.libraries.voiceplayer.api)
     implementation(projects.libraries.voicerecorder.api)
@@ -75,6 +76,7 @@ dependencies {
     implementation(libs.sigpwned.emoji4j)
     implementation(libs.telephoto.zoomableimage)
     implementation(libs.matrix.emojibase.bindings)
+    implementation(libs.serialization.json)
     implementation(projects.features.knockrequests.api)
     implementation(projects.features.roommembermoderation.api)
 
@@ -105,5 +107,8 @@ dependencies {
     testImplementation(projects.libraries.emoji.impl)
     testImplementation(projects.libraries.emoji.test)
     testImplementation(projects.libraries.slashcommands.test)
+    testImplementation(projects.libraries.sessionStorage.test)
+    testImplementation(platform(libs.network.okhttp.bom))
+    testImplementation(libs.network.mockwebserver)
     testImplementation(projects.libraries.htmlrenderer.test)
 }
