@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Leveragers: texts of the platform's messages shown as cards, the same as in the iOS app (see LEVERAGERS.md).
+  -->
+<resources>
+    <string name="platform_notice_a_member">"a member"</string>
+    <string name="platform_notice_app_open">"Open"</string>
+    <string name="platform_notice_app_shared">"%1$s just shared an app with you"</string>
+    <string name="platform_notice_app_shared_member">"%1$s just shared an app with %2$s"</string>
+    <string name="platform_notice_claude_login">"Your Claude account is disconnected"</string>
+    <string name="platform_notice_claude_login_detail">"Your messages are saved and will be processed once you reconnect."</string>
+    <string name="platform_notice_claude_login_member">"%1$s Claude account is disconnected"</string>
+    <string name="platform_notice_claude_login_member_detail">"Their messages are saved and will be processed once they reconnect."</string>
+    <string name="platform_notice_claude_restored">"Your Claude account is reconnected"</string>
+    <string name="platform_notice_claude_restored_detail">"You can carry on, your messages on hold are being processed."</string>
+    <string name="platform_notice_claude_restored_member">"%1$s Claude account is reconnected"</string>
+    <string name="platform_notice_claude_restored_member_detail">"Their messages on hold are being processed."</string>
+    <string name="platform_notice_connect">"Connect"</string>
+    <string name="platform_notice_connect_detail_minutes">"Link valid for %1$s minutes"</string>
+    <string name="platform_notice_connect_request">"To use %1$s, %2$s needs you to connect your account"</string>
+    <string name="platform_notice_connect_request_member">"%1$s needs %2$s %3$s account"</string>
+    <string name="platform_notice_connect_title">"%1$s account"</string>
+    <string name="platform_notice_integration_broken">"%1$s has stopped working"</string>
+    <string name="platform_notice_integration_broken_detail">"Reconnect your account so your agents can use it."</string>
+    <string name="platform_notice_integration_broken_member">"%1$s %2$s account has stopped working"</string>
+    <string name="platform_notice_integration_broken_member_detail">"Their agents can no longer use it."</string>
+    <string name="platform_notice_key_add">"Add my key"</string>
+    <string name="platform_notice_key_detail">"Secure page"</string>
+    <string name="platform_notice_key_detail_minutes">"Secure page, open for %1$s minutes"</string>
+    <string name="platform_notice_key_request">"To connect %1$s, %2$s needs your key"</string>
+    <!-- %1$s: the agent, %2$s: whose (platform_notice_of_…), %3$s: the service. -->
+    <string name="platform_notice_key_request_member">"%1$s needs %2$s %3$s key"</string>
+    <string name="platform_notice_key_title">"%1$s key"</string>
+    <string name="platform_notice_message_failed">"Your message wasn't processed"</string>
+    <string name="platform_notice_message_failed_detail">"Try again in a few moments."</string>
+    <string name="platform_notice_message_failed_member">"%1$s message wasn't processed"</string>
+    <string name="platform_notice_message_held">"Your message is on hold"</string>
+    <string name="platform_notice_message_held_claude">"It will be processed as soon as your Claude account is reconnected."</string>
+    <string name="platform_notice_message_held_limit">"It will be processed as soon as your usage limit resets."</string>
+    <string name="platform_notice_message_held_member">"%1$s message is on hold"</string>
+    <string name="platform_notice_message_held_member_claude">"It will be processed as soon as their Claude account is reconnected."</string>
+    <string name="platform_notice_message_held_member_limit">"It will be processed as soon as their usage limit resets."</string>
+    <string name="platform_notice_message_unread">"%1$s couldn't read your message"</string>
+    <string name="platform_notice_message_unread_detail">"Send it again to get an answer."</string>
+    <string name="platform_notice_message_unread_member">"%1$s couldn't read %2$s message"</string>
+    <string name="platform_notice_of_member">"a member's"</string>
+    <string name="platform_notice_of_name">"%1$s's"</string>
+    <string name="platform_notice_of_name_vowel">"%1$s's"</string>
+    <string name="platform_notice_reconnect">"Reconnect"</string>
+    <string name="platform_notice_skill_detail">"Choose which agents will use it"</string>
+    <string name="platform_notice_skill_open">"View skill"</string>
+    <string name="platform_notice_skill_shared">"%1$s just shared a skill with you"</string>
+    <string name="platform_notice_skill_shared_member">"%1$s just shared a skill with %2$s"</string>
+    <string name="platform_notice_usage_limit">"You've reached your usage limit"</string>
+    <string name="platform_notice_usage_limit_date">"It resets on %1$s at %2$s."</string>
+    <string name="platform_notice_usage_limit_member">"%1$s has reached their usage limit"</string>
+    <string name="platform_notice_usage_limit_member_date">"The limit resets on %1$s at %2$s."</string>
+    <string name="platform_notice_usage_limit_member_resume">"%1$s will then pick up their last request."</string>
+    <string name="platform_notice_usage_limit_member_time">"The limit resets at %1$s."</string>
+    <string name="platform_notice_usage_limit_resume">"%1$s will then pick up your last request."</string>
+    <string name="platform_notice_usage_limit_time">"It resets at %1$s."</string>
+    <string name="platform_notice_usage_restored">"%1$s can reply to you again"</string>
+    <string name="platform_notice_usage_restored_detail">"Your usage limit has reset."</string>
+    <string name="platform_notice_usage_restored_member">"%1$s can reply to %2$s again"</string>
+    <string name="platform_notice_usage_restored_member_detail">"Their usage limit has reset."</string>
+    <string name="platform_notice_your_agent">"Your agent"</string>
+</resources>

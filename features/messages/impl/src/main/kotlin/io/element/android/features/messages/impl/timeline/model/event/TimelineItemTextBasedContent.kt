@@ -9,6 +9,7 @@
 package io.element.android.features.messages.impl.timeline.model.event
 
 import androidx.compose.runtime.Immutable
+import io.element.android.features.messages.impl.timeline.platformnotice.PlatformNoticeContent
 import io.element.android.libraries.htmlrenderer.api.DocumentNode
 import org.jsoup.nodes.Document
 
@@ -41,4 +42,8 @@ sealed interface TimelineItemTextBasedContent :
     /** The raw HTML body of the event. */
     val htmlBody: String?
         get() = htmlDocument?.body()?.html()
+
+    /** Leveragers: the facts of a platform's message, shown as a card in place of the text. The text is still the one copied, quoted... */
+    val platformNotice: PlatformNoticeContent?
+        get() = null
 }

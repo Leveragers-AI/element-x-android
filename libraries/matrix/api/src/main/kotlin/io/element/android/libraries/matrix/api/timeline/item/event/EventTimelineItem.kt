@@ -45,6 +45,8 @@ data class EventTimelineItem(
     val forwarder: UserId?,
     /** If [forwarder] is set, the profile of the forwarding user, if it was cached at the time this `EventTimelineItem` was created. */
     val forwarderProfile: ProfileDetails?,
+    /** Leveragers: the content fields the SDK doesn't expose, see [LatestJsonProvider]. */
+    val latestJsonProvider: LatestJsonProvider = LatestJsonProvider { null },
 ) {
     fun inReplyTo(): InReplyTo? {
         return (content as? MessageContent)?.inReplyTo
@@ -79,6 +81,14 @@ data class EventTimelineItem(
 fun interface TimelineItemDebugInfoProvider {
     /** Returns the debug information of the item, including its original and latest edit JSON. */
     operator fun invoke(): TimelineItemDebugInfo
+}
+
+/**
+ * Leveragers: provides the decrypted JSON of a timeline item on demand, the one of its latest edit when it was edited.
+ */
+fun interface LatestJsonProvider {
+    /** Returns the JSON of the event, or `null` when there is none yet (a message being sent). */
+    operator fun invoke(): String?
 }
 
 /**

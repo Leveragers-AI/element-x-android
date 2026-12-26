@@ -282,4 +282,11 @@ object LeveragersConfig {
      * The verifications requested by another device or another person keep Element's screens.
      */
     const val HAS_BRANDED_IDENTITY_CONFIRMATION = true
+
+    /**
+     * The platform's messages (an app shared, a key to add, a usage limit...) are cards, as on our Element Web and in the
+     * iOS app, when they carry their facts (`com.leveragers.notice` in the message). The text of the message is still the
+     * one copied, quoted, forwarded and notified. False, or without the facts: the text is shown.
+     */
+    const val HAS_PLATFORM_NOTICE_CARDS = true
 }

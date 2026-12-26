@@ -52,6 +52,7 @@ import io.element.android.features.messages.impl.timeline.model.event.captionOrN
 import io.element.android.features.messages.impl.timeline.model.event.captionTreeOrNull
 import io.element.android.features.messages.impl.timeline.model.event.ensureActiveLiveLocation
 import io.element.android.features.messages.impl.timeline.model.event.formattedCaptionOrNull
+import io.element.android.features.messages.impl.timeline.platformnotice.PlatformNoticeCard
 import io.element.android.features.messages.impl.timeline.protection.TimelineProtectionEvent
 import io.element.android.features.messages.impl.timeline.protection.TimelineProtectionState
 import io.element.android.libraries.architecture.Presenter
@@ -147,13 +148,25 @@ fun TimelineItemEventContentView(
                     content = content,
                     onContentLayoutChange = calculatedOnContentLayoutChange,
                 )
-                is TimelineItemTextBasedContent -> TimelineItemTextView(
-                    content = content,
-                    onLinkClick = onLinkClick,
-                    onLinkLongClick = onLinkLongClick,
-                    onContentLayoutChange = calculatedOnContentLayoutChange,
-                    isMine = isMine,
-                )
+                is TimelineItemTextBasedContent -> {
+                    val platformNotice = content.platformNotice
+                    if (platformNotice != null) {
+                        // Leveragers: a platform's message as a card.
+                        PlatformNoticeCard(
+                            content = platformNotice,
+                            onLinkClick = onLinkClick,
+                            onLongClick = onLongClick,
+                        )
+                    } else {
+                        TimelineItemTextView(
+                            content = content,
+                            onLinkClick = onLinkClick,
+                            onLinkLongClick = onLinkLongClick,
+                            onContentLayoutChange = calculatedOnContentLayoutChange,
+                            isMine = isMine,
+                        )
+                    }
+                }
                 is TimelineItemUnknownContent -> TimelineItemUnknownView(
                     content = content,
                     onContentLayoutChange = calculatedOnContentLayoutChange,

@@ -107,6 +107,7 @@ import io.element.android.features.messages.impl.timeline.model.event.TimelineIt
 import io.element.android.features.messages.impl.timeline.model.event.aTimelineItemImageContent
 import io.element.android.features.messages.impl.timeline.model.event.aTimelineItemTextContent
 import io.element.android.features.messages.impl.timeline.model.event.ensureActiveLiveLocation
+import io.element.android.features.messages.impl.timeline.platformnotice.isPlatformNotice
 import io.element.android.features.messages.impl.timeline.protection.TimelineProtectionState
 import io.element.android.features.messages.impl.timeline.protection.mustBeProtected
 import io.element.android.libraries.architecture.AsyncData
@@ -608,12 +609,15 @@ private fun TimelineItemEventRowContent(
             background to border
         }
         // Leveragers: notices as on Element Web, a formatted one on a white card, a short one without a bubble.
+        // A platform's message draws its own card.
+        val isPlatformNotice = event.content.isPlatformNotice()
         val noticeBubbleColor = when {
+            isPlatformNotice -> Color.Transparent
             LeveragersNoticeStyle.isFormattedNotice(event.content) -> LeveragersNoticeStyle.cardBackground()
             LeveragersNoticeStyle.isShortNotice(event.content) -> Color.Transparent
             else -> null
         }
-        val noticeBorderColor = LeveragersNoticeStyle.cardBorder().takeIf { LeveragersNoticeStyle.isFormattedNotice(event.content) }
+        val noticeBorderColor = LeveragersNoticeStyle.cardBorder().takeIf { !isPlatformNotice && LeveragersNoticeStyle.isFormattedNotice(event.content) }
         // Leveragers: a file is a card on the canvas colour with a fine border, as on Element Web.
         val isFileCard = LeveragersConfig.HAS_WEB_FILE_CARD && event.content is TimelineItemFileContent
         val fileCardBubbleColor = ElementTheme.colors.bgCanvasDefault.takeIf { isFileCard }
@@ -1066,7 +1070,7 @@ private fun MessageEventBubbleContent(
                 if (shouldHide) TimestampPosition.Hidden else TimestampPosition.Overlay
             }
             is TimelineItemPollContent -> TimestampPosition.Below
-            is TimelineItemTextBasedContent,
+            is TimelineItemTextBasedContent -> if (content.isPlatformNotice()) TimestampPosition.Below else TimestampPosition.Default
             is TimelineItemAudioContent,
             is TimelineItemFileContent,
             is TimelineItemVoiceContent,
@@ -1089,7 +1093,7 @@ private fun MessageEventBubbleContent(
             is TimelineItemAttachmentsContent -> ContentPadding.CaptionedMedia
             is TimelineItemStickerContent,
             is TimelineItemLocationContent -> ContentPadding.Media
-            is TimelineItemTextBasedContent,
+            is TimelineItemTextBasedContent -> if (event.content.isPlatformNotice()) ContentPadding.Media else ContentPadding.Textual
             is TimelineItemAudioContent,
             is TimelineItemFileContent,
             is TimelineItemVoiceContent,
