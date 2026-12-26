@@ -282,4 +282,11 @@ object LeveragersConfig {
      * The verifications requested by another device or another person keep Element's screens.
      */
     const val HAS_BRANDED_IDENTITY_CONFIRMATION = true
+
+    /**
+     * Whether creating a room asks which agent answers in it, as on Element Web and in the iOS app: the agents come from
+     * the list our server publishes in the space, the choice goes with the event that adds the room to the space, and the
+     * composer stays closed until the agent is in the room. Without that list, room creation is unchanged.
+     */
+    const val OFFERS_AGENT_CHOICE = true
 }
