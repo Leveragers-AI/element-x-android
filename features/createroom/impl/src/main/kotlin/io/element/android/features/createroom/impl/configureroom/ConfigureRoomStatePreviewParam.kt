@@ -13,6 +13,7 @@ import androidx.compose.ui.tooling.preview.PreviewParameterProvider
 import io.element.android.libraries.architecture.AsyncAction
 import io.element.android.libraries.matrix.api.core.RoomAlias
 import io.element.android.libraries.matrix.api.core.RoomId
+import io.element.android.libraries.matrix.api.leveragers.AgentChoice
 import io.element.android.libraries.matrix.api.spaces.SpaceRoom
 import io.element.android.libraries.matrix.ui.components.aMatrixUserList
 import io.element.android.libraries.matrix.ui.media.AvatarAction
@@ -151,8 +152,28 @@ open class ConfigureRoomStatePreviewParam : PreviewParameterProvider<ConfigureRo
                 requiresSpace = true,
                 isLoadingSpaces = true,
             ),
+            // Leveragers: which agent answers in the room.
+            aConfigureRoomStateWithAgents(anAgentChoiceState()),
+            aConfigureRoomStateWithAgents(anAgentChoiceState(choice = AgentChoice.New()), roomName = ""),
+            aConfigureRoomStateWithAgents(anAgentChoiceState(count = 15, choice = AgentChoice.Existing("agent3"), search = "veille")),
+            aConfigureRoomStateWithAgents(anAgentChoiceState(count = 15, search = "zzz")),
+            aConfigureRoomStateWithAgents(anAgentChoiceState(count = 1)),
         )
 }
+
+private fun aConfigureRoomStateWithAgents(agentChoice: AgentChoiceState, roomName: String = "Campagne de janvier") = aConfigureRoomState(
+    config = CreateRoomConfig(
+        roomName = roomName,
+        parentSpace = aSpaceRoom(),
+        visibilityState = RoomVisibilityState.Private(
+            joinRuleItem = JoinRuleItem.PrivateVisibility.Restricted(aSpaceRoom().roomId),
+        ),
+    ),
+    spaces = listOf(aSpaceRoom()),
+    showsAccessOptions = false,
+    requiresSpace = true,
+    agentChoice = agentChoice,
+)
 
 fun aConfigureRoomState(
     config: CreateRoomConfig = CreateRoomConfig(),
@@ -181,6 +202,7 @@ fun aConfigureRoomState(
     requiresSpace: Boolean = false,
     isLoadingSpaces: Boolean = false,
     hasFailedToLoadSpaces: Boolean = false,
+    agentChoice: AgentChoiceState? = null,
     eventSink: (ConfigureRoomEvent) -> Unit = { },
 ) = ConfigureRoomState(
     config = config,
@@ -199,5 +221,6 @@ fun aConfigureRoomState(
     requiresSpace = requiresSpace,
     isLoadingSpaces = isLoadingSpaces,
     hasFailedToLoadSpaces = hasFailedToLoadSpaces,
+    agentChoice = agentChoice,
     eventSink = eventSink,
 )
