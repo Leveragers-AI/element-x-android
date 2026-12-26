@@ -54,10 +54,10 @@ class PlatformNoticeTest {
             """"by":"Léa"""",
             """"kind":"app_shared","by":"","title":"Ventes","url":"$URL"""",
             """"kind":"app_shared","by":"Léa","title":12,"url":"$URL"""",
-            """"kind":"skill_shared","by":"Léa","url":"$URL"""",
-            """"kind":"key_request","url":"$URL"""",
-            """"kind":"connect_request","url":"$URL"""",
-            """"kind":"integration_broken","service":" ","url":"$URL"""",
+            """"kind":"skill_shared","by":"Léa","url":"$PAGE_URL"""",
+            """"kind":"key_request","url":"$PAGE_URL"""",
+            """"kind":"connect_request","url":"$PAGE_URL"""",
+            """"kind":"integration_broken","service":" ","url":"$PAGE_URL"""",
             """"kind":"message_held"""",
             """"kind":"message_held","reason":"mood"""",
         ).forEach { assertWithMessage(it).that(notice(it)).isNull() }
@@ -95,7 +95,7 @@ class PlatformNoticeTest {
             "",
         )
         facts.forEach { fact ->
-            listOf(URL, "https://leveragers.com", "HTTPS://App.Leveragers.com/x?y=1#z").forEach {
+            listOf(PAGE_URL, "https://leveragers.com", "HTTPS://App.Leveragers.com/x?y=1#z").forEach {
                 assertWithMessage("$fact $it").that(notice("""$fact,"url":"$it"""")).isNotNull()
             }
             untrusted.forEach { assertWithMessage("$fact $it").that(notice("""$fact,"url":"$it"""")).isNull() }
@@ -105,17 +105,33 @@ class PlatformNoticeTest {
     }
 
     @Test
+    fun `only the card of a shared app leads to an app, which anyone can publish`() {
+        assertThat(notice("""$app,"url":"$URL"""")).isNotNull()
+        listOf(
+            """"kind":"skill_shared","by":"Léa","title":"relances"""",
+            """"kind":"key_request","service":"Axonaut"""",
+            """"kind":"connect_request","service":"Gmail"""",
+            """"kind":"integration_broken","service":"Gmail"""",
+            """"kind":"claude_login"""",
+            """"kind":"message_held","reason":"claude_login"""",
+        ).forEach {
+            assertWithMessage(it).that(notice("""$it,"url":"$PAGE_URL"""")).isNotNull()
+            assertWithMessage(it).that(notice("""$it,"url":"$URL"""")).isNull()
+        }
+    }
+
+    @Test
     fun `a held message needs no address, but refuses one that isn't ours`() {
         assertThat(notice(""""kind":"message_held","reason":"limit"""")?.kind).isEqualTo(Kind.MessageHeld(HeldReason.Limit, null))
         assertThat(notice(""""kind":"message_held","reason":"claude_login"""")?.kind).isEqualTo(Kind.MessageHeld(HeldReason.ClaudeLogin, null))
-        assertThat(notice(""""kind":"message_held","reason":"claude_login","url":"$URL"""")?.kind).isEqualTo(Kind.MessageHeld(HeldReason.ClaudeLogin, URL))
+        assertThat(notice(""""kind":"message_held","reason":"claude_login","url":"$PAGE_URL"""")?.kind).isEqualTo(Kind.MessageHeld(HeldReason.ClaudeLogin, PAGE_URL))
         assertThat(notice(""""kind":"message_held","reason":"claude_login","url":"https://example.org"""")).isNull()
         assertThat(notice(""""kind":"message_held","reason":"limit","url":null""")).isNull()
     }
 
     @Test
     fun `minutes and reset times are positive numbers, not quoted ones`() {
-        fun minutes(value: String) = (notice(""""kind":"key_request","service":"Axonaut","url":"$URL","minutes":$value""")?.kind as Kind.KeyRequest).minutes
+        fun minutes(value: String) = (notice(""""kind":"key_request","service":"Axonaut","url":"$PAGE_URL","minutes":$value""")?.kind as Kind.KeyRequest).minutes
         assertThat(minutes("15")).isEqualTo(15)
         assertThat(minutes("14.5")).isEqualTo(15)
         listOf("\"15\"", "0", "-3", "true", "null", "1e99").forEach { assertWithMessage(it).that(minutes(it)).isNull() }
@@ -139,5 +155,6 @@ class PlatformNoticeTest {
 
     private companion object {
         const val URL = "https://ventes-lea.leveragers.app"
+        const val PAGE_URL = "https://app.leveragers.com/x"
     }
 }

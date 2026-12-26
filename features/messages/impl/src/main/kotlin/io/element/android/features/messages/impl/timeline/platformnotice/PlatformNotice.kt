@@ -50,7 +50,10 @@ data class PlatformNotice(
 
     companion object {
         private const val CONTENT_KEY = "com.leveragers.notice"
-        private val trustedDomains = listOf("leveragers.com", "leveragers.app")
+        private const val PLATFORM_DOMAIN = "leveragers.com"
+
+        /** Anyone can publish an app there: only the card of a shared app leads to it. */
+        private const val APPS_DOMAIN = "leveragers.app"
 
         /** The last millisecond of the year 9999, a later date isn't one. */
         private const val MAX_TIMESTAMP = 253_402_300_799_999.0
@@ -72,9 +75,10 @@ data class PlatformNotice(
             val by = get("by").text()
             val title = get("title").text()
             val service = get("service").text()
-            val url = get("url").trustedUrl()
+            val kind = get("kind").string()
+            val url = get("url").trustedUrl(if (kind == "app_shared") listOf(PLATFORM_DOMAIN, APPS_DOMAIN) else listOf(PLATFORM_DOMAIN))
             val minutes = get("minutes").positiveNumber()?.let(::ceil)?.takeIf { it <= Int.MAX_VALUE }?.toInt()
-            return when (get("kind").string()) {
+            return when (kind) {
                 "app_shared" -> Kind.AppShared(
                     by = by ?: return null,
                     app = get("app").text() ?: title ?: return null,
@@ -113,7 +117,7 @@ data class PlatformNotice(
         }
 
         /** A card looks like it comes from the platform: its button only ever leads to ours. */
-        private fun JsonElement?.trustedUrl(): String? {
+        private fun JsonElement?.trustedUrl(domains: List<String>): String? {
             val url = string() ?: return null
             // Browsers read a backslash as a slash, which would change the host.
             if (url.any { it == '\\' || it.isWhitespace() }) return null
@@ -122,7 +126,7 @@ data class PlatformNotice(
             return url.takeIf {
                 uri.scheme.equals("https", ignoreCase = true) &&
                     uri.rawUserInfo == null &&
-                    trustedDomains.any { host == it || host.endsWith(".$it") }
+                    domains.any { host == it || host.endsWith(".$it") }
             }
         }
 
