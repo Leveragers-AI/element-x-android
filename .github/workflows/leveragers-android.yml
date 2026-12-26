@@ -108,6 +108,12 @@ jobs:
           :features:verifysession:impl:testDebugUnitTest --tests '*OutgoingVerificationPresenterTest'
           :features:securebackup:impl:testDebugUnitTest --tests '*SecureBackupEnterRecoveryKeyPresenterTest'
           $CI_GRADLE_ARG_PROPERTIES
+      # No "Encryption enabled" line in the rooms (LEVERAGERS.md): the filter given to the SDK.
+      - name: Unit tests of the hidden encryption line
+        run: >-
+          ./gradlew
+          :libraries:matrix:impl:testDebugUnitTest --tests '*RustTimelineEventFilterFactoryTest'
+          $CI_GRADLE_ARG_PROPERTIES
       # Gradle only prints the name of a failed test: its failure message and stack, from the JUnit results.
       - name: Show the failed unit tests
         if: failure()

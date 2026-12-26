@@ -19,6 +19,8 @@ object TimelineConfig {
     val excludedEvents = listOf(
         StateEventType.CallMember,
         StateEventType.RoomCanonicalAlias,
+        // Leveragers: all our rooms are encrypted from their creation, "Encryption enabled" teaches nothing.
+        StateEventType.RoomEncryption,
         StateEventType.RoomGuestAccess,
         StateEventType.RoomHistoryVisibility,
         StateEventType.RoomJoinRules,
