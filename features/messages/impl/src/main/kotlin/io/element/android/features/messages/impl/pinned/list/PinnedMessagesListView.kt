@@ -293,6 +293,7 @@ private fun PinnedMessagesListLoaded(
                             is TimelineEvent.ShowShieldDialog,
                             is TimelineEvent.LoadMore,
                             is TimelineEvent.NavigateToPredecessorOrSuccessorRoom,
+                            is TimelineEvent.AskForAgent,
                             is TimelineEvent.TimelineItemPollEvent,
                             TimelineEvent.StopLiveLocationShare,
                             is TimelineEvent.ValidateMedia -> Unit

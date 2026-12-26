@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import io.element.android.compound.theme.ElementTheme
+import io.element.android.features.messages.impl.leveragers.RoomAgentBeginningView
 import io.element.android.features.messages.impl.timeline.TIMELINE_BOTTOM_PADDING
 import io.element.android.features.messages.impl.timeline.TimelineEvent
 import io.element.android.features.messages.impl.timeline.TimelineRoomInfo
@@ -44,7 +45,13 @@ fun TimelineItemVirtualRow(
         when (virtual.model) {
             is TimelineItemDaySeparatorModel -> TimelineItemDaySeparatorView(virtual.model)
             TimelineItemReadMarkerModel -> TimelineItemReadMarkerView()
-            TimelineItemRoomBeginningModel -> {
+            TimelineItemRoomBeginningModel -> if (timelineRoomInfo.roomAgent != null) {
+                RoomAgentBeginningView(
+                    roomName = timelineRoomInfo.name,
+                    roomAgent = timelineRoomInfo.roomAgent,
+                    onAskForAgent = { eventSink(TimelineEvent.AskForAgent(it)) },
+                )
+            } else {
                 TimelineItemRoomBeginningView(
                     predecessorRoom = timelineRoomInfo.predecessorRoom,
                     roomName = timelineRoomInfo.name,

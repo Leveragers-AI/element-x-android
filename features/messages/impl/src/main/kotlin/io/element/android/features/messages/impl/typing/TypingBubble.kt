@@ -128,7 +128,7 @@ private val dotPeaks = listOf(0.5f, 2f / 3f, 5f / 6f)
 private val restingOpacities = listOf(0.35f, 0.6f, 0.85f)
 
 @Composable
-private fun TypingDots() {
+internal fun TypingDots() {
     val context = LocalContext.current
     val animationsEnabled = remember {
         Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) != 0f

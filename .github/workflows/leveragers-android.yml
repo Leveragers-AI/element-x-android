@@ -101,6 +101,15 @@ jobs:
           :features:verifysession:impl:testDebugUnitTest --tests '*OutgoingVerificationPresenterTest'
           :features:securebackup:impl:testDebugUnitTest --tests '*SecureBackupEnterRecoveryKeyPresenterTest'
           $CI_GRADLE_ARG_PROPERTIES
+      # The agent of a new room (LEVERAGERS.md, "Choix de l'agent d'un salon"): the formats shared with the web and iOS, the
+      # arrival rule, the choice screen and the composer closed until the agent is there.
+      - name: Unit tests of the agent choice
+        run: >-
+          ./gradlew
+          :libraries:matrix:impl:testDebugUnitTest --tests '*RoomAgent*Test'
+          :features:createroom:impl:testDebugUnitTest
+          :features:messages:impl:testDebugUnitTest --tests '*RoomAgentBeginningViewTest' --tests '*MessagesViewTest' --tests '*TimelinePresenterTest'
+          $CI_GRADLE_ARG_PROPERTIES
       # Gradle only prints the name of a failed test: its failure message and stack, from the JUnit results.
       - name: Show the failed unit tests
         if: failure()

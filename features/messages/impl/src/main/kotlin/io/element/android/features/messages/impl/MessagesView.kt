@@ -71,6 +71,7 @@ import io.element.android.features.messages.impl.actionlist.ActionListEvent
 import io.element.android.features.messages.impl.actionlist.ActionListView
 import io.element.android.features.messages.impl.actionlist.model.TimelineItemAction
 import io.element.android.features.messages.impl.crypto.identity.IdentityChangeStateView
+import io.element.android.features.messages.impl.leveragers.RoomAgentClosedComposer
 import io.element.android.features.messages.impl.link.LinkEvent
 import io.element.android.features.messages.impl.link.LinkView
 import io.element.android.features.messages.impl.messagecomposer.AttachmentsBottomSheet
@@ -710,6 +711,13 @@ private fun MessagesViewComposerBottomSheetContents(
                     .padding(contentPadding),
                 roomSuccessor = state.successorRoom,
                 onRoomSuccessorClick = onRoomSuccessorClick
+            )
+        }
+        // Leveragers: nothing can be written until the agent chosen for the room is there.
+        state.userEventPermissions.canSendMessage && state.timelineState.timelineRoomInfo.roomAgent?.isComposerClosed == true -> {
+            RoomAgentClosedComposer(
+                roomAgent = state.timelineState.timelineRoomInfo.roomAgent,
+                modifier = Modifier.padding(contentPadding),
             )
         }
         state.userEventPermissions.canSendMessage -> {
