@@ -230,7 +230,7 @@ class DefaultActionListPresenter(
             if (canPinUnpin) {
                 if (isEventPinned) {
                     add(TimelineItemAction.Unpin)
-                } else {
+                } else if (LeveragersConfig.ALLOWS_PINNING_MESSAGES) {
                     add(TimelineItemAction.Pin)
                 }
             }

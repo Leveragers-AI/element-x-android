@@ -289,4 +289,11 @@ object LeveragersConfig {
      * one copied, quoted, forwarded and notified. False, or without the facts: the text is shown.
      */
     const val HAS_PLATFORM_NOTICE_CARDS = true
+
+    /**
+     * Whether a message can be pinned, as in the iOS app (`AppSettings.allowsPinningMessages`). False, as on our Element
+     * Web: a message which is already pinned can still be unpinned, and its banner and the list stay. The details of a room
+     * only offer the pinned messages when there are some.
+     */
+    const val ALLOWS_PINNING_MESSAGES = false
 }
