@@ -114,6 +114,13 @@ jobs:
           ./gradlew
           :libraries:matrix:impl:testDebugUnitTest --tests '*RustTimelineEventFilterFactoryTest'
           $CI_GRADLE_ARG_PROPERTIES
+      # Long replies are read from their start (LEVERAGERS.md): the rule, the position of the timeline, and what was read.
+      - name: Unit tests of the long replies
+        run: >-
+          ./gradlew
+          :features:messages:impl:testDebugUnitTest --tests '*ReplyStartTest' --tests '*ReplyReadingTest' --tests '*DefaultReadReceiptLoaderTest'
+          :libraries:matrix:impl:testDebugUnitTest --tests '*RustBaseRoomTest'
+          $CI_GRADLE_ARG_PROPERTIES
       # Gradle only prints the name of a failed test: its failure message and stack, from the JUnit results.
       - name: Show the failed unit tests
         if: failure()

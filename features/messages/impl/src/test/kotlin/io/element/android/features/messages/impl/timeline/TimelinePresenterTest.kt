@@ -10,6 +10,7 @@ package io.element.android.features.messages.impl.timeline
 
 import app.cash.turbine.ReceiveTurbine
 import com.google.common.truth.Truth.assertThat
+import io.element.android.appconfig.LeveragersConfig
 import io.element.android.features.location.test.FakeActiveLiveLocationShareManager
 import io.element.android.features.messages.impl.FakeMessagesNavigator
 import io.element.android.features.messages.impl.crypto.sendfailure.resolve.ResolveVerifiedUserSendFailureEvent
@@ -17,6 +18,7 @@ import io.element.android.features.messages.impl.crypto.sendfailure.resolve.Reso
 import io.element.android.features.messages.impl.crypto.sendfailure.resolve.aResolveVerifiedUserSendFailureState
 import io.element.android.features.messages.impl.fixtures.aMessageEvent
 import io.element.android.features.messages.impl.fixtures.aTimelineItemsFactoryCreator
+import io.element.android.features.messages.impl.leveragers.ReadReceiptLoader
 import io.element.android.features.messages.impl.timeline.components.MessageShieldData
 import io.element.android.features.messages.impl.timeline.components.aCriticalShield
 import io.element.android.features.messages.impl.timeline.model.NewEventState
@@ -104,6 +106,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import java.util.Date
@@ -142,6 +145,20 @@ class TimelinePresenterTest {
             val state = awaitLastSequentialItem()
             assertThat(state.useNewTimelineEventRenderer).isTrue()
             assertThat(state.areTimelineAnimationsEnabled).isTrue()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `present - long replies are read from their start in a room, but not in a thread`() = runTest {
+        assumeTrue(LeveragersConfig.READS_REPLIES_FROM_START)
+        val loader = ReadReceiptLoader { null }
+        createTimelinePresenter(readReceiptLoader = loader).test {
+            assertThat(awaitFirstItem().readReceiptLoader).isEqualTo(loader)
+            cancelAndIgnoreRemainingEvents()
+        }
+        createTimelinePresenter(timeline = FakeTimeline(mode = Timeline.Mode.Thread(A_THREAD_ID)), readReceiptLoader = loader).test {
+            assertThat(awaitFirstItem().readReceiptLoader).isNull()
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -2076,6 +2093,7 @@ class TimelinePresenterTest {
         clipboardHelper: ClipboardHelper = FakeClipboardHelper(),
         toastHelper: ToastHelper = FakeToastHelper(),
         appPreferencesStore: AppPreferencesStore = InMemoryAppPreferencesStore(),
+        readReceiptLoader: ReadReceiptLoader = ReadReceiptLoader { null },
     ): TimelinePresenter {
         return TimelinePresenter(
             timelineItemsFactoryCreator = aTimelineItemsFactoryCreator(),
@@ -2106,6 +2124,7 @@ class TimelinePresenterTest {
                 clipboardHelper = clipboardHelper,
             toastHelper = toastHelper,
             appPreferencesStore = appPreferencesStore,
+            readReceiptLoader = readReceiptLoader,
         )
     }
 }

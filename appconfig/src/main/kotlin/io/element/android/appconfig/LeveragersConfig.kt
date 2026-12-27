@@ -289,4 +289,11 @@ object LeveragersConfig {
      * one copied, quoted, forwarded and notified. False, or without the facts: the text is shown.
      */
     const val HAS_PLATFORM_NOTICE_CARDS = true
+
+    /**
+     * A reply taller than the screen is read from its start, as on our Element Web and in the iOS app: the timeline stops
+     * there instead of scrolling to its end, then nothing moves until the user scrolls. A room opens at the first unread
+     * message of the latest exchange, and at the first message missed when coming back to the app.
+     */
+    const val READS_REPLIES_FROM_START = true
 }
