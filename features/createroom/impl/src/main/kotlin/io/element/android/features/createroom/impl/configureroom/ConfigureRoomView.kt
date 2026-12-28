@@ -96,6 +96,7 @@ fun ConfigureRoomView(
             ConfigureRoomToolbar(
                 isSpace = isSpace,
                 isNextActionEnabled = state.isValid,
+                isNewAgent = state.agentChoice?.isNewAgent == true,
                 // Leveragers: the room waits for its space.
                 isWaitingForSpaces = state.isLoadingSpaces && !state.hasSpaceIfRequired,
                 onBackClick = onBackClick,
@@ -118,13 +119,27 @@ fun ConfigureRoomView(
                 modifier = Modifier.padding(horizontal = 16.dp),
                 avatarUri = state.config.avatarUri,
                 roomName = state.roomName,
+                asksForAgent = state.agentChoice != null,
                 onAvatarClick = ::onAvatarClick,
             )
             Spacer(modifier = Modifier.height(16.dp))
-            RoomTopic(
-                modifier = Modifier.padding(horizontal = 16.dp),
-                topic = state.topic,
-            )
+            if (state.agentChoice == null) {
+                RoomTopic(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    topic = state.topic,
+                )
+            } else {
+                AgentChoiceView(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    state = state.agentChoice,
+                    canCreateRoom = state.hasSpaceIfRequired,
+                    onChoose = { state.eventSink(ConfigureRoomEvent.ChooseAgent(it)) },
+                    onCreateNewAgentClick = {
+                        focusManager.clearFocus()
+                        state.eventSink(ConfigureRoomEvent.CreateRoomForNewAgent)
+                    },
+                )
+            }
             Spacer(modifier = Modifier.height(16.dp))
             if (!state.isSpace && state.spaces.isNotEmpty()) {
                 SelectParentSpaceOptions(
@@ -202,6 +217,7 @@ fun ConfigureRoomView(
 private fun ConfigureRoomToolbar(
     isSpace: Boolean,
     isNextActionEnabled: Boolean,
+    isNewAgent: Boolean,
     isWaitingForSpaces: Boolean,
     onBackClick: () -> Unit,
     onNextClick: () -> Unit,
@@ -219,7 +235,7 @@ private fun ConfigureRoomToolbar(
                 )
             } else {
                 TextButton(
-                    text = stringResource(CommonStrings.action_create),
+                    text = stringResource(if (isNewAgent) CommonStrings.action_continue else CommonStrings.action_create),
                     enabled = isNextActionEnabled,
                     onClick = onNextClick,
                 )
@@ -268,6 +284,7 @@ private fun RoomNameWithAvatar(
     isSpace: Boolean,
     avatarUri: String?,
     roomName: TextFieldState,
+    asksForAgent: Boolean,
     onAvatarClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -302,9 +319,9 @@ private fun RoomNameWithAvatar(
 
         TextField(
             modifier = Modifier.padding(bottom = 18.dp),
-            label = stringResource(CommonStrings.common_name),
+            label = stringResource(if (asksForAgent) R.string.leveragers_room_agent_room_name else CommonStrings.common_name),
             state = roomName,
-            placeholder = stringResource(R.string.screen_create_room_name_placeholder),
+            placeholder = stringResource(if (asksForAgent) R.string.leveragers_room_agent_room_name_example else R.string.screen_create_room_name_placeholder),
             lineLimits = TextFieldLineLimits.SingleLine,
         )
     }

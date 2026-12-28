@@ -32,18 +32,25 @@ import io.element.android.libraries.featureflag.test.FakeFeatureFlagService
 import io.element.android.libraries.matrix.api.MatrixClient
 import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.createroom.CreateRoomParameters
+import io.element.android.libraries.matrix.api.leveragers.AgentChoice
+import io.element.android.libraries.matrix.api.leveragers.AgentOffer
+import io.element.android.libraries.matrix.api.leveragers.RoomAgentService
 import io.element.android.libraries.matrix.api.room.RoomInfo
 import io.element.android.libraries.matrix.api.room.alias.ResolvedRoomAlias
 import io.element.android.libraries.matrix.api.room.alias.RoomAliasHelper
 import io.element.android.libraries.matrix.api.room.join.JoinRule
 import io.element.android.libraries.matrix.api.room.powerlevels.RoomPowerLevels
 import io.element.android.libraries.matrix.api.room.powerlevels.RoomPowerLevelsValues
+import io.element.android.libraries.matrix.api.spaces.SpaceRoom
 import io.element.android.libraries.matrix.test.AN_AVATAR_URL
 import io.element.android.libraries.matrix.test.AN_EXCEPTION
 import io.element.android.libraries.matrix.test.A_MESSAGE
 import io.element.android.libraries.matrix.test.A_ROOM_ID
 import io.element.android.libraries.matrix.test.A_ROOM_NAME
+import io.element.android.libraries.matrix.test.A_SPACE_ID
 import io.element.android.libraries.matrix.test.FakeMatrixClient
+import io.element.android.libraries.matrix.test.leveragers.FakeRoomAgentService
+import io.element.android.libraries.matrix.test.leveragers.anAgentOffer
 import io.element.android.libraries.matrix.test.room.FakeBaseRoom
 import io.element.android.libraries.matrix.test.room.aRoomInfo
 import io.element.android.libraries.matrix.test.room.alias.FakeRoomAliasHelper
@@ -62,9 +69,11 @@ import io.element.android.libraries.permissions.test.FakePermissionsPresenterFac
 import io.element.android.libraries.previewutils.room.aSpaceRoom
 import io.element.android.services.analytics.api.AnalyticsService
 import io.element.android.services.analytics.test.FakeAnalyticsService
+import io.element.android.services.toolbox.test.strings.FakeStringProvider
 import io.element.android.tests.testutils.WarmUpRule
 import io.element.android.tests.testutils.consumeItemsUntilPredicate
 import io.element.android.tests.testutils.fake.FakeTemporaryUriDeleter
+import io.element.android.tests.testutils.lambda.lambdaError
 import io.element.android.tests.testutils.lambda.lambdaRecorder
 import io.element.android.tests.testutils.lambda.matching
 import io.element.android.tests.testutils.lambda.value
@@ -75,6 +84,7 @@ import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assume.assumeFalse
@@ -851,6 +861,151 @@ class ConfigureRoomPresenterTest : RobolectricTest() {
         }
     }
 
+    @Test
+    fun `present - agents - the main agent is chosen by default and sent with the room`() = runTest {
+        val addRoomToSpaceResult = lambdaRecorder<RoomId, RoomId, AgentChoice, Result<Unit>> { _, _, _ -> Result.success(Unit) }
+        testCreationWithAgents(addRoomToSpaceResult = addRoomToSpaceResult) { state ->
+            assertThat(state.agentChoice!!.choice).isEqualTo(AgentChoice.Existing("main"))
+            assertThat(state.isValid).isFalse()
+            state.topic.setTextAndPlaceCursorAtEnd("A topic typed before the list came")
+            state.roomName.setTextAndPlaceCursorAtEnd(A_ROOM_NAME)
+            consumeItemsUntilPredicate { it.isValid }.last().eventSink(ConfigureRoomEvent.CreateRoom)
+            assertThat(awaitCreation().createRoomAction.dataOrNull()).isEqualTo(A_ROOM_ID)
+            addRoomToSpaceResult.assertions().isCalledOnce().with(value(A_SPACE_ID), value(A_ROOM_ID), value(AgentChoice.Existing("main")))
+            assertThat(createdRooms.single().name).isEqualTo(A_ROOM_NAME)
+            assertThat(createdRooms.single().topic).isNull()
+        }
+    }
+
+    @Test
+    fun `present - agents - another agent can be chosen, the room still needs a name`() = runTest {
+        val addRoomToSpaceResult = lambdaRecorder<RoomId, RoomId, AgentChoice, Result<Unit>> { _, _, _ -> Result.success(Unit) }
+        testCreationWithAgents(addRoomToSpaceResult = addRoomToSpaceResult) { state ->
+            state.eventSink(ConfigureRoomEvent.ChooseAgent(AgentChoice.Existing("hibiki")))
+            assertThat(consumeItemsUntilPredicate { it.agentChoice?.choice == AgentChoice.Existing("hibiki") }.last().isValid).isFalse()
+            state.roomName.setTextAndPlaceCursorAtEnd(A_ROOM_NAME)
+            consumeItemsUntilPredicate { it.isValid }.last().eventSink(ConfigureRoomEvent.CreateRoom)
+            awaitCreation()
+            addRoomToSpaceResult.assertions().isCalledOnce().with(value(A_SPACE_ID), value(A_ROOM_ID), value(AgentChoice.Existing("hibiki")))
+        }
+    }
+
+    @Test
+    fun `present - agents - the room of a new agent can go without a name`() = runTest {
+        val addRoomToSpaceResult = lambdaRecorder<RoomId, RoomId, AgentChoice, Result<Unit>> { _, _, _ -> Result.success(Unit) }
+        testCreationWithAgents(addRoomToSpaceResult = addRoomToSpaceResult) { state ->
+            state.eventSink(ConfigureRoomEvent.ChooseAgent(AgentChoice.New()))
+            consumeItemsUntilPredicate { it.isValid }.last().eventSink(ConfigureRoomEvent.CreateRoom)
+            awaitCreation()
+            addRoomToSpaceResult.assertions().isCalledOnce().with(value(A_SPACE_ID), value(A_ROOM_ID), value(AgentChoice.New(isUnnamed = true)))
+            assertThat(createdRooms.single().name).isEqualTo("New agent")
+        }
+    }
+
+    @Test
+    fun `present - agents - the room of a new agent keeps the name given`() = runTest {
+        val addRoomToSpaceResult = lambdaRecorder<RoomId, RoomId, AgentChoice, Result<Unit>> { _, _, _ -> Result.success(Unit) }
+        testCreationWithAgents(addRoomToSpaceResult = addRoomToSpaceResult) { state ->
+            state.eventSink(ConfigureRoomEvent.ChooseAgent(AgentChoice.New()))
+            state.roomName.setTextAndPlaceCursorAtEnd(A_ROOM_NAME)
+            consumeItemsUntilPredicate { it.config.roomName == A_ROOM_NAME && it.isValid }.last().eventSink(ConfigureRoomEvent.CreateRoom)
+            awaitCreation()
+            addRoomToSpaceResult.assertions().isCalledOnce().with(value(A_SPACE_ID), value(A_ROOM_ID), value(AgentChoice.New(isUnnamed = false)))
+            assertThat(createdRooms.single().name).isEqualTo(A_ROOM_NAME)
+        }
+    }
+
+    @Test
+    fun `present - agents - with a single agent, the room of a new one is created at once`() = runTest {
+        val addRoomToSpaceResult = lambdaRecorder<RoomId, RoomId, AgentChoice, Result<Unit>> { _, _, _ -> Result.success(Unit) }
+        testCreationWithAgents(offer = anAgentOffer(others = emptyList()), addRoomToSpaceResult = addRoomToSpaceResult) { state ->
+            assertThat(state.agentChoice!!.isSingleAgent).isTrue()
+            state.eventSink(ConfigureRoomEvent.CreateRoomForNewAgent)
+            awaitCreation()
+            addRoomToSpaceResult.assertions().isCalledOnce().with(value(A_SPACE_ID), value(A_ROOM_ID), value(AgentChoice.New(isUnnamed = true)))
+        }
+    }
+
+    @Test
+    fun `present - agents - a room that can't be added to its space with the choice is left`() = runTest {
+        val addRoomToSpaceResult = lambdaRecorder<RoomId, RoomId, AgentChoice, Result<Unit>> { _, _, _ -> Result.failure(AN_EXCEPTION) }
+        val removeChildFromSpaceResult = lambdaRecorder<RoomId, RoomId, Result<Unit>> { _, _ -> Result.success(Unit) }
+        val leaveRoomLambda = lambdaRecorder<Result<Unit>> { Result.success(Unit) }
+        val forgetResult = lambdaRecorder<RoomId, Unit> { }
+        testCreationWithAgents(
+            addRoomToSpaceResult = addRoomToSpaceResult,
+            removeChildFromSpaceResult = removeChildFromSpaceResult,
+            leaveRoomLambda = leaveRoomLambda,
+            forgetResult = forgetResult,
+        ) { state ->
+            state.roomName.setTextAndPlaceCursorAtEnd(A_ROOM_NAME)
+            consumeItemsUntilPredicate { it.isValid }.last().eventSink(ConfigureRoomEvent.CreateRoom)
+            assertThat(awaitCreation().createRoomAction.errorOrNull()).isInstanceOf(RoomNotAddedToSpaceException::class.java)
+            addRoomToSpaceResult.assertions().isCalledExactly(3)
+            removeChildFromSpaceResult.assertions().isCalledOnce()
+            leaveRoomLambda.assertions().isCalledOnce()
+            forgetResult.assertions().isCalledOnce()
+        }
+    }
+
+    @Test
+    fun `present - agents - the list of the newly chosen space replaces the previous one`() = runTest {
+        val otherSpace = aSpaceRoom(roomId = RoomId("!other:example.org"))
+        testCreationWithAgents(
+            spaces = listOf(aSpaceRoom(roomId = A_SPACE_ID), otherSpace),
+            getOfferResult = { spaceId -> anAgentOffer().takeIf { spaceId == A_SPACE_ID } },
+        ) { state ->
+            state.eventSink(ConfigureRoomEvent.SetParentSpace(otherSpace))
+            assertThat(consumeItemsUntilPredicate { it.config.parentSpace == otherSpace }.last().agentChoice).isNull()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    private val createdRooms = mutableListOf<CreateRoomParameters>()
+
+    private suspend fun TurbineTestContext<ConfigureRoomState>.awaitCreation(): ConfigureRoomState =
+        consumeItemsUntilPredicate { it.createRoomAction.isSuccess() || it.createRoomAction.isFailure() }.last()
+
+    /** Leveragers: a screen on which the agents are listed. `addChildToSpace` fails the test if it's called. */
+    private suspend fun TestScope.testCreationWithAgents(
+        offer: AgentOffer = anAgentOffer(),
+        spaces: List<SpaceRoom> = listOf(aSpaceRoom(roomId = A_SPACE_ID)),
+        getOfferResult: (RoomId) -> AgentOffer? = { offer },
+        addRoomToSpaceResult: (RoomId, RoomId, AgentChoice) -> Result<Unit> = { _, _, _ -> lambdaError() },
+        removeChildFromSpaceResult: (RoomId, RoomId) -> Result<Unit> = { _, _ -> lambdaError() },
+        leaveRoomLambda: () -> Result<Unit> = { lambdaError() },
+        forgetResult: (RoomId) -> Unit = { lambdaError() },
+        validate: suspend TurbineTestContext<ConfigureRoomState>.(ConfigureRoomState) -> Unit,
+    ) {
+        assumeTrue(LeveragersConfig.REQUIRES_A_SPACE_FOR_NEW_ROOMS)
+        val fakeClient = createMatrixClient(
+            spaceService = FakeSpaceService(
+                editableSpacesResult = { Result.success(spaces) },
+                removeChildFromSpaceResult = removeChildFromSpaceResult,
+            ),
+        ).apply {
+            getRoomInfoFlowLambda = { MutableStateFlow(Optional.of(aRoomInfo(roomPowerLevels = aRoomPowerLevels()))) }
+            givenGetRoomResult(A_ROOM_ID, FakeBaseRoom(leaveRoomLambda = leaveRoomLambda))
+        }
+        val matrixClient = object : MatrixClient by fakeClient {
+            override suspend fun createRoom(createRoomParams: CreateRoomParameters): Result<RoomId> {
+                createdRooms.add(createRoomParams)
+                return Result.success(A_ROOM_ID)
+            }
+        }
+        createConfigureRoomPresenter(
+            matrixClient = matrixClient,
+            roomAgentService = FakeRoomAgentService(
+                getOfferResult = getOfferResult,
+                addRoomToSpaceResult = addRoomToSpaceResult,
+                forgetResult = forgetResult,
+                createdRoomIds = setOf(A_ROOM_ID),
+            ),
+        ).test {
+            validate(consumeItemsUntilPredicate { it.agentChoice != null && !it.isLoadingSpaces }.last())
+        }
+    }
+
     private fun aRoomPowerLevels() = RoomPowerLevels(
         RoomPowerLevelsValues(
             ban = 0,
@@ -910,6 +1065,7 @@ class ConfigureRoomPresenterTest : RobolectricTest() {
             isEncryptionDisabledResult = { false },
             arePublicRoomsDisabledResult = { false },
         ),
+        roomAgentService: RoomAgentService = FakeRoomAgentService(),
     ) = ConfigureRoomPresenter(
         isSpace = isSpace,
         initialParentSpaceId = initialParenSpaceId,
@@ -927,5 +1083,7 @@ class ConfigureRoomPresenterTest : RobolectricTest() {
         ),
         mediaOptimizationConfigProvider = mediaOptimizationConfigProvider,
         sessionEnterpriseService = sessionEnterpriseService,
+        roomAgentService = roomAgentService,
+        stringProvider = FakeStringProvider(defaultResult = "New agent"),
     )
 }

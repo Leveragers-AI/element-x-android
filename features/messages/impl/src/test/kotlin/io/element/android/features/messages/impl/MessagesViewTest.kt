@@ -67,12 +67,15 @@ import io.element.android.libraries.emoji.impl.picker.DefaultEmojiPickerRenderer
 import io.element.android.libraries.emoji.impl.picker.anEmojiPickerState
 import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.core.UserId
+import io.element.android.libraries.matrix.api.leveragers.RoomAgent
 import io.element.android.libraries.matrix.api.room.tombstone.SuccessorRoom
 import io.element.android.libraries.matrix.api.timeline.item.event.LocalEventSendState
 import io.element.android.libraries.matrix.api.timeline.item.event.getAvatarUrl
 import io.element.android.libraries.matrix.api.timeline.item.event.getDisplayName
 import io.element.android.libraries.matrix.api.user.MatrixUser
 import io.element.android.libraries.matrix.test.AN_EVENT_ID
+import io.element.android.libraries.matrix.test.leveragers.aMainAgent
+import io.element.android.libraries.matrix.test.leveragers.anAgent
 import io.element.android.libraries.testtags.TestTags
 import io.element.android.libraries.ui.strings.CommonStrings
 import io.element.android.tests.testutils.EnsureCalledOnceWithTwoParamsAndResult
@@ -97,6 +100,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.robolectric.annotation.Config
 import kotlin.time.Duration.Companion.milliseconds
+import io.element.android.libraries.textcomposer.R as TextComposerR
 
 class MessagesViewTest : RobolectricTest() {
     @Test
@@ -306,6 +310,35 @@ class MessagesViewTest : RobolectricTest() {
     @Test
     fun `swiping on an Event emits no Event if user does not have permission to send message`() {
         swipeTest(userHasPermissionToSendMessage = false)
+    }
+
+    @Test
+    fun `nothing can be written until the agent of the room is there`() = runAndroidComposeUiTest {
+        setMessagesView(
+            state = aMessagesState(
+                timelineState = aTimelineState(
+                    timelineRoomInfo = aTimelineRoomInfo(
+                        roomAgent = RoomAgent(RoomAgent.Status.Arriving, anAgent(), isCreating = false, main = aMainAgent()),
+                    ),
+                ),
+            )
+        )
+        onNodeWithText("Hibiki is on the way…").assertExists()
+        onNodeWithContentDescription(activity!!.getString(TextComposerR.string.rich_text_editor_a11y_add_attachment)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `the usual composer shows once the agent of the room is there`() = runAndroidComposeUiTest {
+        setMessagesView(
+            state = aMessagesState(
+                timelineState = aTimelineState(
+                    timelineRoomInfo = aTimelineRoomInfo(
+                        roomAgent = RoomAgent(RoomAgent.Status.Here, anAgent(), isCreating = false, main = aMainAgent()),
+                    ),
+                ),
+            )
+        )
+        onNodeWithContentDescription(activity!!.getString(TextComposerR.string.rich_text_editor_a11y_add_attachment)).assertExists()
     }
 
     private fun swipeTest(userHasPermissionToSendMessage: Boolean) = runAndroidComposeUiTest {

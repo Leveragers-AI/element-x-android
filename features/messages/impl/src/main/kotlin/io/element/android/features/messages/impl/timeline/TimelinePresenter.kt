@@ -21,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
@@ -37,6 +38,7 @@ import io.element.android.features.messages.impl.timeline.factories.TimelineItem
 import io.element.android.features.messages.impl.timeline.model.NewEventState
 import io.element.android.features.messages.impl.timeline.model.TimelineItem
 import io.element.android.features.messages.impl.timeline.model.virtual.TimelineItemReadMarkerModel
+import io.element.android.features.messages.impl.timeline.model.virtual.TimelineItemRoomBeginningModel
 import io.element.android.features.messages.impl.timeline.model.virtual.TimelineItemTypingNotificationModel
 import io.element.android.features.messages.impl.timeline.protection.TimelineProtectionEvent
 import io.element.android.features.messages.impl.timeline.protection.TimelineProtectionState
@@ -59,6 +61,7 @@ import io.element.android.libraries.featureflag.api.FeatureFlags
 import io.element.android.libraries.matrix.api.core.EventId
 import io.element.android.libraries.matrix.api.core.UniqueId
 import io.element.android.libraries.matrix.api.core.asEventId
+import io.element.android.libraries.matrix.api.leveragers.RoomAgentService
 import io.element.android.libraries.matrix.api.room.JoinedRoom
 import io.element.android.libraries.matrix.api.room.roomMembers
 import io.element.android.libraries.matrix.api.timeline.ReceiptType
@@ -121,6 +124,7 @@ class TimelinePresenter(
     private val toastHelper: ToastHelper,
     private val appPreferencesStore: AppPreferencesStore,
     private val readReceiptLoader: ReadReceiptLoader,
+    private val roomAgentService: RoomAgentService,
 ) : Presenter<TimelineState> {
     private val tag = "TimelinePresenter"
 
@@ -263,6 +267,9 @@ class TimelinePresenter(
                 }
                 is TimelineEvent.EditPoll -> {
                     navigator.navigateToEditPoll(event.pollStartId)
+                }
+                is TimelineEvent.AskForAgent -> sessionCoroutineScope.launch {
+                    roomAgentService.askForAgent(room.roomId, event.choice)
                 }
                 is TimelineEvent.StopLiveLocationShare -> sessionCoroutineScope.launch {
                     liveLocationShareManager.stopShare(room.roomId)
@@ -500,6 +507,10 @@ class TimelinePresenter(
         val roomCallState = roomCallStatePresenter.present()
         val userEventPermissions by room.userEventPermissionsAsState()
         val renderReadReceipts by sessionPreferencesStore.isRenderReadReceiptsEnabled().collectAsState(initial = true)
+        // Leveragers: the agent chosen for the room.
+        val roomAgent by remember {
+            roomAgentService.roomAgent(room, snapshotFlow { timelineItems.any { (it as? TimelineItem.Virtual)?.model == TimelineItemRoomBeginningModel } })
+        }.collectAsState(initial = null)
         val timelineRoomInfo by remember(typingNotificationState, roomCallState, roomInfo, renderReadReceipts) {
             derivedStateOf {
                 TimelineRoomInfo(
@@ -513,6 +524,7 @@ class TimelinePresenter(
                     pinnedEventIds = roomInfo.pinnedEventIds,
                     typingNotificationState = typingNotificationState,
                     predecessorRoom = room.predecessorRoom(),
+                    roomAgent = roomAgent,
                 )
             }
         }

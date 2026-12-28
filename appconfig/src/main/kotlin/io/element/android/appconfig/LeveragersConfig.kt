@@ -310,4 +310,11 @@ object LeveragersConfig {
      * message of the latest exchange, and at the first message missed when coming back to the app.
      */
     const val READS_REPLIES_FROM_START = true
+
+    /**
+     * Whether creating a room asks which agent answers in it, as on Element Web and in the iOS app: the agents come from
+     * the list our server publishes in the space, the choice goes with the event that adds the room to the space, and the
+     * composer stays closed until the agent is in the room. Without that list, room creation is unchanged.
+     */
+    const val OFFERS_AGENT_CHOICE = true
 }

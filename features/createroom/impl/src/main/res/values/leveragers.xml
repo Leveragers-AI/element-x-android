@@ -7,4 +7,16 @@
     <string name="leveragers_create_room_no_space">"You don't have a space to create a room in. Contact us."</string>
     <string name="leveragers_create_room_spaces_not_loaded">"Your spaces couldn't be loaded."</string>
     <string name="leveragers_create_room_error_adding_to_space">"The room couldn't be added to its space, so it wasn't created. Try again."</string>
+    <!-- Room creation: which agent answers in the room. -->
+    <string name="leveragers_room_agent_room_name">"Room name"</string>
+    <string name="leveragers_room_agent_room_name_example">"E.g. January campaign"</string>
+    <string name="leveragers_room_agent_legend">"With which agent?"</string>
+    <string name="leveragers_room_agent_main_agent">"Main agent"</string>
+    <string name="leveragers_room_agent_search">"Search for an agent"</string>
+    <string name="leveragers_room_agent_no_match">"No agent with that name."</string>
+    <string name="leveragers_room_agent_create">"Create a new agent"</string>
+    <string name="leveragers_room_agent_create_detail">"%1$s asks you a few questions"</string>
+    <string name="leveragers_room_agent_create_instead">"Create a new agent instead"</string>
+    <string name="leveragers_room_agent_name_optional">"Optional: otherwise, the room takes the agent's name."</string>
+    <string name="leveragers_room_agent_unnamed_room">"New agent"</string>
 </resources>

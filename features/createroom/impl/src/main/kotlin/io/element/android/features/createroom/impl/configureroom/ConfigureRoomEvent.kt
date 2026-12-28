@@ -8,6 +8,7 @@
 
 package io.element.android.features.createroom.impl.configureroom
 
+import io.element.android.libraries.matrix.api.leveragers.AgentChoice
 import io.element.android.libraries.matrix.api.spaces.SpaceRoom
 import io.element.android.libraries.matrix.ui.media.AvatarAction
 
@@ -20,4 +21,10 @@ sealed interface ConfigureRoomEvent {
 
     // Leveragers: loads the spaces again, after they couldn't be loaded or none came.
     data object ReloadSpaces : ConfigureRoomEvent
+
+    // Leveragers: who answers in the room.
+    data class ChooseAgent(val choice: AgentChoice) : ConfigureRoomEvent
+
+    // Leveragers: with a single agent, creates the room of a new one at once.
+    data object CreateRoomForNewAgent : ConfigureRoomEvent
 }

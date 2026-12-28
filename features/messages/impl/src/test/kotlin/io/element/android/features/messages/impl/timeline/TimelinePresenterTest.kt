@@ -48,6 +48,9 @@ import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.core.ThreadId
 import io.element.android.libraries.matrix.api.core.UniqueId
 import io.element.android.libraries.matrix.api.core.asEventId
+import io.element.android.libraries.matrix.api.leveragers.AgentChoice
+import io.element.android.libraries.matrix.api.leveragers.RoomAgent
+import io.element.android.libraries.matrix.api.leveragers.RoomAgentService
 import io.element.android.libraries.matrix.api.room.MessageEventType
 import io.element.android.libraries.matrix.api.room.tombstone.PredecessorRoom
 import io.element.android.libraries.matrix.api.timeline.MatrixTimelineItem
@@ -66,6 +69,9 @@ import io.element.android.libraries.matrix.test.A_THREAD_ID_2
 import io.element.android.libraries.matrix.test.A_UNIQUE_ID
 import io.element.android.libraries.matrix.test.A_UNIQUE_ID_2
 import io.element.android.libraries.matrix.test.A_USER_ID
+import io.element.android.libraries.matrix.test.leveragers.FakeRoomAgentService
+import io.element.android.libraries.matrix.test.leveragers.aMainAgent
+import io.element.android.libraries.matrix.test.leveragers.anAgent
 import io.element.android.libraries.matrix.test.room.FakeBaseRoom
 import io.element.android.libraries.matrix.test.room.FakeJoinedRoom
 import io.element.android.libraries.matrix.test.room.aRoomInfo
@@ -2064,6 +2070,22 @@ class TimelinePresenterTest {
         canPinUnpin = canPinUnpin,
     )
 
+    @Test
+    fun `present - the agent of the room is followed, and asked for again`() = runTest {
+        val askForAgentResult = lambdaRecorder<RoomId, AgentChoice, Result<Unit>> { _, _ -> Result.success(Unit) }
+        val roomAgentService = FakeRoomAgentService(askForAgentResult = askForAgentResult)
+        createTimelinePresenter(roomAgentService = roomAgentService).test {
+            assertThat(awaitItem().timelineRoomInfo.roomAgent).isNull()
+            val missing = RoomAgent(RoomAgent.Status.Missing, anAgent(), isCreating = false, main = aMainAgent())
+            roomAgentService.roomAgentFlow.value = missing
+            val state = consumeItemsUntilPredicate { it.timelineRoomInfo.roomAgent == missing }.last()
+            state.eventSink(TimelineEvent.AskForAgent(AgentChoice.Existing("main")))
+            runCurrent()
+            askForAgentResult.assertions().isCalledOnce().with(value(A_ROOM_ID), value(AgentChoice.Existing("main")))
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
     private fun TestScope.createTimelinePresenter(
         timeline: Timeline = FakeTimeline(),
         room: FakeJoinedRoom = FakeJoinedRoom(
@@ -2094,6 +2116,7 @@ class TimelinePresenterTest {
         toastHelper: ToastHelper = FakeToastHelper(),
         appPreferencesStore: AppPreferencesStore = InMemoryAppPreferencesStore(),
         readReceiptLoader: ReadReceiptLoader = ReadReceiptLoader { null },
+        roomAgentService: RoomAgentService = FakeRoomAgentService(),
     ): TimelinePresenter {
         return TimelinePresenter(
             timelineItemsFactoryCreator = aTimelineItemsFactoryCreator(),
@@ -2125,6 +2148,7 @@ class TimelinePresenterTest {
             toastHelper = toastHelper,
             appPreferencesStore = appPreferencesStore,
             readReceiptLoader = readReceiptLoader,
+            roomAgentService = roomAgentService,
         )
     }
 }
