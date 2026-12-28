@@ -15,6 +15,8 @@ import timber.log.Timber
 /**
  * Leveragers: whether the person sees what their agents are doing, as the main one says it in their space.
  *
+ * @param me the person.
+ * @param server where their space is read.
  * @param spaceIds the spaces the person joined, empty when they aren't known yet.
  */
 internal class StepLineSwitch(
@@ -22,7 +24,7 @@ internal class StepLineSwitch(
     private val server: RoomAgentServer,
     private val spaceIds: suspend () -> List<RoomId>,
 ) {
-    private class Reading(val mainAgent: UserId?, val at: Long)
+    private data class Reading(val mainAgent: UserId?, val at: Long)
 
     private var last: Reading? = null
 

@@ -121,6 +121,7 @@ class PinnedMessagesListPresenter(
                         renderTypingNotifications = false,
                         typingMembers = persistentListOf(),
                         reserveSpace = false,
+                        agentBubble = null,
                     ),
                     predecessorRoom = room.predecessorRoom(),
                 )

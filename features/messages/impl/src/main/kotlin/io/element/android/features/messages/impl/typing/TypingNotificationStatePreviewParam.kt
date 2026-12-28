@@ -76,6 +76,7 @@ internal fun aTypingNotificationState(
     renderTypingNotifications = true,
     typingMembers = typingMembers.toImmutableList(),
     reserveSpace = reserveSpace,
+    agentBubble = null,
 )
 
 internal fun aTypingRoomMember(

@@ -35,6 +35,9 @@ import kotlin.time.Duration.Companion.minutes
  * Leveragers: what the agent of one room is doing, as our server says it to the devices that look at the room. All in
  * memory: the key and the sentences are never written on the device nor logged. Everything runs on the main thread.
  *
+ * @param roomId the room.
+ * @param me the person.
+ * @param link how its agent is told and heard.
  * @param scope the scope of the session, on the main thread.
  * @param isInForeground whether the app is on screen.
  * @param mainAgent the main agent of the person, when it says that they see what their agents are doing.
@@ -47,7 +50,7 @@ internal class RoomStepLines(
     isInForeground: Flow<Boolean>,
     private val mainAgent: suspend () -> UserId?,
 ) : StepLines {
-    private val mutableState = MutableStateFlow(StepLineState())
+    private val mutableState = MutableStateFlow(StepLineState.Unknown)
     override val state: StateFlow<StepLineState> = mutableState.asStateFlow()
 
     private val key = ByteArray(StepLineContract.KEY_SIZE).also { SecureRandom().nextBytes(it) }
@@ -171,7 +174,7 @@ internal class RoomStepLines(
      * them there, nothing tells which one answers.
      */
     private fun agentOf(mainAgent: UserId): UserId? =
-        memberIds.filter { it != me && StepLineAccounts.areAgentsOfOnePerson(it, mainAgent) }.singleOrNull()
+        memberIds.singleOrNull { it != me && StepLineAccounts.areAgentsOfOnePerson(it, mainAgent) }
 
     private fun isWithAgentOnly(agentId: UserId?) = agentId != null && memberIds.size == 2
 

@@ -15,6 +15,9 @@ import io.element.android.libraries.matrix.api.timeline.item.event.ProfileDetail
 /**
  * Leveragers: the agent of the room at work.
  *
+ * @property agentId the agent.
+ * @property agentProfile its name and its avatar, as above its messages.
+ * @property agentAvatar the avatar to show.
  * @property line what it is doing, `null` until it says it: the dots alone.
  * @property joinsLastMessage the agent wrote the last message: the next one joins it, without avatar nor name.
  */

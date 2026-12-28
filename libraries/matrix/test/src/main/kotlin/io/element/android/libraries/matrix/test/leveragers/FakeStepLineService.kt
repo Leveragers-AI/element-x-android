@@ -7,6 +7,7 @@
 
 package io.element.android.libraries.matrix.test.leveragers
 
+import io.element.android.libraries.matrix.api.core.UserId
 import io.element.android.libraries.matrix.api.leveragers.StepLineService
 import io.element.android.libraries.matrix.api.leveragers.StepLineState
 import io.element.android.libraries.matrix.api.leveragers.StepLines
@@ -20,7 +21,7 @@ class FakeStepLineService(
 }
 
 class FakeStepLines(
-    initialState: StepLineState = StepLineState(),
+    initialState: StepLineState = aStepLineState(),
 ) : StepLines {
     override val state = MutableStateFlow(initialState)
 
@@ -42,3 +43,15 @@ class FakeStepLines(
         workingSignals.add(isWorking)
     }
 }
+
+fun aStepLineState(
+    agentId: UserId? = null,
+    line: String? = null,
+    isWithAgentOnly: Boolean = false,
+    isAgentWorking: Boolean = false,
+) = StepLineState(
+    agentId = agentId,
+    line = line,
+    isWithAgentOnly = isWithAgentOnly,
+    isAgentWorking = isAgentWorking,
+)

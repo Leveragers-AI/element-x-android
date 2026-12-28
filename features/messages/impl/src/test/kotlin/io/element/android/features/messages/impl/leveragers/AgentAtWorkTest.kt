@@ -18,12 +18,12 @@ import io.element.android.features.messages.impl.typing.aTypingRoomMember
 import io.element.android.libraries.architecture.Presenter
 import io.element.android.libraries.matrix.api.core.UniqueId
 import io.element.android.libraries.matrix.api.core.UserId
-import io.element.android.libraries.matrix.api.leveragers.StepLineState
 import io.element.android.libraries.matrix.api.room.RoomMembersState
 import io.element.android.libraries.matrix.api.timeline.Timeline
 import io.element.android.libraries.matrix.test.A_THREAD_ID
 import io.element.android.libraries.matrix.test.leveragers.FakeStepLineService
 import io.element.android.libraries.matrix.test.leveragers.FakeStepLines
+import io.element.android.libraries.matrix.test.leveragers.aStepLineState
 import io.element.android.libraries.matrix.test.room.FakeJoinedRoom
 import io.element.android.libraries.matrix.test.room.aRoomMember
 import io.element.android.libraries.preferences.test.InMemorySessionPreferencesStore
@@ -65,7 +65,7 @@ class AgentAtWorkTest {
 
     @Test
     fun `what the agent is doing takes the place of the people typing`() = runTest {
-        stepLines.state.value = StepLineState(agentId = agentId, line = "Je relis le devis")
+        stepLines.state.value = aStepLineState(agentId = agentId, line = "Je relis le devis")
         createAgentAtWork().presenter().test {
             val state = awaitItem()
             assertThat(state.typingMembers).isEmpty()
@@ -77,29 +77,29 @@ class AgentAtWorkTest {
                 assertThat(joinsLastMessage).isFalse()
             }
             // Done: it goes at once, and the others who type are shown again.
-            stepLines.state.value = StepLineState(agentId = agentId)
+            stepLines.state.value = aStepLineState(agentId = agentId)
             assertThat(awaitItem()).isEqualTo(typingAgent.copy(reserveSpace = false))
         }
     }
 
     @Test
     fun `the dots alone have the place of the sentence to come, only alone with the agent`() = runTest {
-        stepLines.state.value = StepLineState(agentId = agentId, isAgentWorking = true)
+        stepLines.state.value = aStepLineState(agentId = agentId, isAgentWorking = true)
         createAgentAtWork().presenter().test {
             assertThat(awaitItem()).isEqualTo(typingAgent.copy(reserveSpace = false))
-            stepLines.state.value = StepLineState(agentId = agentId, isAgentWorking = true, isWithAgentOnly = true)
+            stepLines.state.value = aStepLineState(agentId = agentId, isAgentWorking = true, isWithAgentOnly = true)
             val state = awaitItem()
             assertThat(state.typingMembers).isEmpty()
             assertThat(state.agentBubble!!.line).isNull()
             // No other dots once the work is over, even if the typing signal lasts.
-            stepLines.state.value = StepLineState(agentId = agentId, isWithAgentOnly = true)
+            stepLines.state.value = aStepLineState(agentId = agentId, isWithAgentOnly = true)
             assertThat(awaitItem()).isEqualTo(aTypingNotificationState())
         }
     }
 
     @Test
     fun `below what the agent has just written, no dots alone, and a sentence that joins it`() = runTest {
-        stepLines.state.value = StepLineState(agentId = agentId, isAgentWorking = true, isWithAgentOnly = true)
+        stepLines.state.value = aStepLineState(agentId = agentId, isAgentWorking = true, isWithAgentOnly = true)
         val agentAtWork = createAgentAtWork()
         agentAtWork.onTimelineItems(listOf(aTypingItem(), aMessage(sentMillis = NOW - 1000)))
         agentAtWork.presenter().test {
@@ -115,7 +115,7 @@ class AgentAtWorkTest {
 
     @Test
     fun `the message of the agent takes the place of its sentence`() = runTest {
-        stepLines.state.value = StepLineState(agentId = agentId, line = "Je relis le devis")
+        stepLines.state.value = aStepLineState(agentId = agentId, line = "Je relis le devis")
         val agentAtWork = createAgentAtWork()
         agentAtWork.presenter().test {
             awaitItem()
@@ -156,7 +156,7 @@ class AgentAtWorkTest {
 
     @Test
     fun `nothing is followed in a thread, nor when the people typing are hidden`() = runTest {
-        stepLines.state.value = StepLineState(agentId = agentId, line = "Je relis le devis")
+        stepLines.state.value = aStepLineState(agentId = agentId, line = "Je relis le devis")
         createAgentAtWork().presenter(Timeline.Mode.Thread(A_THREAD_ID)).test {
             assertThat(awaitItem()).isSameInstanceAs(typingAgent)
         }

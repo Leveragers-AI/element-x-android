@@ -31,7 +31,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -190,12 +189,16 @@ private fun AgentSentences(line: String?) {
 }
 
 @Composable
-private fun InfiniteTransition.animatePhase(periodMillis: Int): State<Float> = animateFloat(
-    initialValue = 0f,
-    targetValue = 1f,
-    animationSpec = infiniteRepeatable(tween(periodMillis, easing = LinearEasing), RepeatMode.Restart),
-    label = "phase",
-)
+private fun InfiniteTransition.animatePhase(periodMillis: Int): () -> Float {
+    val phase = animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(periodMillis, easing = LinearEasing), RepeatMode.Restart),
+        label = "phase",
+    )
+    // Read while drawing only: the sentence isn't composed again at each frame.
+    return remember(phase) { { phase.value } }
+}
 
 /**
  * The dots end the sentence, on its line: they are drawn in a room of the text that never leaves the last word. They keep moving when the
@@ -206,7 +209,7 @@ private fun InfiniteTransition.animatePhase(periodMillis: Int): State<Float> = a
  * @param light how far the light is over the sentence, `null` when the animations are turned off.
  */
 @Composable
-private fun AgentSentence(line: String?, dots: State<Float>?, light: State<Float>?) {
+private fun AgentSentence(line: String?, dots: (() -> Float)?, light: (() -> Float)?) {
     val layout = remember { mutableStateOf<TextLayoutResult?>(null) }
     val textColor = ElementTheme.colors.textSecondary
     val lightColor = ElementTheme.colors.textPrimary
@@ -223,13 +226,13 @@ private fun AgentSentence(line: String?, dots: State<Float>?, light: State<Float
             .padding(horizontal = 14.dp, vertical = 10.dp)
             .drawWithContent {
                 drawContent()
-                layout.value?.let { drawDots(it, dots?.value, lightColor, isAlone = line == null) }
+                layout.value?.let { drawDots(it, dots?.invoke(), lightColor, isAlone = line == null) }
             }
             // Only what the sentence covers takes the light.
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
             .drawWithContent {
                 drawContent()
-                light?.value?.let { drawLight(it, textColor, lightColor) }
+                light?.invoke()?.let { drawLight(it, textColor, lightColor) }
             },
         style = ElementTheme.typography.fontBodyLgRegular,
         color = textColor,

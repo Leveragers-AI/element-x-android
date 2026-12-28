@@ -50,8 +50,13 @@ interface StepLines {
  */
 @Immutable
 data class StepLineState(
-    val agentId: UserId? = null,
-    val line: String? = null,
-    val isWithAgentOnly: Boolean = false,
-    val isAgentWorking: Boolean = false,
-)
+    val agentId: UserId?,
+    val line: String?,
+    val isWithAgentOnly: Boolean,
+    val isAgentWorking: Boolean,
+) {
+    companion object {
+        /** Before anything is known, and for whoever isn't shown anything. */
+        val Unknown = StepLineState(agentId = null, line = null, isWithAgentOnly = false, isAgentWorking = false)
+    }
+}

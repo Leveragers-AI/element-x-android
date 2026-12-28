@@ -238,7 +238,7 @@ class RoomStepLinesTest {
         runCurrent()
         assertThat(link.told.count { !it }).isEqualTo(1)
         assertThat(link.told.last()).isFalse()
-        assertThat(lines.state.value).isEqualTo(StepLineState())
+        assertThat(lines.state.value).isEqualTo(StepLineState.Unknown)
         val count = link.told.size
         advanceTimeBy(5.minutes)
         assertThat(link.told).hasSize(count)
