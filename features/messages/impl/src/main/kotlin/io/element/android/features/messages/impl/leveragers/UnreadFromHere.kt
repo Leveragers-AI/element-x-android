@@ -93,6 +93,11 @@ class UnreadFromHere(
         return eventId
     }
 
+    /** The user asked for another message meanwhile (a search result), which wins. */
+    fun skipEventToOpen() {
+        hasOpenedOnEvent = true
+    }
+
     /** Marks the room as unread from this message, which becomes the first unread one. */
     suspend fun mark(eventId: EventId): Result<Unit> {
         // Set before the request, so that no receipt clears the mark once it's there.

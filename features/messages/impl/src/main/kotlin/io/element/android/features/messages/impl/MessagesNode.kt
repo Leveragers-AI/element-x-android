@@ -156,6 +156,7 @@ class MessagesNode(
     private var eventToFocus by mutableStateOf<EventId?>(null)
 
     fun focusOnEvent(eventId: EventId) {
+        unreadFromHere.skipEventToOpen()
         eventToFocus = eventId
     }
 

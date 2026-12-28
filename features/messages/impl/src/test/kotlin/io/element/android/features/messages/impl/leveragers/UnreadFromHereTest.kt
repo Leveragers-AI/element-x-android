@@ -69,6 +69,18 @@ class UnreadFromHereTest {
     }
 
     @Test
+    fun `a message asked for during the reading wins`() = runTest {
+        val reading = CompletableDeferred<EventId?>()
+        val sut = anUnreadFromHere(aRoom(), FakeUnreadFromStore(readResult = { reading.await() }))
+        val eventToOpen = async { sut.eventToOpen(requestedEventId = null) }
+        runCurrent()
+        sut.skipEventToOpen()
+        reading.complete(AN_EVENT_ID)
+        assertThat(eventToOpen.await()).isNull()
+        assertThat(sut.firstUnreadEventId.value).isEqualTo(AN_EVENT_ID)
+    }
+
+    @Test
     fun `the room opens normally after 5 seconds without an answer`() = runTest {
         val room = aRoom()
         val sut = anUnreadFromHere(room, FakeUnreadFromStore(readResult = { awaitCancellation() }))
