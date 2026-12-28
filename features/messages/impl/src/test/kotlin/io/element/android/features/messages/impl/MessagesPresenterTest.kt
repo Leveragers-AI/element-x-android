@@ -1573,6 +1573,34 @@ class MessagesPresenterTest {
     }
 
     @Test
+    fun `present - leaving from the side panel reads what was there when it opened`() = runTest {
+        val markAsFullyRead = lambdaRecorder<RoomId, EventId, Unit> { _, _ -> }
+        var latestEventId = AN_EVENT_ID
+        val presenter = createMessagesPresenter(
+            timeline = FakeTimeline(getLatestEventIdResult = { Result.success(latestEventId) }),
+            markAsFullyRead = FakeMarkAsFullyRead(markAsFullyRead),
+        )
+        presenter.testWithLifecycleOwner {
+            val initialState = awaitItem()
+            // Nothing covers the conversation
+            initialState.eventSink(MessagesEvent.LeaveFromSidePanel)
+            runCurrent()
+            markAsFullyRead.assertions().isNeverCalled()
+
+            initialState.eventSink(MessagesEvent.SidePanelChanged(isOpen = true))
+            runCurrent()
+            latestEventId = AN_EVENT_ID_2
+            // Back from another screen, the panel is still open
+            initialState.eventSink(MessagesEvent.SidePanelChanged(isOpen = true))
+            runCurrent()
+            initialState.eventSink(MessagesEvent.LeaveFromSidePanel)
+            runCurrent()
+            markAsFullyRead.assertions().isCalledOnce().with(any(), value(AN_EVENT_ID))
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun `present - handle MarkAsFullyReadAndExit still navigates up if marking as read fails`() = runTest {
         val markAsFullyReadUseCase = FakeMarkAsFullyRead { _, _ -> error("boom") }
         val closeLambda = lambdaRecorder<Unit> {}

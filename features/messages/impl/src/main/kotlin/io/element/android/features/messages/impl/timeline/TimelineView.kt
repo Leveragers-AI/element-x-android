@@ -118,6 +118,7 @@ import io.element.android.features.messages.impl.timeline.protection.TimelinePro
 import io.element.android.features.messages.impl.timeline.protection.aTimelineProtectionState
 import io.element.android.libraries.designsystem.atomic.atoms.UnreadIndicatorAtom
 import io.element.android.libraries.designsystem.components.dialogs.AlertDialog
+import io.element.android.libraries.designsystem.leveragers.LocalSidePanel
 import io.element.android.libraries.designsystem.preview.ElementPreview
 import io.element.android.libraries.designsystem.preview.PreviewsDayNight
 import io.element.android.libraries.designsystem.theme.components.Icon
@@ -171,8 +172,12 @@ fun TimelineView(
         state.eventSink(TimelineEvent.ClearFocusRequestState)
     }
 
+    val sidePanel = LocalSidePanel.current
+
     fun onScrollFinishAt(firstVisibleIndex: Int) {
-        state.eventSink(TimelineEvent.OnScrollFinished(firstVisibleIndex))
+        // Leveragers: read now, as Compose keeps the first reference to this function.
+        val isCovered = sidePanel?.isOpen == true
+        state.eventSink(TimelineEvent.OnScrollFinished(firstVisibleIndex, isSeen = !isCovered))
     }
 
     fun onFocusEventRender() {
@@ -649,7 +654,9 @@ private fun BoxScope.TimelineScrollHelper(
         }
     }
 
-    LaunchedEffect(isScrollFinished, hasAnyEvent, replyReading.isAwaitingUnread, replyReading.isAwaitingFocus, replyReading.placements) {
+    // Leveragers: what arrived behind the side panel is read once it closes.
+    val isCovered = LocalSidePanel.current?.isOpen == true
+    LaunchedEffect(isScrollFinished, hasAnyEvent, isCovered, replyReading.isAwaitingUnread, replyReading.isAwaitingFocus, replyReading.placements) {
         if (isScrollFinished && hasAnyEvent) {
             // Notify the parent composable about the first visible item index when scrolling finishes
             reportScrollFinishedAt(lazyListState.firstVisibleItemIndex)

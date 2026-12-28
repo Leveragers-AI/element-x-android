@@ -20,7 +20,11 @@ import io.element.android.libraries.matrix.ui.media.contentvalidation.ContentVal
 import kotlin.time.Duration
 
 sealed interface TimelineEvent {
-    data class OnScrollFinished(val firstIndex: Int) : TimelineEvent
+    /**
+     * @property firstIndex the index of the first visible item.
+     * @property isSeen Leveragers: false behind the side panel, where nothing is read.
+     */
+    data class OnScrollFinished(val firstIndex: Int, val isSeen: Boolean = true) : TimelineEvent
     data class FocusOnEvent(val eventId: EventId, val debounce: Duration = Duration.ZERO) : TimelineEvent
     data object ClearFocusRequestState : TimelineEvent
     data object OnFocusEventRender : TimelineEvent

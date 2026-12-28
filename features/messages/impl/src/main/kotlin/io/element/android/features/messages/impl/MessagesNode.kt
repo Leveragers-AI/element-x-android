@@ -14,9 +14,11 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -54,6 +56,7 @@ import io.element.android.libraries.androidutils.system.toast
 import io.element.android.libraries.architecture.NodeInputs
 import io.element.android.libraries.architecture.callback
 import io.element.android.libraries.architecture.inputs
+import io.element.android.libraries.designsystem.leveragers.LocalSidePanel
 import io.element.android.libraries.designsystem.utils.OnLifecycleEvent
 import io.element.android.libraries.di.RoomScope
 import io.element.android.libraries.di.annotations.ApplicationContext
@@ -377,6 +380,22 @@ class MessagesNode(
                 },
                 modifier = Modifier,
             )
+
+            // Leveragers: what arrives behind the side panel isn't read, even when another room is opened from there.
+            val sidePanel = LocalSidePanel.current
+            if (sidePanel != null) {
+                val eventSink by rememberUpdatedState(state.eventSink)
+                LaunchedEffect(sidePanel.isOpen) {
+                    eventSink(MessagesEvent.SidePanelChanged(sidePanel.isOpen))
+                }
+                DisposableEffect(sidePanel) {
+                    val onLeave = { eventSink(MessagesEvent.LeaveFromSidePanel) }
+                    sidePanel.onLeaveConversation = onLeave
+                    onDispose {
+                        if (sidePanel.onLeaveConversation === onLeave) sidePanel.onLeaveConversation = null
+                    }
+                }
+            }
 
             var focusedEventId by rememberSaveable {
                 mutableStateOf(inputs.focusedEventId)

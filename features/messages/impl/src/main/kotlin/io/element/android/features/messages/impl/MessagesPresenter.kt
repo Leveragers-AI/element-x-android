@@ -89,6 +89,7 @@ import io.element.android.libraries.di.annotations.SessionCoroutineScope
 import io.element.android.libraries.emoji.api.recentemojis.AddRecentEmoji
 import io.element.android.libraries.featureflag.api.FeatureFlagService
 import io.element.android.libraries.featureflag.api.FeatureFlags
+import io.element.android.libraries.matrix.api.core.EventId
 import io.element.android.libraries.matrix.api.core.toThreadId
 import io.element.android.libraries.matrix.api.encryption.EncryptionService
 import io.element.android.libraries.matrix.api.encryption.identity.IdentityState
@@ -169,6 +170,9 @@ class MessagesPresenter(
     )
 
     private val markingAsReadAndExiting = AtomicBoolean(false)
+
+    /** Leveragers: the last event there was when the side panel covered the conversation, null when nothing covers it. */
+    private var lastSeenEventId: EventId? = null
 
     @Composable
     override fun present(): MessagesState {
@@ -321,6 +325,16 @@ class MessagesPresenter(
                 }
                 MessagesEvent.ShowLiveLocationShare -> {
                     navigator.navigateToCurrentLiveLocation()
+                }
+                is MessagesEvent.SidePanelChanged -> coroutineScope.launch {
+                    lastSeenEventId = if (event.isOpen) lastSeenEventId ?: room.liveTimeline.getLatestEventId().getOrNull() else null
+                }
+                MessagesEvent.LeaveFromSidePanel -> sessionCoroutineScope.launch {
+                    val eventId = lastSeenEventId ?: return@launch
+                    // A receipt would clear the unread mark.
+                    if (unreadFromHere.leave()) {
+                        markAsFullyRead(room.roomId, eventId)
+                    }
                 }
                 is MessagesEvent.MarkAsFullyReadAndExit -> if (!markingAsReadAndExiting.getAndSet(true)) {
                     coroutineScope.launch {

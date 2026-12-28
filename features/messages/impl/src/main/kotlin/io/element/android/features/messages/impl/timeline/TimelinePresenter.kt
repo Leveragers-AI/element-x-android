@@ -246,6 +246,7 @@ class TimelinePresenter(
                         if (event.firstIndex <= newestIndex) {
                             newEventState.value = NewEventState.None
                         }
+                        if (!event.isSeen) return
                         Timber.tag(tag).d("## sendReadReceiptIfNeeded firstVisibleIndex: ${event.firstIndex}")
                         sessionCoroutineScope.launch {
                             // Leveragers: a receipt would clear the unread mark.

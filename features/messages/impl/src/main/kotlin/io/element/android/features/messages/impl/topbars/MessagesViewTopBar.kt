@@ -52,6 +52,8 @@ import io.element.android.libraries.designsystem.components.avatar.AvatarSize
 import io.element.android.libraries.designsystem.components.avatar.AvatarType
 import io.element.android.libraries.designsystem.components.avatar.anAvatarData
 import io.element.android.libraries.designsystem.components.button.BackButton
+import io.element.android.libraries.designsystem.leveragers.SidePanel
+import io.element.android.libraries.designsystem.leveragers.SidePanelButton
 import io.element.android.libraries.designsystem.preview.ElementPreview
 import io.element.android.libraries.designsystem.preview.PreviewsDayNight
 import io.element.android.libraries.designsystem.preview.ROOM_NAME
@@ -82,6 +84,7 @@ internal fun MessagesViewTopBar(
     onRoomDetailsClick: () -> Unit,
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier,
+    sidePanel: SidePanel? = null,
     menuActions: @Composable RowScope.() -> Unit,
 ) {
     if (LeveragersConfig.HAS_SOFTER_ROOM_SCREEN) {
@@ -92,6 +95,7 @@ internal fun MessagesViewTopBar(
             heroes = heroes,
             onRoomDetailsClick = onRoomDetailsClick,
             onBackClick = onBackClick,
+            sidePanel = sidePanel,
             modifier = modifier,
             menuActions = menuActions,
         )
@@ -182,6 +186,7 @@ private fun LeveragersMessagesViewTopBar(
     heroes: ImmutableList<AvatarData>,
     onRoomDetailsClick: () -> Unit,
     onBackClick: () -> Unit,
+    sidePanel: SidePanel?,
     modifier: Modifier = Modifier,
     menuActions: @Composable RowScope.() -> Unit,
 ) {
@@ -192,7 +197,11 @@ private fun LeveragersMessagesViewTopBar(
             scrolledContainerColor = ElementTheme.colors.bgCanvasDefault,
         ),
         navigationIcon = {
-            BackButton(onClick = onBackClick)
+            if (sidePanel != null) {
+                SidePanelButton(showsUnreadDot = sidePanel.showsUnreadDot, onClick = sidePanel::open)
+            } else {
+                BackButton(onClick = onBackClick)
+            }
         },
         title = {
             Row(

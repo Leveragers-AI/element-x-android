@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -75,58 +77,99 @@ fun LeveragersHomeTopBar(
             containerColor = Color.Transparent,
             scrolledContainerColor = Color.Transparent,
         ),
-        title = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Image(
-                    painter = painterResource(DesignSystemR.drawable.leveragers_logo),
-                    contentDescription = null,
-                    modifier = Modifier
-                        .size(26.dp)
-                        .clip(RoundedCornerShape(7.dp)),
-                )
-                Spacer(Modifier.width(10.dp))
-                Row(
-                    modifier = Modifier.semantics(mergeDescendants = true) { heading() },
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    // The same sizes as Voice's header.
-                    Text(
-                        text = ApplicationConfig.PRODUCTION_APPLICATION_NAME,
-                        style = leveragersDisplayTextStyle(fontSize = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp),
-                        color = ElementTheme.colors.textPrimary,
-                        modifier = Modifier.alignByBaseline(),
-                    )
-                    Text(
-                        text = stringResource(R.string.screen_roomlist_brand_tagline),
-                        style = leveragersDisplayTextStyle(fontSize = 13.sp, fontWeight = FontWeight.Normal),
-                        color = ElementTheme.colors.textSecondary,
-                        modifier = Modifier.alignByBaseline(),
-                    )
-                }
-            }
-        },
+        title = { LeveragersHomeBrand() },
         actions = {
-            // The same settings icon as Element Web.
-            RoundHeaderButton(
-                imageVector = CompoundIcons.SettingsSolid(),
-                contentDescription = stringResource(CommonStrings.common_settings),
-                backgroundColor = ElementTheme.colors.bgSubtleSecondary,
-                iconTint = ElementTheme.colors.iconPrimary,
-                iconSize = 20.dp,
-                onClick = onOpenSettings,
-            )
+            SettingsButton(onClick = onOpenSettings)
             Spacer(Modifier.width(8.dp))
-            RoundHeaderButton(
-                imageVector = CompoundIcons.Plus(),
-                contentDescription = stringResource(CommonStrings.action_start_chat),
-                backgroundColor = ElementTheme.colors.bgActionPrimaryRest,
-                iconTint = ElementTheme.colors.iconOnSolidPrimary,
-                iconSize = 24.dp,
-                onClick = onStartChatClick,
-            )
+            StartChatButton(onClick = onStartChatClick)
             Spacer(Modifier.width(12.dp))
         },
         windowInsets = WindowInsets(left = 4.dp),
+    )
+}
+
+/** Leveragers: the logo next to the app name and its signature. */
+@Composable
+internal fun LeveragersHomeBrand(modifier: Modifier = Modifier) {
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+        Image(
+            painter = painterResource(DesignSystemR.drawable.leveragers_logo),
+            contentDescription = null,
+            modifier = Modifier
+                .size(26.dp)
+                .clip(RoundedCornerShape(7.dp)),
+        )
+        Spacer(Modifier.width(10.dp))
+        Row(
+            modifier = Modifier.semantics(mergeDescendants = true) { heading() },
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            // The same sizes as Voice's header.
+            Text(
+                text = ApplicationConfig.PRODUCTION_APPLICATION_NAME,
+                style = leveragersDisplayTextStyle(fontSize = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp),
+                color = ElementTheme.colors.textPrimary,
+                modifier = Modifier.alignByBaseline(),
+            )
+            Text(
+                text = stringResource(R.string.screen_roomlist_brand_tagline),
+                style = leveragersDisplayTextStyle(fontSize = 13.sp, fontWeight = FontWeight.Normal),
+                color = ElementTheme.colors.textSecondary,
+                modifier = Modifier.alignByBaseline(),
+            )
+        }
+    }
+}
+
+/**
+ * Leveragers: the actions of the room list around its search, within reach of the thumb. On phones, where the room list is a panel, they
+ * take the place of the header: the brand scrolls with the rooms.
+ */
+@Composable
+fun LeveragersHomeBottomBar(
+    onOpenSettings: () -> Unit,
+    onSearchClick: () -> Unit,
+    onStartChatClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SettingsButton(onClick = onOpenSettings, size = 48.dp)
+        LeveragersHomeSearchField(onClick = onSearchClick, modifier = Modifier.weight(1f))
+        StartChatButton(onClick = onStartChatClick, size = 48.dp)
+    }
+}
+
+@Composable
+private fun SettingsButton(onClick: () -> Unit, size: Dp = 40.dp) {
+    // The same settings icon as Element Web.
+    RoundHeaderButton(
+        imageVector = CompoundIcons.SettingsSolid(),
+        contentDescription = stringResource(CommonStrings.common_settings),
+        backgroundColor = ElementTheme.colors.bgSubtleSecondary,
+        iconTint = ElementTheme.colors.iconPrimary,
+        size = size,
+        iconSize = 20.dp,
+        onClick = onClick,
+    )
+}
+
+@Composable
+private fun StartChatButton(onClick: () -> Unit, size: Dp = 40.dp) {
+    RoundHeaderButton(
+        imageVector = CompoundIcons.Plus(),
+        contentDescription = stringResource(CommonStrings.action_start_chat),
+        backgroundColor = ElementTheme.colors.bgActionPrimaryRest,
+        iconTint = ElementTheme.colors.iconOnSolidPrimary,
+        size = size,
+        iconSize = 24.dp,
+        onClick = onClick,
     )
 }
 
@@ -136,13 +179,14 @@ private fun RoundHeaderButton(
     contentDescription: String,
     backgroundColor: Color,
     iconTint: Color,
+    size: Dp,
     iconSize: Dp,
     onClick: () -> Unit,
 ) {
     IconButton(
         onClick = onClick,
         modifier = Modifier
-            .size(40.dp)
+            .size(size)
             .clip(CircleShape)
             .background(backgroundColor),
     ) {
@@ -160,6 +204,16 @@ private fun RoundHeaderButton(
 internal fun LeveragersHomeTopBarPreview() = ElementPreview {
     LeveragersHomeTopBar(
         onOpenSettings = {},
+        onStartChatClick = {},
+    )
+}
+
+@PreviewsDayNight
+@Composable
+internal fun LeveragersHomeBottomBarPreview() = ElementPreview {
+    LeveragersHomeBottomBar(
+        onOpenSettings = {},
+        onSearchClick = {},
         onStartChatClick = {},
     )
 }

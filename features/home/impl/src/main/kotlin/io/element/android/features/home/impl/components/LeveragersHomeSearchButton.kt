@@ -37,10 +37,21 @@ fun LeveragersHomeSearchButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(
+    LeveragersHomeSearchField(
+        onClick = onClick,
         modifier = modifier
             .navigationBarsPadding()
-            .padding(horizontal = 16.dp)
+            .padding(horizontal = 16.dp),
+    )
+}
+
+@Composable
+internal fun LeveragersHomeSearchField(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
             .clip(RoundedCornerShape(24.dp))
             .background(ElementTheme.colors.bgSubtleSecondary)
             .clickable(onClick = onClick)

@@ -121,6 +121,8 @@ import io.element.android.libraries.designsystem.components.ExpandableBottomShee
 import io.element.android.libraries.designsystem.components.dialogs.ConfirmationDialog
 import io.element.android.libraries.designsystem.components.dialogs.TextFieldDialog
 import io.element.android.libraries.designsystem.components.rememberExpandableBottomSheetLayoutState
+import io.element.android.libraries.designsystem.leveragers.LocalSidePanel
+import io.element.android.libraries.designsystem.leveragers.opensSidePanelOnSwipe
 import io.element.android.libraries.designsystem.preview.ElementPreview
 import io.element.android.libraries.designsystem.preview.PreviewsDayNight
 import io.element.android.libraries.designsystem.text.toAnnotatedString
@@ -254,6 +256,9 @@ fun MessagesView(
         state.customReactionState.eventSink(CustomReactionEvent.ShowCustomReactionSheet(event))
     }
 
+    // Leveragers: the messages open the side panel of the rooms, a thread goes back to its conversation.
+    val sidePanel = LocalSidePanel.current.takeIf { state.timelineState.timelineMode !is Timeline.Mode.Thread }
+
     val expandableState = rememberExpandableBottomSheetLayoutState()
     val imeInsets = WindowInsets.ime
     // Read unconditionally: a composable call inside the short-circuit expression below adds a composition group only while the picker
@@ -320,6 +325,7 @@ fun MessagesView(
                                 sharedHistoryIcon = state.topBarSharedHistoryIcon,
                                 dmUserStatus = state.dmUserStatus,
                                 onBackClick = { hidingKeyboard { onBackClick() } },
+                                sidePanel = sidePanel,
                                 onRoomDetailsClick = { hidingKeyboard { onRoomDetailsClick() } },
                                 menuActions = {
                                     MessagesMenuActions(
@@ -338,6 +344,7 @@ fun MessagesView(
                         modifier = Modifier
                             .padding(padding)
                             .consumeWindowInsets(padding)
+                            .opensSidePanelOnSwipe(sidePanel.takeIf { !state.timelineState.isSelectionModeActive })
                     ) {
                         MessagesViewContent(
                             state = state,

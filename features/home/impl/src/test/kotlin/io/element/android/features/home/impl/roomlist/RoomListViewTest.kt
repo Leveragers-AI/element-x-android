@@ -11,6 +11,7 @@
 package io.element.android.features.home.impl.roomlist
 
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.AndroidComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.longClick
@@ -19,6 +20,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.v2.runAndroidComposeUiTest
+import io.element.android.appconfig.ApplicationConfig
 import io.element.android.features.home.impl.HomeEvent
 import io.element.android.features.home.impl.HomeView
 import io.element.android.features.home.impl.R
@@ -26,6 +28,11 @@ import io.element.android.features.home.impl.aHomeState
 import io.element.android.features.home.impl.components.RoomListMenuAction
 import io.element.android.features.home.impl.model.RoomListRoomSummary
 import io.element.android.features.home.impl.model.RoomSummaryDisplayType
+import io.element.android.features.home.impl.search.GlobalSearchEvent
+import io.element.android.features.home.impl.search.GlobalSearchTarget
+import io.element.android.features.home.impl.search.aGlobalSearchState
+import io.element.android.libraries.designsystem.leveragers.LocalSidePanel
+import io.element.android.libraries.designsystem.leveragers.SidePanel
 import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.ui.strings.CommonStrings
 import io.element.android.tests.testutils.EnsureNeverCalled
@@ -57,6 +64,51 @@ class RoomListViewTest : RobolectricTest() {
                 RoomListEvent.UpdateVisibleRange(0..4),
             )
         )
+    }
+
+    @Test
+    fun `on phones the brand scrolls with the rooms and the actions still work`() = runAndroidComposeUiTest {
+        val eventsRecorder = EventsRecorder<GlobalSearchEvent>()
+        ensureCalledOnce { onSettingsClick ->
+            setRoomListView(
+                state = aRoomListState(globalSearchState = aGlobalSearchState(eventSink = eventsRecorder)),
+                onSettingsClick = onSettingsClick,
+                sidePanel = SidePanel(),
+            )
+            onNodeWithText(ApplicationConfig.PRODUCTION_APPLICATION_NAME).assertExists()
+            onNodeWithContentDescription(activity!!.getString(CommonStrings.common_settings)).performClick()
+        }
+        onNodeWithText(activity!!.getString(CommonStrings.action_search)).performClick()
+        eventsRecorder.assertSingle(GlobalSearchEvent.ToggleSearchVisibility)
+    }
+
+    @Test
+    fun `closing the side panel ends the search of a room`() {
+        closeSidePanelWhileSearching(GlobalSearchTarget.ROOMS) { it.assertSingle(GlobalSearchEvent.ToggleSearchVisibility) }
+    }
+
+    @Test
+    fun `closing the side panel keeps the found messages`() {
+        closeSidePanelWhileSearching(GlobalSearchTarget.MESSAGES) { it.assertEmpty() }
+    }
+
+    private fun closeSidePanelWhileSearching(
+        target: GlobalSearchTarget,
+        check: (EventsRecorder<GlobalSearchEvent>) -> Unit,
+    ) = runAndroidComposeUiTest {
+        val eventsRecorder = EventsRecorder<GlobalSearchEvent>()
+        val sidePanel = SidePanel().apply { open() }
+        setRoomListView(
+            state = aRoomListState(
+                globalSearchState = aGlobalSearchState(isSearchActive = true, currentTarget = target, eventSink = eventsRecorder),
+            ),
+            sidePanel = sidePanel,
+        )
+        waitForIdle()
+        eventsRecorder.clear()
+        sidePanel.close()
+        waitForIdle()
+        check(eventsRecorder)
     }
 
     @Test
@@ -320,28 +372,31 @@ private fun AndroidComposeUiTest<ComponentActivity>.setRoomListView(
     onAddAccountClick: () -> Unit = EnsureNeverCalled(),
     showMultiAccountAnnouncement: Boolean = false,
     homeEventSink: (HomeEvent) -> Unit = {},
+    sidePanel: SidePanel? = null,
 ) {
     setSafeContent {
-        HomeView(
-            homeState = aHomeState(
-                roomListState = state,
-                showMultiAccountAnnouncement = showMultiAccountAnnouncement,
-                eventSink = homeEventSink,
-            ),
-            onRoomClick = { roomId, _ -> onRoomClick(roomId) },
-            onSettingsClick = onSettingsClick,
-            onAddAccountClick = onAddAccountClick,
-            onSwitchToAccount = EnsureNeverCalledWithParam(),
-            onSetUpRecoveryClick = onSetUpRecoveryClick,
-            onConfirmRecoveryKeyClick = onConfirmRecoveryKeyClick,
-            onStartChatClick = onCreateRoomClick,
-            onCreateSpaceClick = onCreateSpaceClick,
-            onRoomSettingsClick = onRoomSettingsClick,
-            onMenuActionClick = onMenuActionClick,
-            onDeclineInviteAndBlockUser = onDeclineInviteAndBlockUser,
-            onReportRoomClick = onReportRoomClick,
-            acceptDeclineInviteView = {},
-            leaveRoomView = {},
-        )
+        CompositionLocalProvider(LocalSidePanel provides sidePanel) {
+            HomeView(
+                homeState = aHomeState(
+                    roomListState = state,
+                    showMultiAccountAnnouncement = showMultiAccountAnnouncement,
+                    eventSink = homeEventSink,
+                ),
+                onRoomClick = { roomId, _ -> onRoomClick(roomId) },
+                onSettingsClick = onSettingsClick,
+                onAddAccountClick = onAddAccountClick,
+                onSwitchToAccount = EnsureNeverCalledWithParam(),
+                onSetUpRecoveryClick = onSetUpRecoveryClick,
+                onConfirmRecoveryKeyClick = onConfirmRecoveryKeyClick,
+                onStartChatClick = onCreateRoomClick,
+                onCreateSpaceClick = onCreateSpaceClick,
+                onRoomSettingsClick = onRoomSettingsClick,
+                onMenuActionClick = onMenuActionClick,
+                onDeclineInviteAndBlockUser = onDeclineInviteAndBlockUser,
+                onReportRoomClick = onReportRoomClick,
+                acceptDeclineInviteView = {},
+                leaveRoomView = {},
+            )
+        }
     }
 }

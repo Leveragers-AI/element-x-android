@@ -12,6 +12,7 @@ import android.os.Parcelable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -40,6 +41,9 @@ import com.bumble.appyx.navmodel.backstack.operation.singleTop
 import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedInject
 import io.element.android.annotations.ContributesNode
+import io.element.android.appnav.leveragers.SidePanelBackstackView
+import io.element.android.appnav.leveragers.followConversation
+import io.element.android.appnav.leveragers.hasSidePanel
 import io.element.android.appnav.loggedin.LoggedInNode
 import io.element.android.appnav.loggedin.MediaPreviewConfigMigration
 import io.element.android.appnav.loggedin.SendQueues
@@ -77,6 +81,7 @@ import io.element.android.libraries.architecture.createNode
 import io.element.android.libraries.architecture.waitForChildAttached
 import io.element.android.libraries.architecture.waitForNavTargetAttached
 import io.element.android.libraries.core.meta.BuildMeta
+import io.element.android.libraries.designsystem.leveragers.SidePanel
 import io.element.android.libraries.designsystem.theme.ElementThemeApp
 import io.element.android.libraries.designsystem.utils.snackbar.SnackbarDispatcher
 import io.element.android.libraries.di.SessionScope
@@ -179,6 +184,9 @@ class LoggedInFlowNode(
     private val callback: Callback = callback()
     private val loggedInFlowProcessor = loggedInEventProcessorFactory.create(snackbarDispatcher)
 
+    /** Leveragers: the room list beside the conversation. */
+    private val sidePanel = SidePanel()
+
     /**
      * Display the incoming verification request, the app is expected to be in foreground.
      */
@@ -239,6 +247,9 @@ class LoggedInFlowNode(
             }
         )
         setupSendingQueue()
+        lifecycleScope.launch {
+            sidePanel.followConversation(backstack.elements, matrixClient.roomListService.allRooms.summaries)
+        }
     }
 
     private fun setupSendingQueue() {
@@ -318,11 +329,17 @@ class LoggedInFlowNode(
             NavTarget.Home -> {
                 val callback = object : HomeEntryPoint.Callback {
                     override fun navigateToRoom(roomId: RoomId, eventId: EventId?, joinedRoom: JoinedRoom?) {
+                        // Leveragers: the conversation is already there, next to the panel.
+                        if (sidePanel.isOpen && eventId == null && sidePanel.currentRoomId == roomId.value) {
+                            sidePanel.close()
+                            return
+                        }
                         lifecycleScope.launch {
                             attachRoom(
                                 roomIdOrAlias = roomId.toRoomIdOrAlias(),
                                 initialElement = RoomNavigationTarget.Root(joinedRoom = joinedRoom, eventId = eventId),
                                 clearBackstack = false,
+                                isFromSidePanel = sidePanel.isOpen,
                             )
                         }
                     }
@@ -352,7 +369,8 @@ class LoggedInFlowNode(
                             attachRoom(
                                 roomIdOrAlias = roomId.toRoomIdOrAlias(),
                                 initialElement = RoomNavigationTarget.Details,
-                                clearBackstack = false
+                                clearBackstack = false,
+                                isFromSidePanel = sidePanel.isOpen,
                             )
                         }
                     }
@@ -633,9 +651,13 @@ class LoggedInFlowNode(
         initialElement: RoomNavigationTarget = RoomNavigationTarget.Root(),
         clearBackstack: Boolean = false,
         replacesCurrentRoom: Boolean = false,
+        isFromSidePanel: Boolean = false,
     ): RoomFlowNode {
         waitForNavTargetAttached { navTarget ->
             navTarget is NavTarget.Home
+        }
+        if (isFromSidePanel) {
+            sidePanel.onLeaveConversation?.invoke()
         }
         attachChild<RoomFlowNode> {
             val roomNavTarget = NavTarget.Room(
@@ -645,7 +667,15 @@ class LoggedInFlowNode(
                 trigger = trigger,
                 initialElement = initialElement,
             )
-            backstack.accept(AttachRoomOperation(roomNavTarget, clearBackstack, replacesCurrentRoom))
+            backstack.accept(
+                AttachRoomOperation(
+                    roomTarget = roomNavTarget,
+                    // Leveragers: a room chosen in the panel takes the place of the conversation, as in the iOS app.
+                    clearBackstack = clearBackstack || isFromSidePanel,
+                    replacesCurrentRoom = replacesCurrentRoom,
+                    isFromSidePanel = isFromSidePanel,
+                )
+            )
         }
 
         // If we don't do this check, we might be returning while a previous node with the same type is still displayed
@@ -696,7 +726,13 @@ class LoggedInFlowNode(
                     ) { contentModifier ->
                         Box(modifier = contentModifier) {
                             val ftueState by ftueService.state.collectAsState()
-                            BackstackView(transitionHandler = rememberLoggedInFlowTransitionHandler(backstack))
+                            // Leveragers: on phones, the room list is a panel under the conversation.
+                            if (hasSidePanel()) {
+                                SidePanelBackstackView(sidePanel)
+                            } else {
+                                LaunchedEffect(Unit) { sidePanel.close() }
+                                BackstackView(transitionHandler = rememberLoggedInFlowTransitionHandler(backstack))
+                            }
                             if (ftueState is FtueState.Complete) {
                                 PermanentChild(permanentNavModel = permanentNavModel, navTarget = NavTarget.LoggedInPermanent)
                             }
@@ -709,11 +745,13 @@ class LoggedInFlowNode(
 }
 
 @Parcelize
-private class AttachRoomOperation(
+internal class AttachRoomOperation(
     val roomTarget: LoggedInFlowNode.NavTarget.Room,
     val clearBackstack: Boolean,
     /** Leveragers: the room shown now is removed, so that going back skips it. */
     val replacesCurrentRoom: Boolean = false,
+    /** Leveragers: the room replaces the conversation next to the panel, which closes. */
+    val isFromSidePanel: Boolean = false,
 ) : BackStackOperation<LoggedInFlowNode.NavTarget> {
     /**
      * Returns a list containing last [count] elements that match [predicate] while preserving other elements.

@@ -96,6 +96,7 @@ fun RoomListContentView(
     onCreateRoomClick: () -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
+    header: @Composable () -> Unit = {},
 ) {
     when (contentState) {
         is RoomListContentState.Skeleton -> {
@@ -103,6 +104,7 @@ fun RoomListContentView(
                 modifier = modifier,
                 count = contentState.count,
                 contentPadding = contentPadding,
+                header = header,
             )
         }
         is RoomListContentState.Empty -> {
@@ -113,6 +115,7 @@ fun RoomListContentView(
                 onSetUpRecoveryClick = onSetUpRecoveryClick,
                 onConfirmRecoveryKeyClick = onConfirmRecoveryKeyClick,
                 onCreateRoomClick = onCreateRoomClick,
+                header = header,
             )
         }
         is RoomListContentState.Rooms -> {
@@ -128,6 +131,7 @@ fun RoomListContentView(
                 onRoomClick = onRoomClick,
                 lazyListState = lazyListState,
                 contentPadding = contentPadding,
+                header = header,
             )
         }
     }
@@ -137,12 +141,14 @@ fun RoomListContentView(
 private fun SkeletonView(
     count: Int,
     contentPadding: PaddingValues,
+    header: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
         modifier = modifier,
         contentPadding = contentPadding,
     ) {
+        item { header() }
         repeat(count) { index ->
             item {
                 RoomSummaryPlaceholderRow()
@@ -164,6 +170,7 @@ private fun EmptyView(
     onSetUpRecoveryClick: () -> Unit,
     onConfirmRecoveryKeyClick: () -> Unit,
     onCreateRoomClick: () -> Unit,
+    header: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier.fillMaxSize()) {
@@ -185,23 +192,26 @@ private fun EmptyView(
             },
             modifier = Modifier.align(Alignment.Center),
         )
-        RoomListBannerContainer(
-            banner = state.securityBannerState.toRoomListBanner(),
-        ) { banner ->
-            RoomListBannerView(
-                banner = banner,
-                onActionClick = {
-                    when (banner) {
-                        RoomListBanner.SetUpRecovery -> onSetUpRecoveryClick()
-                        RoomListBanner.RecoveryKeyConfirmation -> onConfirmRecoveryKeyClick()
-                        RoomListBanner.FullScreenIntentPermission,
-                        RoomListBanner.BatteryOptimization,
-                        RoomListBanner.NewNotificationSound,
-                        RoomListBanner.SwipeAvatar -> Unit
-                    }
-                },
-                onDismissClick = { eventSink(RoomListEvent.DismissBanner) },
-            )
+        Column {
+            header()
+            RoomListBannerContainer(
+                banner = state.securityBannerState.toRoomListBanner(),
+            ) { banner ->
+                RoomListBannerView(
+                    banner = banner,
+                    onActionClick = {
+                        when (banner) {
+                            RoomListBanner.SetUpRecovery -> onSetUpRecoveryClick()
+                            RoomListBanner.RecoveryKeyConfirmation -> onConfirmRecoveryKeyClick()
+                            RoomListBanner.FullScreenIntentPermission,
+                            RoomListBanner.BatteryOptimization,
+                            RoomListBanner.NewNotificationSound,
+                            RoomListBanner.SwipeAvatar -> Unit
+                        }
+                    },
+                    onDismissClick = { eventSink(RoomListEvent.DismissBanner) },
+                )
+            }
         }
     }
 }
@@ -218,6 +228,7 @@ private fun RoomsView(
     onRoomClick: (RoomListRoomSummary) -> Unit,
     contentPadding: PaddingValues,
     lazyListState: LazyListState,
+    header: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val isSpaceFilterSelected = spaceFiltersState is SpaceFiltersState.Selected
@@ -238,6 +249,7 @@ private fun RoomsView(
             onRoomClick = onRoomClick,
             contentPadding = contentPadding,
             lazyListState = lazyListState,
+            header = header,
             modifier = modifier.fillMaxSize(),
         )
     }
@@ -253,6 +265,7 @@ private fun RoomsViewList(
     onRoomClick: (RoomListRoomSummary) -> Unit,
     contentPadding: PaddingValues,
     lazyListState: LazyListState,
+    header: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val banner = state.toRoomListBanner()
@@ -275,6 +288,8 @@ private fun RoomsViewList(
         // so that the rooms keep the same index when a banner is added or removed. Since the rooms do not
         // have a key, this is required to keep the scroll position.
         item {
+            // Leveragers: in the same slot, for the same reason.
+            header()
             RoomListBannerContainer(
                 banner = banner,
                 modifier = Modifier.heightIn(min = bannerSlotMinHeight),

@@ -1,0 +1,151 @@
+/*
+ * Copyright (c) 2026 Element Creations Ltd.
+ *
+ * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Element-Commercial.
+ * Please see LICENSE files in the repository root for full details.
+ */
+
+@file:OptIn(ExperimentalTestApi::class)
+
+package io.element.android.libraries.designsystem.leveragers
+
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.AndroidComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.v2.runAndroidComposeUiTest
+import androidx.compose.ui.unit.dp
+import com.google.common.truth.Truth.assertThat
+import io.element.android.tests.testutils.robolectric.RobolectricTest
+import org.junit.Test
+import org.robolectric.annotation.Config
+
+private const val PANEL = "panel"
+private const val CARD = "card"
+private const val MESSAGES = "messages"
+private const val COMPOSER = "composer"
+
+@Config(qualifiers = "w411dp-h891dp-420dpi")
+class SidePanelLayoutTest : RobolectricTest() {
+    private val sidePanel = SidePanel()
+    private val messagesState = LazyListState()
+    private var roomClicks = 0
+    private var conversationBacks = 0
+
+    @Test
+    fun `the panel is only there once open, and leaves a part of the conversation visible`() = runAndroidComposeUiTest<ComponentActivity> {
+        setLayout()
+        onNodeWithTag(PANEL).assertDoesNotExist()
+        sidePanel.open()
+        waitForIdle()
+        assertThat(onNodeWithTag(PANEL).getBoundsInRoot().left).isEqualTo(0.dp)
+        assertThat(cardLeft()).isGreaterThan(300.dp)
+        assertThat(cardLeft()).isLessThan(400.dp)
+        sidePanel.close()
+        waitForIdle()
+        onNodeWithTag(PANEL).assertDoesNotExist()
+        assertThat(cardLeft()).isEqualTo(0.dp)
+    }
+
+    @Test
+    fun `swiping right on the messages opens the panel, swiping left closes it`() = runAndroidComposeUiTest<ComponentActivity> {
+        setLayout()
+        swipeOn(MESSAGES, dx = 600f)
+        assertThat(sidePanel.isOpen).isTrue()
+        // Along a room: it isn't a tap.
+        swipeOn(PANEL, dx = -600f)
+        assertThat(sidePanel.isOpen).isFalse()
+        assertThat(roomClicks).isEqualTo(0)
+    }
+
+    @Test
+    fun `scrolling the messages, swiping left or swiping elsewhere doesn't open the panel`() = runAndroidComposeUiTest<ComponentActivity> {
+        setLayout()
+        swipeOn(MESSAGES, dx = 200f, dy = -600f)
+        assertThat(messagesState.firstVisibleItemIndex).isGreaterThan(0)
+        assertThat(sidePanel.isOpen).isFalse()
+        swipeOn(MESSAGES, dx = -400f)
+        assertThat(sidePanel.isOpen).isFalse()
+        swipeOn(COMPOSER, dx = 600f)
+        assertThat(sidePanel.isOpen).isFalse()
+    }
+
+    @Test
+    fun `a tap on what remains of the conversation closes the panel, a tap on a room opens it`() = runAndroidComposeUiTest<ComponentActivity> {
+        setLayout()
+        sidePanel.open()
+        waitForIdle()
+        onNodeWithTag(PANEL).performClick()
+        assertThat(roomClicks).isEqualTo(1)
+        assertThat(sidePanel.isOpen).isTrue()
+        onRoot().performTouchInput {
+            down(topRight.copy(x = right - 20f, y = 400f))
+            up()
+        }
+        waitForIdle()
+        assertThat(sidePanel.isOpen).isFalse()
+    }
+
+    @Test
+    fun `going back closes the panel first, then leaves the conversation`() = runAndroidComposeUiTest<ComponentActivity> {
+        setLayout()
+        sidePanel.open()
+        waitForIdle()
+        runOnUiThread { activity!!.onBackPressedDispatcher.onBackPressed() }
+        waitForIdle()
+        assertThat(sidePanel.isOpen).isFalse()
+        assertThat(conversationBacks).isEqualTo(0)
+        runOnUiThread { activity!!.onBackPressedDispatcher.onBackPressed() }
+        assertThat(conversationBacks).isEqualTo(1)
+    }
+
+    private fun AndroidComposeUiTest<ComponentActivity>.cardLeft() = onNodeWithTag(CARD, useUnmergedTree = true).getBoundsInRoot().left
+
+    private fun AndroidComposeUiTest<ComponentActivity>.swipeOn(tag: String, dx: Float, dy: Float = 0f) {
+        onNodeWithTag(tag).performTouchInput {
+            val start = if (dx > 0) centerLeft.copy(x = 100f) else centerRight.copy(x = right - 100f)
+            swipe(start, start.copy(x = start.x + dx, y = start.y + dy), durationMillis = 300)
+        }
+        waitForIdle()
+    }
+
+    private fun AndroidComposeUiTest<ComponentActivity>.setLayout() {
+        setContent {
+            SidePanelLayout(sidePanel = sidePanel, isEnabled = true) {
+                if (isPanelVisible) {
+                    Panel(isFullWidth = false) {
+                        Box(Modifier.fillMaxSize().testTag(PANEL).clickable { roomClicks++ })
+                    }
+                }
+                Card {
+                    BackHandler { conversationBacks++ }
+                    Column(Modifier.fillMaxSize().testTag(CARD)) {
+                        Box(Modifier.weight(1f).opensSidePanelOnSwipe(sidePanel)) {
+                            LazyColumn(Modifier.fillMaxSize().testTag(MESSAGES), state = messagesState) {
+                                items(100) { Box(Modifier.fillMaxWidth().height(50.dp)) }
+                            }
+                        }
+                        Box(Modifier.fillMaxWidth().height(60.dp).testTag(COMPOSER))
+                    }
+                }
+            }
+        }
+        waitForIdle()
+    }
+}

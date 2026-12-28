@@ -297,6 +297,7 @@ Compose:
     # You can optionally define a list of CompositionLocals that are allowed here
     allowedCompositionLocals:
       - LocalCompoundColors
+      - LocalSidePanel
       - LocalEventContentValidationState
       - LocalSnackbarDispatcher
       - LocalCameraPositionState

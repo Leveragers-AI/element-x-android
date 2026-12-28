@@ -7,4 +7,6 @@
     <string name="leveragers_brand_tagline" translatable="false">"by Leveragers"</string>
     <string name="screen_identity_confirmed_leveragers_title">"You're all set"</string>
     <string name="screen_identity_confirmed_leveragers_subtitle">"This device can now read all your conversations."</string>
+    <!-- The button that opens the room list beside the conversation. -->
+    <string name="leveragers_side_panel_open">"Show rooms"</string>
 </resources>
