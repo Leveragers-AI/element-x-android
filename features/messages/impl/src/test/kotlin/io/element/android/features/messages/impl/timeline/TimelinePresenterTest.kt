@@ -447,6 +447,26 @@ class TimelinePresenterTest {
     }
 
     @Test
+    fun `present - newEventState is cleared at the newest message, even if the typing notification below it isn't reached`() = runTest {
+        assumeTrue(LeveragersConfig.READS_REPLIES_FROM_START)
+        fun message(id: String) = MatrixTimelineItem.Event(UniqueId(id), anEventTimelineItem(content = aMessageContent()))
+        val typingNotification = MatrixTimelineItem.Virtual(UniqueId("typing"), VirtualTimelineItem.TypingNotification)
+        val timelineItems = MutableStateFlow<List<MatrixTimelineItem>>(listOf(message("0"), typingNotification))
+        val timeline = FakeTimeline(timelineItems = timelineItems).apply {
+            sendReadReceiptLambda = { _, _ -> Result.success(Unit) }
+        }
+        createTimelinePresenter(timeline).test {
+            consumeItemsUntilPredicate { it.timelineItems.size == 2 }
+            timelineItems.value = listOf(message("0"), message("1"), typingNotification)
+            val state = consumeItemsUntilPredicate { it.newEventState == NewEventState.FromOther }.last()
+            // The newest item first: the typing notification, then the new message
+            state.eventSink(TimelineEvent.OnScrollFinished(1))
+            consumeItemsUntilPredicate { it.newEventState == NewEventState.None }
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun `present - covers newEventState scenarios`() = runTest {
         val timelineItems = MutableStateFlow(emptyList<MatrixTimelineItem>())
         val timeline = FakeTimeline(

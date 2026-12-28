@@ -234,7 +234,14 @@ class TimelinePresenter(
                 }
                 is TimelineEvent.OnScrollFinished -> {
                     if (isLive) {
-                        if (event.firstIndex == 0) {
+                        // Leveragers: after a reply read from its start, the user may stop at the newest message without reaching the typing
+                        // notification, which is always below it. Without this, the next message would neither be followed nor read.
+                        val newestIndex = if (LeveragersConfig.READS_REPLIES_FROM_START && timelineMode is Timeline.Mode.Live) {
+                            timelineItems.indexOfFirst { it !is TimelineItem.Virtual }.coerceAtLeast(0)
+                        } else {
+                            0
+                        }
+                        if (event.firstIndex <= newestIndex) {
                             newEventState.value = NewEventState.None
                         }
                         Timber.tag(tag).d("## sendReadReceiptIfNeeded firstVisibleIndex: ${event.firstIndex}")
