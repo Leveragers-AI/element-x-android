@@ -296,4 +296,11 @@ object LeveragersConfig {
      * pusher app id (`BuildTimeConfig.PUSHER_APP_ID_*`); Element's relay on matrix.org only serves Element's apps.
      */
     const val PUSH_GATEWAY_URL = "https://chat.leveragers.com/_matrix/push/v1/notify"
+
+    /**
+     * Whether a message can be pinned, as in the iOS app (`AppSettings.allowsPinningMessages`). False, as on our Element
+     * Web: a message which is already pinned can still be unpinned, and its banner and the list stay. The details of a room
+     * only offer the pinned messages when there are some.
+     */
+    const val ALLOWS_PINNING_MESSAGES = false
 }

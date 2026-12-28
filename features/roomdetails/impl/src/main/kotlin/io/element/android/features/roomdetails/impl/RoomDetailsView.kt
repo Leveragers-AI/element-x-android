@@ -244,11 +244,14 @@ fun RoomDetailsView(
                 MediaGalleryItem(
                     onClick = openMediaGallery
                 )
-                RowDivider()
-                PinnedMessagesItem(
-                    pinnedMessagesCount = state.pinnedMessagesCount,
-                    onPinnedMessagesClick = onPinnedMessagesClick
-                )
+                // Leveragers: without pinning, the pinned messages are only offered when there are some.
+                if (LeveragersConfig.ALLOWS_PINNING_MESSAGES || (state.pinnedMessagesCount ?: 0) > 0) {
+                    RowDivider()
+                    PinnedMessagesItem(
+                        pinnedMessagesCount = state.pinnedMessagesCount,
+                        onPinnedMessagesClick = onPinnedMessagesClick
+                    )
+                }
                 // Leveragers: no poll creation, so no poll history entry either.
                 if (LeveragersConfig.CAN_CREATE_POLLS) {
                     RowDivider()
