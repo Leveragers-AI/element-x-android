@@ -129,6 +129,8 @@ class SidePanelScope internal constructor(
                         shadowElevation = 12.dp.toPx() * progress
                     }
                 }
+                // Behind the system bars too, where the shadow would show through.
+                .background(ElementTheme.colors.bgCanvasDefault)
                 .then(
                     if (sidePanel.isOpen) {
                         Modifier
