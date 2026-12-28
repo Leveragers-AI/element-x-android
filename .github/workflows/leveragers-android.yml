@@ -26,10 +26,85 @@ env:
   LEVERAGERS_BUILD_NUMBER: ${{ github.run_number }}
 
 jobs:
-  build:
-    name: Build signed APKs
+  # Everything runs side by side, each job on its own machine: a run lasts as long as its slowest job. Nothing waits for the
+  # tests, so a file of a run goes to Google Play only when the whole run is green.
+  # The Gradle cache of the repository is limited to 10 GB: only two jobs write it (one for the tests, one for the release
+  # builds, which share no compiled code), and only on the main branch; the others read it.
+
+  # One Gradle run per group: each run configures the whole project first.
+  tests:
+    name: Unit tests (${{ matrix.group }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Blocking and reporting (needed for Google Play): the entries match LeveragersConfig.ALLOWS_BLOCKING_AND_REPORTING
+          # (ActionListPresenterTest). "Copie d'un message telle qu'on la lit": the copy, the Copy action of the timeline, the
+          # timeline's own rendering, whose "draft or code" rule the copy shares, the copy button of the code blocks and drafts.
+          # "Messages de la plateforme en cartes": platformnotice.
+          - group: messages
+            writes_cache: false
+            tasks: >-
+              :features:messages:impl:testDebugUnitTest --tests '*ActionListPresenterTest' --tests '*MessageCopyTest'
+              --tests '*MessagesPresenterTest' --tests '*.platformnotice.*'
+              :libraries:htmlrenderer:impl:testDebugUnitTest
+              :libraries:htmlrenderer:api:testDebugUnitTest --tests '*LeveragersCodeBlockTest'
+          # Blocking and reporting again, on the other screens. RoomListPresenterTest: the "Set up recovery" banner held back
+          # ("Clé de récupération gardée"). WebRoomListSectionsTest: the tags kept between reads ("Sections d'Element Web").
+          - group: home and rooms
+            writes_cache: false
+            tasks: >-
+              :features:home:impl:testDebugUnitTest --tests '*RoomListPresenterTest' --tests '*RoomListDeclineInviteMenuTest'
+              --tests '*WebRoomListSectionsTest'
+              :features:joinroom:impl:testDebugUnitTest --tests '*JoinRoomViewTest'
+              :features:preferences:impl:testDebugUnitTest --tests '*ModerationAndSafetyViewTest'
+              :features:roomdetails:impl:testDebugUnitTest --tests '*RoomDetailsViewTest'
+              :features:startchat:impl:testDebugUnitTest
+              :features:userprofile:shared:testDebugUnitTest --tests '*UserProfileViewTest'
+          # "Clé de récupération gardée": sealing (shared test vector), sending and its retries, silent setup at the first
+          # sign-in and after a reset. "Confirmation d'identité comme sur le web": the choice screen without identity reset, the
+          # request sent and resent to the other device, the wrong recovery key shown under the field, the confirmed screen only
+          # once the device is verified. "Notifications": the choice of the push provider and its registration. "Alerte de
+          # synchro bloquée": the stall detection and its banner. RustTimelineEventFilterFactoryTest: no "Encryption enabled"
+          # line in the rooms.
+          - group: sign-in and session
+            writes_cache: true
+            tasks: >-
+              :features:enterprise:impl-foss:testDebugUnitTest
+              :features:login:impl:testDebugUnitTest
+              :features:updategate:impl:testDebugUnitTest
+              :features:ftue:impl:testDebugUnitTest --tests '*DefaultFtueServiceTest' --tests '*ChooseSelfVerificationModeViewTest'
+              --tests '*ChooseSessionVerificationModeViewTest' --tests '*FtueSessionVerificationFlowNodeTest'
+              :features:verifysession:impl:testDebugUnitTest --tests '*OutgoingVerificationPresenterTest'
+              :features:securebackup:impl:testDebugUnitTest --tests '*SecureBackupEnterRecoveryKeyPresenterTest'
+              :libraries:matrix:impl:testDebugUnitTest --tests '*RecoveryKeyEscrowTest' --tests '*SilentRecoverySetupTest'
+              --tests '*RustTimelineEventFilterFactoryTest'
+              :libraries:fullscreenintent:impl:testDebugUnitTest
+              :libraries:push:impl:testDebugUnitTest --tests '*DefaultPushServiceTest' --tests '*DefaultPusherSubscriberTest'
+              :libraries:pushproviders:firebase:testDebugUnitTest
+              :appnav:testDebugUnitTest --tests '*SyncStallTest' --tests '*LoggedInPresenterTest'
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Setup build environment
+        uses: ./.github/actions/setup-build
+        with:
+          free-disk-space: 'true'
+          gradle-cache-read-only: ${{ github.ref != 'refs/heads/leveragers' || !matrix.writes_cache }}
+      - name: Unit tests
+        run: ./gradlew ${{ matrix.tasks }} --continue $CI_GRADLE_ARG_PROPERTIES
+      # Gradle only prints the name of a failed test: its failure message and stack, from the JUnit results.
+      - name: Show the failed unit tests
+        if: failure()
+        run: grep -rlZ '<failure' --include='TEST-*.xml' . | xargs -0 -r grep -h -A25 '<failure' | head -300
+
+  apk:
+    name: Signed APKs
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -47,93 +122,7 @@ jobs:
         uses: ./.github/actions/setup-build
         with:
           free-disk-space: 'true'
-          gradle-cache-read-only: 'false'
-      - name: Unit tests of the modules Leveragers changes
-        run: >-
-          ./gradlew
-          :features:enterprise:impl-foss:testDebugUnitTest
-          :features:login:impl:testDebugUnitTest
-          :features:startchat:impl:testDebugUnitTest
-          :libraries:fullscreenintent:impl:testDebugUnitTest
-          :features:updategate:impl:testDebugUnitTest
-          $CI_GRADLE_ARG_PROPERTIES
-      # The recovery key kept by Leveragers (LEVERAGERS.md, "Clé de récupération gardée"): sealing (shared test vector),
-      # sending and its retries, silent setup at the first sign-in and after a reset, "Set up recovery" banner held back.
-      - name: Unit tests of the recovery key copy
-        run: >-
-          ./gradlew
-          :libraries:matrix:impl:testDebugUnitTest --tests '*RecoveryKeyEscrowTest' --tests '*SilentRecoverySetupTest'
-          :features:ftue:impl:testDebugUnitTest --tests '*DefaultFtueServiceTest'
-          :features:home:impl:testDebugUnitTest --tests '*RoomListPresenterTest'
-          $CI_GRADLE_ARG_PROPERTIES
-      # The screens whose entries depend on LeveragersConfig.ALLOWS_BLOCKING_AND_REPORTING (blocking and reporting,
-      # needed for Google Play): their tests check the entries match the switch.
-      - name: Unit tests of the blocking and reporting entries
-        run: |
-          set -e
-          ./gradlew :features:home:impl:testDebugUnitTest --tests '*RoomListDeclineInviteMenuTest' $CI_GRADLE_ARG_PROPERTIES
-          ./gradlew :features:joinroom:impl:testDebugUnitTest --tests '*JoinRoomViewTest' $CI_GRADLE_ARG_PROPERTIES
-          ./gradlew :features:messages:impl:testDebugUnitTest --tests '*ActionListPresenterTest' $CI_GRADLE_ARG_PROPERTIES
-          ./gradlew :features:preferences:impl:testDebugUnitTest --tests '*ModerationAndSafetyViewTest' $CI_GRADLE_ARG_PROPERTIES
-          ./gradlew :features:roomdetails:impl:testDebugUnitTest --tests '*RoomDetailsViewTest' $CI_GRADLE_ARG_PROPERTIES
-          ./gradlew :features:userprofile:shared:testDebugUnitTest --tests '*UserProfileViewTest' $CI_GRADLE_ARG_PROPERTIES
-      # The copy of a message as it is read (LEVERAGERS.md, "Copie d'un message telle qu'on la lit"): the copy itself, the
-      # Copy action of the timeline, and the timeline's own rendering, whose "draft or code" rule the copy shares.
-      # And the copy button of the code blocks and drafts.
-      - name: Unit tests of the message copy
-        run: >-
-          ./gradlew
-          :features:messages:impl:testDebugUnitTest --tests '*MessageCopyTest' --tests '*MessagesPresenterTest'
-          :libraries:htmlrenderer:impl:testDebugUnitTest
-          :libraries:htmlrenderer:api:testDebugUnitTest --tests '*LeveragersCodeBlockTest'
-          $CI_GRADLE_ARG_PROPERTIES
-      # The platform's messages as cards (LEVERAGERS.md, "Messages de la plateforme en cartes"): the facts read and the
-      # addresses refused, the texts for each reader, the app colours, the text kept, the button.
-      - name: Unit tests of the platform cards
-        run: >-
-          ./gradlew
-          :features:messages:impl:testDebugUnitTest --tests '*.platformnotice.*'
-          $CI_GRADLE_ARG_PROPERTIES
-      # The stalled sync alert (LEVERAGERS.md, "Alerte de synchro bloquée"): the stall detection and the banner it shows.
-      - name: Unit tests of the stalled sync alert
-        run: >-
-          ./gradlew
-          :appnav:testDebugUnitTest --tests '*SyncStallTest' --tests '*LoggedInPresenterTest'
-          $CI_GRADLE_ARG_PROPERTIES
-      # The notifications (LEVERAGERS.md, "Notifications"): the choice of the push provider and its registration.
-      - name: Unit tests of the notifications
-        run: >-
-          ./gradlew
-          :libraries:push:impl:testDebugUnitTest --tests '*DefaultPushServiceTest' --tests '*DefaultPusherSubscriberTest'
-          :libraries:pushproviders:firebase:testDebugUnitTest
-          $CI_GRADLE_ARG_PROPERTIES
-      # The Element Web sections (LEVERAGERS.md, "Sections d'Element Web"): the tags kept between reads.
-      - name: Unit tests of the Element Web sections
-        run: >-
-          ./gradlew
-          :features:home:impl:testDebugUnitTest --tests '*WebRoomListSectionsTest'
-          $CI_GRADLE_ARG_PROPERTIES
-      # The identity confirmation (LEVERAGERS.md, "Confirmation d'identité comme sur le web"): the choice screen without
-      # identity reset, the request sent and resent to the other device, the wrong recovery key shown under the field, the
-      # confirmed screen only once the device is verified.
-      - name: Unit tests of the identity confirmation
-        run: >-
-          ./gradlew
-          :features:ftue:impl:testDebugUnitTest --tests '*ChooseSelfVerificationModeViewTest' --tests '*ChooseSessionVerificationModeViewTest'
-          --tests '*FtueSessionVerificationFlowNodeTest'
-          :features:verifysession:impl:testDebugUnitTest --tests '*OutgoingVerificationPresenterTest'
-          :features:securebackup:impl:testDebugUnitTest --tests '*SecureBackupEnterRecoveryKeyPresenterTest'
-          $CI_GRADLE_ARG_PROPERTIES
-      # No "Encryption enabled" line in the rooms (LEVERAGERS.md): the filter given to the SDK.
-      - name: Unit tests of the hidden encryption line
-        run: >-
-          ./gradlew
-          :libraries:matrix:impl:testDebugUnitTest --tests '*RustTimelineEventFilterFactoryTest'
-          $CI_GRADLE_ARG_PROPERTIES
-      # Gradle only prints the name of a failed test: its failure message and stack, from the JUnit results.
-      - name: Show the failed unit tests
-        if: failure()
-        run: grep -rlZ '<failure' --include='TEST-*.xml' . | xargs -0 -r grep -h -A25 '<failure' | head -300
+          gradle-cache-read-only: 'true'
       - name: Restore the signing key
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -147,14 +136,6 @@ jobs:
           LEVERAGERS_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           LEVERAGERS_FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
         run: ./gradlew :app:assembleGplayRelease $CI_GRADLE_ARG_PROPERTIES
-      # A separate Gradle run: app/build.gradle.kts turns the per-ABI APK splits off when a task name contains "bundle".
-      - name: Build the Google Play bundle (AAB)
-        env:
-          LEVERAGERS_KEYSTORE_FILE: ${{ runner.temp }}/upload-key.p12
-          LEVERAGERS_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          LEVERAGERS_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          LEVERAGERS_FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
-        run: ./gradlew :app:bundleGplayRelease $CI_GRADLE_ARG_PROPERTIES
       - name: Remove the signing key
         if: always()
         run: rm -f "$RUNNER_TEMP/upload-key.p12"
@@ -171,12 +152,6 @@ jobs:
           "$AAPT2" dump permissions app-gplay-universal-release.apk | tee permissions.txt
           "$AAPT2" dump xmltree --file AndroidManifest.xml app-gplay-universal-release.apk > manifest.txt
           echo "Foreground service types declared:"; grep -c foregroundServiceType manifest.txt || true
-      - name: Checksum and signer of the AAB
-        run: |
-          cd app/build/outputs/bundle/gplayRelease
-          ls -la
-          sha256sum *.aab | tee SHA256SUMS
-          keytool -printcert -jarfile *.aab | tee aab-signer.txt
       - name: Name the phone APK
         run: |
           VERSION="$("$ANDROID_HOME"/build-tools/$(ls "$ANDROID_HOME"/build-tools | sort -V | tail -1)/aapt2 dump badging app/build/outputs/apk/gplay/release/app-gplay-arm64-v8a-release.apk | sed -n "s/.*versionName='\([^']*\)'.*/\1/p" | head -1)"
@@ -202,6 +177,51 @@ jobs:
             app/build/outputs/apk/gplay/release/manifest.txt
           retention-days: 30
           if-no-files-found: error
+
+  aab:
+    name: Google Play bundle (AAB)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the Firebase API key is there
+        env:
+          LEVERAGERS_FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
+        run: |
+          if [ -z "$LEVERAGERS_FIREBASE_API_KEY" ]; then
+            echo "::error::The FIREBASE_API_KEY secret is missing (LEVERAGERS.md, Notifications)"
+            exit 1
+          fi
+      - name: Setup build environment
+        uses: ./.github/actions/setup-build
+        with:
+          free-disk-space: 'true'
+          gradle-cache-read-only: ${{ github.ref != 'refs/heads/leveragers' }}
+      - name: Restore the signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          umask 077
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/upload-key.p12"
+      # Not in the same Gradle run as the APKs: app/build.gradle.kts turns their per-ABI splits off for a "bundle" task.
+      - name: Build the Google Play bundle (AAB)
+        env:
+          LEVERAGERS_KEYSTORE_FILE: ${{ runner.temp }}/upload-key.p12
+          LEVERAGERS_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          LEVERAGERS_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          LEVERAGERS_FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
+        run: ./gradlew :app:bundleGplayRelease $CI_GRADLE_ARG_PROPERTIES
+      - name: Remove the signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/upload-key.p12"
+      - name: Checksum and signer of the AAB
+        run: |
+          cd app/build/outputs/bundle/gplayRelease
+          ls -la
+          sha256sum *.aab | tee SHA256SUMS
+          keytool -printcert -jarfile *.aab | tee aab-signer.txt
       # The file to upload to Google Play, with R8's mapping (for readable crash reports in Play Console).
       - name: Upload the AAB
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -214,17 +234,38 @@ jobs:
             app/build/outputs/mapping/gplayRelease/mapping.txt
           retention-days: 30
           if-no-files-found: error
-      # The emulator test only, after every upload above: the same app whose email screen reads a test front door on
+
+  emulator-apk:
+    name: Emulator test APK
+    if: ${{ inputs.emulator_test }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the Firebase API key is there
+        env:
+          LEVERAGERS_FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
+        run: |
+          if [ -z "$LEVERAGERS_FIREBASE_API_KEY" ]; then
+            echo "::error::The FIREBASE_API_KEY secret is missing (LEVERAGERS.md, Notifications)"
+            exit 1
+          fi
+      - name: Setup build environment
+        uses: ./.github/actions/setup-build
+        with:
+          free-disk-space: 'true'
+          gradle-cache-read-only: 'true'
+      # The emulator test only: the same app whose email screen reads a test front door on
       # the runner (http://10.0.2.2:8080 from the emulator, started by .maestro-leveragers/run.sh) instead of
       # https://login.leveragers.com, signed with Element's debug key so it can never pass for a release. The APKs and
-      # the AAB above are built without the property, so they read the real front door.
+      # the AAB of the other jobs are built without the property, so they read the real front door.
       - name: Build the emulator test APK
-        if: ${{ inputs.emulator_test }}
         env:
           LEVERAGERS_FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
         run: ./gradlew :app:assembleGplayRelease -PleveragersFrontDoorTestUrl=http://10.0.2.2:8080 $CI_GRADLE_ARG_PROPERTIES
       - name: Upload the emulator test APK
-        if: ${{ inputs.emulator_test }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: agents-emulator-test-apk
@@ -234,7 +275,7 @@ jobs:
 
   emulator:
     name: Sign in on an emulator
-    needs: [ build ]
+    needs: [ emulator-apk ]
     if: ${{ inputs.emulator_test }}
     runs-on: ubuntu-latest
     timeout-minutes: 60

@@ -97,13 +97,15 @@ téléphone. L'inscription attend que l'appareil soit confirmé (règle d'Elemen
 
 ## Construction
 
-`.github/workflows/leveragers-android.yml`, lancé à la main (`workflow_dispatch`) : tests unitaires des modules
-touchés, `assembleGplayRelease` (APK par architecture + APK universel) puis `bundleGplayRelease` (AAB pour Google Play,
-artefact `agents-aab` avec le `mapping.txt` de R8), signature par notre clé (clé d'envoi : Google re-signe l'AAB avec la
+`.github/workflows/leveragers-android.yml`, lancé à la main (`workflow_dispatch`). Tout avance en même temps, chaque travail sur
+sa machine : tests unitaires des modules touchés (trois groupes), `assembleGplayRelease` (APK par architecture + APK
+universel), `bundleGplayRelease` (AAB pour Google Play, artefact `agents-aab` avec le `mapping.txt` de R8), APK de test de
+l'émulateur. Rien n'attend les tests : **un AAB ne part sur Google Play que si toute l'exécution est verte.** Le cache de Gradle
+(10 Go par dépôt) n'est écrit que sur `leveragers`, par deux travaux. Signature par notre clé (clé d'envoi : Google re-signe l'AAB avec la
 clé de l'app qu'il garde), sommes SHA-256, permissions et manifeste fusionné de l'APK (`permissions.txt`, `manifest.txt`) ;
 puis, sur demande, connexion à chat.leveragers.com sur un émulateur (API 33) avec le compte jetable du secret
 `TEST_ACCOUNT_*` : son identifiant sur l'écran d'e-mail de l'app (sans « @ » : serveur pro, sans `login_hint`), puis à nouveau sur la page de chat.leveragers.com ; « connecté » = l'accueil de l'app visible ET l'app au premier plan (la page de chat dans Chrome affiche aussi « by Leveragers »).
-L'émulateur installe un APK de test, construit après l'envoi des APK et de l'AAB (artefact `agents-emulator-test-apk`,
+L'émulateur installe un APK de test, construit à part (artefact `agents-emulator-test-apk`,
 signé par la clé de débogage d'Element, jamais à distribuer) : la propriété Gradle
 `leveragersFrontDoorTestUrl=http://10.0.2.2:8080` y remplace la porte d'entrée par un dossier vide servi sur le runner
 par `.maestro-leveragers/run.sh` (toute adresse répond 404, donc le serveur pro). Sans cette propriété (APK, AAB),
