@@ -522,6 +522,43 @@ class DefaultPushServiceTest {
     }
 
     @Test
+    fun `ensurePusher - if current push provider does not have distributors, a provider with a distributor replaces it`() = runTest {
+        val unregisterLambda = lambdaRecorder<MatrixClient, Result<Unit>> { Result.success(Unit) }
+        val registerLambda = lambdaRecorder<MatrixClient, Distributor, Result<Unit>> { _, _ -> Result.success(Unit) }
+        val distributor = Distributor("aDistributorValue0", "aDistributorName0")
+        val userPushStore = FakeUserPushStore(pushProviderName = "aFakePushProvider1")
+        val pushService = createDefaultPushService(
+            userPushStoreFactory = FakeUserPushStoreFactory(userPushStore = { userPushStore }),
+            pushProviders = setOf(
+                FakePushProvider(
+                    index = 0,
+                    name = "aFakePushProvider0",
+                    distributors = listOf(distributor),
+                    registerWithResult = registerLambda,
+                ),
+                FakePushProvider(
+                    index = 1,
+                    name = "aFakePushProvider1",
+                    distributors = emptyList(),
+                    unregisterWithResult = unregisterLambda,
+                ),
+            ),
+            getCurrentPushProvider = FakeGetCurrentPushProvider(currentPushProvider = "aFakePushProvider1"),
+        )
+        val result = pushService.ensurePusherIsRegistered(
+            FakeMatrixClient(
+                sessionVerificationService = FakeSessionVerificationService(
+                    initialSessionVerifiedStatus = SessionVerifiedStatus.Verified
+                ),
+            )
+        )
+        assertThat(result.isSuccess).isTrue()
+        unregisterLambda.assertions().isCalledOnce()
+        registerLambda.assertions().isCalledOnce().with(any(), value(distributor))
+        assertThat(userPushStore.getPushProviderName()).isEqualTo("aFakePushProvider0")
+    }
+
+    @Test
     fun `ensurePusher - ensure current provider is registered with current distributor`() = runTest {
         val lambda = lambdaRecorder<MatrixClient, Distributor, Result<Unit>> { _, _ ->
             Result.success(Unit)

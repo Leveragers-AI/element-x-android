@@ -95,7 +95,12 @@ class DefaultPushService(
                 .also { Timber.w("Account is not verified") }
         }
         Timber.d("Ensure pusher is registered")
+        // Leveragers: a provider without any distributor (UnifiedPush, selected while it was the only one, or whose distributor
+        // app was uninstalled) gives way to a provider that has one. Else the session would never be registered to Firebase.
         val currentPushProvider = getCurrentPushProvider(matrixClient.sessionId)
+            ?.takeUnless { current ->
+                current.getDistributors().isEmpty() && getAvailablePushProviders().any { it.getDistributors().isNotEmpty() }
+            }
         val result = if (currentPushProvider == null) {
             Timber.d("Register with the first available push provider with at least one distributor")
             val pushProvider = getAvailablePushProviders()
