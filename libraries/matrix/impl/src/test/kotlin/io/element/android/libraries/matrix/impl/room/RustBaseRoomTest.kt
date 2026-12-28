@@ -11,7 +11,9 @@ package io.element.android.libraries.matrix.impl.room
 import app.cash.turbine.TurbineTestContext
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
+import io.element.android.libraries.matrix.api.core.EventId
 import io.element.android.libraries.matrix.api.room.CurrentUserMembership
+import io.element.android.libraries.matrix.api.room.OwnReadReceipt
 import io.element.android.libraries.matrix.api.room.RoomInfo
 import io.element.android.libraries.matrix.api.room.RoomMember
 import io.element.android.libraries.matrix.api.room.RoomMembershipObserver
@@ -32,6 +34,10 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
+import org.matrix.rustcomponents.sdk.Receipt
+import org.matrix.rustcomponents.sdk.ReceiptThread
+import org.matrix.rustcomponents.sdk.ReceiptType
+import org.matrix.rustcomponents.sdk.UserReceipt
 import uniffi.matrix_sdk.RoomMemberRole
 
 class RustBaseRoomTest {
@@ -141,6 +147,30 @@ class RustBaseRoomTest {
         assertThat(result).isNotNull()
         assertThat(result).isEqualTo(RoomMember.Role.Admin)
 
+        rustBaseRoom.destroy()
+    }
+
+    @Test
+    fun `loadOwnReadReceipt returns the latest of the public and private receipts`() = runTest {
+        val rustBaseRoom = createRustBaseRoom(
+            innerRoom = FakeFfiRoom(
+                loadUserReceiptLambda = { type, thread ->
+                    when {
+                        type == ReceiptType.READ && thread == ReceiptThread.Unthreaded -> UserReceipt("\$public", Receipt(1uL))
+                        type == ReceiptType.READ_PRIVATE && thread == ReceiptThread.Main -> UserReceipt("\$private", Receipt(2uL))
+                        else -> null
+                    }
+                }
+            ),
+        )
+        assertThat(rustBaseRoom.loadOwnReadReceipt().getOrThrow()).isEqualTo(OwnReadReceipt(EventId("\$private"), 2L))
+        rustBaseRoom.destroy()
+    }
+
+    @Test
+    fun `loadOwnReadReceipt tells when nothing was ever read`() = runTest {
+        val rustBaseRoom = createRustBaseRoom(innerRoom = FakeFfiRoom(loadUserReceiptLambda = { _, _ -> null }))
+        assertThat(rustBaseRoom.loadOwnReadReceipt().getOrThrow()).isEqualTo(OwnReadReceipt(null, 0L))
         rustBaseRoom.destroy()
     }
 

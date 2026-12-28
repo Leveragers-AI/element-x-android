@@ -64,4 +64,18 @@
     <string name="platform_notice_usage_restored_member">"%1$s can reply to %2$s again"</string>
     <string name="platform_notice_usage_restored_member_detail">"Their usage limit has reset."</string>
     <string name="platform_notice_your_agent">"Your agent"</string>
+
+    <!-- The agent chosen for a room, until it is there. -->
+    <string name="leveragers_room_agent_arriving">"%1$s is on the way"</string>
+    <string name="leveragers_room_agent_arriving_composer">"%1$s is on the way…"</string>
+    <string name="leveragers_room_agent_answers_here">"%1$s answers you in this room."</string>
+    <string name="leveragers_room_agent_creating_here">"%1$s asks you a few questions to create your new agent."</string>
+    <string name="leveragers_room_agent_missing_title">"%1$s couldn't join this room"</string>
+    <string name="leveragers_room_agent_missing_detail">"Your room has been created."</string>
+    <string name="leveragers_room_agent_continue_with">"Continue with %1$s"</string>
+    <string name="leveragers_room_agent_missing_composer">"Choose who answers you"</string>
+    <string name="leveragers_room_agent_missing_composer_main">"Try again to be able to write"</string>
+
+    <!-- Menu of a message: marks the room as unread, this message being the first unread one. -->
+    <string name="screen_room_mark_as_unread_from_here">"Mark as unread from here"</string>
 </resources>

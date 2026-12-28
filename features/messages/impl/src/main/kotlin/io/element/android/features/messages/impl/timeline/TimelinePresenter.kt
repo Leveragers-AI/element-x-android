@@ -21,20 +21,26 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
+import io.element.android.appconfig.LeveragersConfig
 import io.element.android.features.location.api.live.ActiveLiveLocationShareManager
 import io.element.android.features.messages.impl.MessagesNavigator
 import io.element.android.features.messages.impl.R
 import io.element.android.features.messages.impl.crypto.sendfailure.resolve.ResolveVerifiedUserSendFailureEvent
 import io.element.android.features.messages.impl.crypto.sendfailure.resolve.ResolveVerifiedUserSendFailureState
+import io.element.android.features.messages.impl.leveragers.ReadReceiptLoader
+import io.element.android.features.messages.impl.leveragers.UnreadFromHere
+import io.element.android.features.messages.impl.leveragers.withNewMessagesLineAbove
 import io.element.android.features.messages.impl.timeline.components.MessageShieldData
 import io.element.android.features.messages.impl.timeline.factories.TimelineItemsFactory
 import io.element.android.features.messages.impl.timeline.factories.TimelineItemsFactoryConfig
 import io.element.android.features.messages.impl.timeline.model.NewEventState
 import io.element.android.features.messages.impl.timeline.model.TimelineItem
 import io.element.android.features.messages.impl.timeline.model.virtual.TimelineItemReadMarkerModel
+import io.element.android.features.messages.impl.timeline.model.virtual.TimelineItemRoomBeginningModel
 import io.element.android.features.messages.impl.timeline.model.virtual.TimelineItemTypingNotificationModel
 import io.element.android.features.messages.impl.timeline.protection.TimelineProtectionEvent
 import io.element.android.features.messages.impl.timeline.protection.TimelineProtectionState
@@ -57,6 +63,7 @@ import io.element.android.libraries.featureflag.api.FeatureFlags
 import io.element.android.libraries.matrix.api.core.EventId
 import io.element.android.libraries.matrix.api.core.UniqueId
 import io.element.android.libraries.matrix.api.core.asEventId
+import io.element.android.libraries.matrix.api.leveragers.RoomAgentService
 import io.element.android.libraries.matrix.api.room.JoinedRoom
 import io.element.android.libraries.matrix.api.room.roomMembers
 import io.element.android.libraries.matrix.api.timeline.ReceiptType
@@ -80,8 +87,10 @@ import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableSet
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
@@ -118,6 +127,9 @@ class TimelinePresenter(
     private val clipboardHelper: ClipboardHelper,
     private val toastHelper: ToastHelper,
     private val appPreferencesStore: AppPreferencesStore,
+    private val readReceiptLoader: ReadReceiptLoader,
+    private val roomAgentService: RoomAgentService,
+    private val unreadFromHere: UnreadFromHere,
 ) : Presenter<TimelineState> {
     private val tag = "TimelinePresenter"
 
@@ -222,11 +234,20 @@ class TimelinePresenter(
                 }
                 is TimelineEvent.OnScrollFinished -> {
                     if (isLive) {
-                        if (event.firstIndex == 0) {
+                        // Leveragers: after a reply read from its start, the user may stop at the newest message without reaching the typing
+                        // notification, which is always below it. Without this, the next message would neither be followed nor read.
+                        val newestIndex = if (LeveragersConfig.READS_REPLIES_FROM_START && timelineMode is Timeline.Mode.Live) {
+                            timelineItems.indexOfFirst { it !is TimelineItem.Virtual }.coerceAtLeast(0)
+                        } else {
+                            0
+                        }
+                        if (event.firstIndex <= newestIndex) {
                             newEventState.value = NewEventState.None
                         }
                         Timber.tag(tag).d("## sendReadReceiptIfNeeded firstVisibleIndex: ${event.firstIndex}")
                         sessionCoroutineScope.launch {
+                            // Leveragers: a receipt would clear the unread mark.
+                            if (!unreadFromHere.canSendReceipt()) return@launch
                             val sendPublicReadReceipts = sessionPreferencesStore.isSendPublicReadReceiptsEnabled().first()
                             sendReadReceiptIfNeeded(
                                 firstVisibleIndex = event.firstIndex,
@@ -260,6 +281,9 @@ class TimelinePresenter(
                 }
                 is TimelineEvent.EditPoll -> {
                     navigator.navigateToEditPoll(event.pollStartId)
+                }
+                is TimelineEvent.AskForAgent -> sessionCoroutineScope.launch {
+                    roomAgentService.askForAgent(room.roomId, event.choice)
                 }
                 is TimelineEvent.StopLiveLocationShare -> sessionCoroutineScope.launch {
                     liveLocationShareManager.stopShare(room.roomId)
@@ -303,6 +327,7 @@ class TimelinePresenter(
                 }
                 TimelineEvent.HideShieldDialog -> messageShieldDialogData.value = null
                 TimelineEvent.MarkAllAsRead -> sessionCoroutineScope.launch {
+                    unreadFromHere.forget()
                     val latestEventId = room.liveTimeline.getLatestEventId().getOrElse {
                         Timber.tag(tag).w(it, "Failed to get latest event id to mark as fully read")
                         null
@@ -380,7 +405,9 @@ class TimelinePresenter(
         }
 
         LaunchedEffect(Unit) {
-            timelineItemsFactory.timelineItems
+            // Leveragers: the new messages line goes above the message the room is marked as unread from.
+            val firstUnreadEventId = if (timelineMode is Timeline.Mode.Thread) flowOf(null) else unreadFromHere.firstUnreadEventId
+            combine(timelineItemsFactory.timelineItems, firstUnreadEventId, List<TimelineItem>::withNewMessagesLineAbove)
                 .map { newTimelineItems ->
                     newTimelineItems.toImmutableList() to timelineItemIndexer.process(newTimelineItems)
                 }
@@ -497,6 +524,10 @@ class TimelinePresenter(
         val roomCallState = roomCallStatePresenter.present()
         val userEventPermissions by room.userEventPermissionsAsState()
         val renderReadReceipts by sessionPreferencesStore.isRenderReadReceiptsEnabled().collectAsState(initial = true)
+        // Leveragers: the agent chosen for the room.
+        val roomAgent by remember {
+            roomAgentService.roomAgent(room, snapshotFlow { timelineItems.any { (it as? TimelineItem.Virtual)?.model == TimelineItemRoomBeginningModel } })
+        }.collectAsState(initial = null)
         val timelineRoomInfo by remember(typingNotificationState, roomCallState, roomInfo, renderReadReceipts) {
             derivedStateOf {
                 TimelineRoomInfo(
@@ -510,6 +541,7 @@ class TimelinePresenter(
                     pinnedEventIds = roomInfo.pinnedEventIds,
                     typingNotificationState = typingNotificationState,
                     predecessorRoom = room.predecessorRoom(),
+                    roomAgent = roomAgent,
                 )
             }
         }
@@ -535,6 +567,8 @@ class TimelinePresenter(
             useNewTimelineEventRenderer = useNewTimelineEventRenderer,
             timelineFontScale = timelineFontScale,
             areTimelineAnimationsEnabled = areTimelineAnimationsEnabled,
+            // Leveragers: only in a room, not in its threads or around an older message.
+            readReceiptLoader = readReceiptLoader.takeIf { LeveragersConfig.READS_REPLIES_FROM_START && timelineMode is Timeline.Mode.Live && isLive },
             eventSink = ::handleEvent,
         )
     }

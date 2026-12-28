@@ -6,4 +6,15 @@
     <string name="leveragers_create_room_no_space">"Vous n'avez aucun espace dans lequel créer un salon. Contactez-nous."</string>
     <string name="leveragers_create_room_spaces_not_loaded">"Vos espaces n'ont pas pu être chargés."</string>
     <string name="leveragers_create_room_error_adding_to_space">"Le salon n'a pas pu être ajouté à son espace, il n'a donc pas été créé. Réessayez."</string>
+    <string name="leveragers_room_agent_room_name">"Nom du salon"</string>
+    <string name="leveragers_room_agent_room_name_example">"Ex. Campagne de janvier"</string>
+    <string name="leveragers_room_agent_legend">"Avec quel agent ?"</string>
+    <string name="leveragers_room_agent_main_agent">"Agent principal"</string>
+    <string name="leveragers_room_agent_search">"Rechercher un agent"</string>
+    <string name="leveragers_room_agent_no_match">"Aucun agent à ce nom."</string>
+    <string name="leveragers_room_agent_create">"Créer un nouvel agent"</string>
+    <string name="leveragers_room_agent_create_detail">"%1$s vous pose quelques questions"</string>
+    <string name="leveragers_room_agent_create_instead">"Créer plutôt un nouvel agent"</string>
+    <string name="leveragers_room_agent_name_optional">"Facultatif : sinon, le salon prend le nom de l'agent."</string>
+    <string name="leveragers_room_agent_unnamed_room">"Nouvel agent"</string>
 </resources>

@@ -33,11 +33,13 @@ import io.element.android.tests.testutils.EnsureNeverCalled
 import io.element.android.tests.testutils.EnsureNeverCalledWithParam
 import io.element.android.tests.testutils.EnsureNeverCalledWithTwoParams
 import io.element.android.tests.testutils.EventsRecorder
+import io.element.android.tests.testutils.assertNoNodeWithText
 import io.element.android.tests.testutils.clickOn
 import io.element.android.tests.testutils.ensureCalledOnce
 import io.element.android.tests.testutils.ensureCalledOnceWithParam
 import io.element.android.tests.testutils.pressBack
 import io.element.android.tests.testutils.robolectric.RobolectricTest
+import org.junit.Assume.assumeFalse
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.robolectric.annotation.Config
@@ -84,6 +86,17 @@ class RoomDetailsViewTest : RobolectricTest() {
                 openPollHistory = callback,
             )
             clickOn(R.string.screen_polls_history_title)
+        }
+    }
+
+    @Config(qualifiers = "h1024dp")
+    @Test
+    fun `click on search messages invokes expected callback`() = runAndroidComposeUiTest {
+        ensureCalledOnce { callback ->
+            setRoomDetailView(
+                openMessageSearch = callback,
+            )
+            clickOn(R.string.leveragers_room_search_title)
         }
     }
 
@@ -160,11 +173,28 @@ class RoomDetailsViewTest : RobolectricTest() {
                 state = aRoomDetailsState(
                     eventSink = EventsRecorder(expectEvents = false),
                     canInvite = true,
+                    pinnedMessagesCount = 1,
                 ),
                 onPinnedMessagesClick = callback,
             )
             clickOn(R.string.screen_room_details_pinned_events_row_title)
         }
+    }
+
+    @Config(qualifiers = "h1024dp")
+    @Test
+    fun `pinned messages are not displayed when there are none`() = runAndroidComposeUiTest {
+        assumeFalse(LeveragersConfig.ALLOWS_PINNING_MESSAGES)
+        setRoomDetailView(state = aRoomDetailsState(pinnedMessagesCount = 0))
+        assertNoNodeWithText(R.string.screen_room_details_pinned_events_row_title)
+    }
+
+    @Config(qualifiers = "h1024dp")
+    @Test
+    fun `pinned messages are not displayed while their count is loading`() = runAndroidComposeUiTest {
+        assumeFalse(LeveragersConfig.ALLOWS_PINNING_MESSAGES)
+        setRoomDetailView(state = aRoomDetailsState(pinnedMessagesCount = null))
+        assertNoNodeWithText(R.string.screen_room_details_pinned_events_row_title)
     }
 
     @Config(qualifiers = "h1024dp")
@@ -380,6 +410,7 @@ private fun AndroidComposeUiTest<ComponentActivity>.setRoomDetailView(
     openAvatarPreview: (name: String, url: String) -> Unit = EnsureNeverCalledWithTwoParams(),
     openPollHistory: () -> Unit = EnsureNeverCalled(),
     openMediaGallery: () -> Unit = EnsureNeverCalled(),
+    openMessageSearch: () -> Unit = EnsureNeverCalled(),
     openAdminSettings: () -> Unit = EnsureNeverCalled(),
     onJoinCallClick: (CallIntent) -> Unit = EnsureNeverCalledWithParam(),
     onPinnedMessagesClick: () -> Unit = EnsureNeverCalled(),
@@ -400,6 +431,7 @@ private fun AndroidComposeUiTest<ComponentActivity>.setRoomDetailView(
             openAvatarPreview = openAvatarPreview,
             openPollHistory = openPollHistory,
             openMediaGallery = openMediaGallery,
+            openMessageSearch = openMessageSearch,
             openAdminSettings = openAdminSettings,
             onJoinCallClick = onJoinCallClick,
             onPinnedMessagesClick = onPinnedMessagesClick,

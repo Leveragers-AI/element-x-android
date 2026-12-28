@@ -29,6 +29,7 @@ import io.element.android.libraries.architecture.callback
 import io.element.android.libraries.architecture.createNode
 import io.element.android.libraries.di.SessionScope
 import io.element.android.libraries.matrix.api.core.RoomId
+import io.element.android.libraries.matrix.api.leveragers.RoomAgentService
 import kotlinx.parcelize.Parcelize
 
 @ContributesNode(SessionScope::class)
@@ -36,6 +37,7 @@ import kotlinx.parcelize.Parcelize
 class CreateRoomFlowNode(
     @Assisted buildContext: BuildContext,
     @Assisted plugins: List<Plugin>,
+    private val roomAgentService: RoomAgentService,
 ) : BaseFlowNode<CreateRoomFlowNode.NavTarget>(
     backstack = BackStack(
         initialElement = initialElementFromInputs(plugins.filterIsInstance<Inputs>().first()),
@@ -58,7 +60,12 @@ class CreateRoomFlowNode(
                 val inputs = ConfigureRoomNode.Inputs(isSpace = navTarget.isSpace, parentSpaceId = navTarget.parentSpaceId)
                 val callback = object : ConfigureRoomNode.Callback {
                     override fun onCreateRoomSuccess(roomId: RoomId) {
-                        backstack.replace(NavTarget.AddPeople(roomId))
+                        // Leveragers: an agent only joins a room holding nobody but the person and their agents.
+                        if (roomAgentService.isCreatedWithChoice(roomId)) {
+                            this@CreateRoomFlowNode.callback.onRoomCreated(roomId)
+                        } else {
+                            backstack.replace(NavTarget.AddPeople(roomId))
+                        }
                     }
                 }
                 createNode<ConfigureRoomNode>(buildContext, plugins = listOf(inputs, callback))

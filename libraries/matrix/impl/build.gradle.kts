@@ -72,4 +72,6 @@ dependencies {
     testImplementation(projects.libraries.workmanager.test)
     testImplementation(projects.services.analytics.test)
     testImplementation(projects.services.toolbox.test)
+    testImplementation(platform(libs.network.okhttp.bom))
+    testImplementation(libs.network.mockwebserver)
 }

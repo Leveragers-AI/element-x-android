@@ -13,6 +13,7 @@ import io.element.android.features.messages.impl.timeline.model.TimelineItem
 import io.element.android.libraries.matrix.api.core.EventId
 import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.core.ThreadId
+import io.element.android.libraries.matrix.api.leveragers.AgentChoice
 import io.element.android.libraries.matrix.api.media.MediaSource
 import io.element.android.libraries.matrix.api.timeline.Timeline
 import io.element.android.libraries.matrix.ui.media.contentvalidation.ContentValidationState
@@ -50,6 +51,9 @@ sealed interface TimelineEvent {
      * Navigate to the predecessor or successor room of the current room.
      */
     data class NavigateToPredecessorOrSuccessorRoom(val roomId: RoomId) : TimelineItemEvent
+
+    /** Leveragers: ask again for the agent of the room, or for another one. */
+    data class AskForAgent(val choice: AgentChoice) : TimelineItemEvent
 
     /**
      * Events coming from a poll item.

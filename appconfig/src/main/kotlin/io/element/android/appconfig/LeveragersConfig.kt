@@ -296,4 +296,25 @@ object LeveragersConfig {
      * pusher app id (`BuildTimeConfig.PUSHER_APP_ID_*`); Element's relay on matrix.org only serves Element's apps.
      */
     const val PUSH_GATEWAY_URL = "https://chat.leveragers.com/_matrix/push/v1/notify"
+
+    /**
+     * Whether a message can be pinned, as in the iOS app (`AppSettings.allowsPinningMessages`). False, as on our Element
+     * Web: a message which is already pinned can still be unpinned, and its banner and the list stay. The details of a room
+     * only offer the pinned messages when there are some.
+     */
+    const val ALLOWS_PINNING_MESSAGES = false
+
+    /**
+     * A reply taller than the screen is read from its start, as on our Element Web and in the iOS app: the timeline stops
+     * there instead of scrolling to its end, then nothing moves until the user scrolls. A room opens at the first unread
+     * message of the latest exchange, and at the first message missed when coming back to the app.
+     */
+    const val READS_REPLIES_FROM_START = true
+
+    /**
+     * Whether creating a room asks which agent answers in it, as on Element Web and in the iOS app: the agents come from
+     * the list our server publishes in the space, the choice goes with the event that adds the room to the space, and the
+     * composer stays closed until the agent is in the room. Without that list, room creation is unchanged.
+     */
+    const val OFFERS_AGENT_CHOICE = true
 }

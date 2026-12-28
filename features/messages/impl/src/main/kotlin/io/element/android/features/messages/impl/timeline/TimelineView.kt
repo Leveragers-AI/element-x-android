@@ -57,6 +57,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -65,6 +66,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -97,6 +99,8 @@ import io.element.android.appconfig.LeveragersConfig
 import io.element.android.compound.theme.ElementTheme
 import io.element.android.compound.tokens.generated.CompoundIcons
 import io.element.android.features.messages.impl.crypto.sendfailure.resolve.ResolveVerifiedUserSendFailureView
+import io.element.android.features.messages.impl.leveragers.ReplyReading
+import io.element.android.features.messages.impl.leveragers.rememberReplyReading
 import io.element.android.features.messages.impl.timeline.components.FloatingDateBadgeOverlay
 import io.element.android.features.messages.impl.timeline.components.TimelineItemRow
 import io.element.android.features.messages.impl.timeline.components.toText
@@ -241,7 +245,16 @@ fun TimelineView(
             null
         }
 
-        if (timelineItemsInsertion != null) {
+        // Leveragers: a reply taller than the screen is read from its start.
+        val replyReading = rememberReplyReading(lazyListState)
+        SideEffect {
+            replyReading.onUpdate(state.timelineItems, state.readReceiptLoader, state.focusRequestState)
+        }
+        // Nothing moves around the reply being read
+        val animateItems = state.areTimelineAnimationsEnabled && !replyReading.isHolding
+        val topOverlay = with(LocalDensity.current) { floatingDateTopOffset.roundToPx() }
+
+        if (timelineItemsInsertion != null && state.readReceiptLoader == null) {
             // Runs once per insertion, before the new items are measured
             DisposableEffect(timelineItemsInsertion) {
                 lazyListState.keepScrollPositionIfNewestItemIsDisplayed(state.timelineItems, timelineItemsInsertion)
@@ -255,6 +268,7 @@ fun TimelineView(
                     .fillMaxSize()
                     .nestedScroll(nestedScrollConnection)
                     .then(if (LeveragersConfig.CLOSES_KEYBOARD_ON_TIMELINE_TAP) Modifier.closeKeyboardOnTap() else Modifier)
+                    .then(with(replyReading) { Modifier.readRepliesFromStart(topOverlay) })
                     .then(if (state.areTimelineAnimationsEnabled) Modifier.extendViewportAbove(timelineItemResizes).redrawOnJump(lazyListState) else Modifier)
                     .testTag(TestTags.timeline),
                 state = lazyListState,
@@ -273,7 +287,7 @@ fun TimelineView(
                     TimelineItemRow(
                         modifier = Modifier
                             .then(
-                                if (state.areTimelineAnimationsEnabled) {
+                                if (animateItems) {
                                     Modifier.animateTimelineItem(
                                         scope = this,
                                         animationScope = itemAnimationScope,
@@ -287,7 +301,7 @@ fun TimelineView(
                                 }
                             ),
                         // animateTimelineItem animates the resizes itself
-                        animateSizeChanges = !state.areTimelineAnimationsEnabled,
+                        animateSizeChanges = !state.areTimelineAnimationsEnabled && !replyReading.isHolding,
                         timelineItem = timelineItem,
                         timelineMode = state.timelineMode,
                         timelineRoomInfo = state.timelineRoomInfo,
@@ -350,6 +364,7 @@ fun TimelineView(
                 displayJumpToUnread = state.displayJumpToUnread,
                 jumpToUnread = state.jumpToUnread,
                 areTimelineAnimationsEnabled = state.areTimelineAnimationsEnabled,
+                replyReading = replyReading,
                 onScrollFinishAt = ::onScrollFinishAt,
                 onJumpToLive = ::onJumpToLive,
                 onFocusEventRender = ::onFocusEventRender,
@@ -362,6 +377,7 @@ fun TimelineView(
                 timelineItems = state.timelineItems,
                 isLive = state.isLive,
                 topOffset = floatingDateTopOffset,
+                isHidden = replyReading.isHolding,
             )
         }
     }
@@ -499,6 +515,7 @@ private fun BoxScope.TimelineScrollHelper(
     displayJumpToUnread: Boolean,
     jumpToUnread: JumpToUnreadState,
     areTimelineAnimationsEnabled: Boolean,
+    replyReading: ReplyReading,
     onScrollFinishAt: (Int) -> Unit,
     onJumpToLive: () -> Unit,
     onFocusEventRender: () -> Unit,
@@ -509,7 +526,7 @@ private fun BoxScope.TimelineScrollHelper(
     val isScrollFinished by remember { derivedStateOf { !lazyListState.isScrollInProgress } }
     val canAutoScroll by remember {
         derivedStateOf {
-            lazyListState.firstVisibleItemIndex < 3 && isLive
+            if (replyReading.isEnabled) replyReading.isFollowingNewest else lazyListState.firstVisibleItemIndex < 3 && isLive
         }
     }
     val isJumpToUnreadVisible by remember(jumpToUnread, forceJumpToReadMarkerVisibility) {
@@ -539,6 +556,7 @@ private fun BoxScope.TimelineScrollHelper(
      * visible (for instance after a sync triggered by a push while the phone is locked) are not marked as read.
      */
     suspend fun reportScrollFinishedAt(firstVisibleIndex: Int) {
+        if (replyReading.isAwaitingUnread || replyReading.isAwaitingFocus) return
         lifecycle.withStarted {
             latestOnScrollFinishAt(firstVisibleIndex)
         }
@@ -553,30 +571,33 @@ private fun BoxScope.TimelineScrollHelper(
      */
     fun scrollToBottom(force: Boolean) {
         coroutineScope.launch {
-            val firstVisibleIndex = lazyListState.firstVisibleItemIndex
-            val isAtBottom = firstVisibleIndex == 0 && lazyListState.firstVisibleItemScrollOffset == 0
-            when {
-                firstVisibleIndex > 10 -> {
-                    lazyListState.scrollToItem(0)
-                    // This scroll starts and ends in the same frame, so `isScrollInProgress` never changes for the composition: report it directly
-                    reportScrollFinishedAt(0)
+            replyReading.followNewest {
+                val firstVisibleIndex = lazyListState.firstVisibleItemIndex
+                val isAtBottom = firstVisibleIndex == 0 && lazyListState.firstVisibleItemScrollOffset == 0
+                when {
+                    firstVisibleIndex > 10 -> {
+                        lazyListState.scrollToItem(0)
+                        // This scroll starts and ends in the same frame, so `isScrollInProgress` never changes for the composition: report it directly
+                        reportScrollFinishedAt(0)
+                    }
+                    areTimelineAnimationsEnabled && !isAtBottom -> {
+                        // The items may be animating, see [animateScrollToBottom]
+                        lazyListState.animateScrollToBottom()
+                        reportScrollFinishedAt(0)
+                    }
+                    firstVisibleIndex != 0 -> lazyListState.animateScrollToItem(0)
+                    force && !isAtBottom -> {
+                        lazyListState.scrollToItem(0)
+                        reportScrollFinishedAt(0)
+                    }
+                    force -> reportScrollFinishedAt(0)
                 }
-                areTimelineAnimationsEnabled && !isAtBottom -> {
-                    // The items may be animating, see [animateScrollToBottom]
-                    lazyListState.animateScrollToBottom()
-                    reportScrollFinishedAt(0)
-                }
-                firstVisibleIndex != 0 -> lazyListState.animateScrollToItem(0)
-                force && !isAtBottom -> {
-                    lazyListState.scrollToItem(0)
-                    reportScrollFinishedAt(0)
-                }
-                force -> reportScrollFinishedAt(0)
             }
         }
     }
 
     fun jumpToBottom() {
+        replyReading.forget()
         if (isLive) {
             scrollToBottom(force = false)
         } else {
@@ -586,6 +607,7 @@ private fun BoxScope.TimelineScrollHelper(
     }
 
     fun jumpToReadMarker() {
+        replyReading.forget()
         when (val jtu = jumpToUnread) {
             JumpToUnreadState.Hidden -> Unit
             is JumpToUnreadState.InWindow -> coroutineScope.launch {
@@ -605,15 +627,21 @@ private fun BoxScope.TimelineScrollHelper(
     val latestOnFocusEventRender by rememberUpdatedState(onFocusEventRender)
     LaunchedEffect(focusRequestState) {
         if (focusRequestState is FocusRequestState.Success && focusRequestState.isIndexed && !focusRequestState.rendered) {
+            replyReading.forget()
             lazyListState.animateScrollToItemCenter(focusRequestState.index)
             latestOnFocusEventRender()
         }
     }
 
     LaunchedEffect(canAutoScroll, newEventState) {
+        // Leveragers: once the new items are measured, the timeline may have stopped at the start of a reply
+        if (replyReading.isEnabled && newEventState is NewEventState.FromOther) withFrameNanos {}
         val shouldScrollToBottom = isScrollFinished && when (newEventState) {
             is NewEventState.FromOther -> canAutoScroll
-            NewEventState.FromMe -> true
+            NewEventState.FromMe -> {
+                replyReading.forget()
+                true
+            }
             NewEventState.None -> false
         }
         if (shouldScrollToBottom) {
@@ -621,7 +649,7 @@ private fun BoxScope.TimelineScrollHelper(
         }
     }
 
-    LaunchedEffect(isScrollFinished, hasAnyEvent) {
+    LaunchedEffect(isScrollFinished, hasAnyEvent, replyReading.isAwaitingUnread, replyReading.isAwaitingFocus, replyReading.placements) {
         if (isScrollFinished && hasAnyEvent) {
             // Notify the parent composable about the first visible item index when scrolling finishes
             reportScrollFinishedAt(lazyListState.firstVisibleItemIndex)

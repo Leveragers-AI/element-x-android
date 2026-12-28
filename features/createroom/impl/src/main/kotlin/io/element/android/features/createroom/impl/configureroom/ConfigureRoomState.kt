@@ -37,12 +37,14 @@ data class ConfigureRoomState(
     val isLoadingSpaces: Boolean,
     // Leveragers: whether the spaces couldn't be loaded, rather than there being none.
     val hasFailedToLoadSpaces: Boolean,
+    // Leveragers: who can answer in the room, null without the list of our server.
+    val agentChoice: AgentChoiceState?,
     val eventSink: (ConfigureRoomEvent) -> Unit
 ) {
     // Leveragers: a room waits for its space when it can't be created outside of one.
     val hasSpaceIfRequired: Boolean = !requiresSpace || config.parentSpace != null
 
-    val isValid: Boolean = config.roomName?.isNotEmpty() == true &&
+    val isValid: Boolean = (config.roomName?.isNotEmpty() == true || agentChoice?.isNewAgent == true) &&
         (config.visibilityState is RoomVisibilityState.Private || roomAddressValidity == RoomAddressValidity.Valid) &&
         config.visibilityState.joinRuleItem in availableJoinRules &&
         hasSpaceIfRequired

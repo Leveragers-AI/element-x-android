@@ -18,6 +18,7 @@ import io.element.android.libraries.matrix.api.core.SessionId
 import io.element.android.libraries.matrix.api.core.ThreadId
 import io.element.android.libraries.matrix.api.core.UserId
 import io.element.android.libraries.matrix.api.room.BaseRoom
+import io.element.android.libraries.matrix.api.room.OwnReadReceipt
 import io.element.android.libraries.matrix.api.room.RoomInfo
 import io.element.android.libraries.matrix.api.room.RoomMember
 import io.element.android.libraries.matrix.api.room.RoomMembersState
@@ -52,11 +53,13 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.withContext
 import org.matrix.rustcomponents.sdk.CallDeclineListener
+import org.matrix.rustcomponents.sdk.ReceiptThread
 import org.matrix.rustcomponents.sdk.RoomStateEvent
 import org.matrix.rustcomponents.sdk.RoomStateEventsListener
 import org.matrix.rustcomponents.sdk.use
 import timber.log.Timber
 import uniffi.matrix_sdk_base.EncryptionState
+import org.matrix.rustcomponents.sdk.ReceiptType as RustReceiptType
 import org.matrix.rustcomponents.sdk.Room as InnerRoom
 
 class RustBaseRoom(
@@ -228,6 +231,20 @@ class RustBaseRoom(
     override suspend fun markAsRead(receiptType: ReceiptType): Result<Unit> = withContext(roomDispatcher) {
         runCatchingExceptions {
             innerRoom.markAsRead(receiptType.toRustReceiptType())
+        }
+    }
+
+    override suspend fun loadOwnReadReceipt(): Result<OwnReadReceipt> = withContext(roomDispatcher) {
+        runCatchingExceptions {
+            val receipts = listOf(RustReceiptType.READ, RustReceiptType.READ_PRIVATE).flatMap { type ->
+                listOf(ReceiptThread.Unthreaded, ReceiptThread.Main).mapNotNull { thread ->
+                    innerRoom.loadUserReceipt(receiptType = type, thread = thread, userId = sessionId.value)
+                }
+            }
+            receipts
+                .map { OwnReadReceipt(eventId = EventId(it.eventId), timestamp = it.receipt.timestamp?.toLong() ?: 0L) }
+                .maxByOrNull { it.timestamp }
+                ?: OwnReadReceipt(eventId = null, timestamp = 0L)
         }
     }
 

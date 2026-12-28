@@ -31,6 +31,7 @@ import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
 import im.vector.app.features.analytics.plan.CreatedRoom
 import io.element.android.appconfig.LeveragersConfig
+import io.element.android.features.createroom.impl.R
 import io.element.android.features.enterprise.api.SessionEnterpriseService
 import io.element.android.libraries.androidutils.file.OutgoingFiles
 import io.element.android.libraries.androidutils.file.TemporaryUriDeleter
@@ -44,6 +45,8 @@ import io.element.android.libraries.matrix.api.MatrixClient
 import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.createroom.CreateRoomParameters
 import io.element.android.libraries.matrix.api.createroom.RoomPreset
+import io.element.android.libraries.matrix.api.leveragers.AgentChoice
+import io.element.android.libraries.matrix.api.leveragers.RoomAgentService
 import io.element.android.libraries.matrix.api.room.alias.RoomAliasHelper
 import io.element.android.libraries.matrix.api.room.history.RoomHistoryVisibility
 import io.element.android.libraries.matrix.api.room.join.JoinRule
@@ -58,6 +61,7 @@ import io.element.android.libraries.mediaupload.api.MediaPreProcessor
 import io.element.android.libraries.permissions.api.PermissionsEvent
 import io.element.android.libraries.permissions.api.PermissionsPresenter
 import io.element.android.services.analytics.api.AnalyticsService
+import io.element.android.services.toolbox.api.strings.StringProvider
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
@@ -92,6 +96,8 @@ class ConfigureRoomPresenter(
     private val roomAliasHelper: RoomAliasHelper,
     private val mediaOptimizationConfigProvider: MediaOptimizationConfigProvider,
     private val sessionEnterpriseService: SessionEnterpriseService,
+    private val roomAgentService: RoomAgentService,
+    private val stringProvider: StringProvider,
 ) : Presenter<ConfigureRoomState> {
     @AssistedFactory
     interface Factory {
@@ -270,13 +276,20 @@ class ConfigureRoomPresenter(
             }
         }
 
+        // Leveragers: who can answer in a room of the chosen space. Until the list comes, the screen is the usual one.
+        var agentChoice by remember(parentSpace?.roomId) { mutableStateOf<AgentChoiceState?>(null) }
+        LaunchedEffect(parentSpace?.roomId) {
+            if (isSpace || parentSpace == null) return@LaunchedEffect
+            agentChoice = roomAgentService.getOffer(parentSpace.roomId)?.let(::defaultAgentChoiceState)
+        }
+
         fun createRoom(config: CreateRoomConfig) {
             if (requiresSpace && config.parentSpace == null) {
                 Timber.w("Not creating a room without a space")
                 return
             }
             createRoomAction.value = AsyncAction.Uninitialized
-            localCoroutineScope.createRoom(config, createRoomAction)
+            localCoroutineScope.createRoom(config, agentChoice, createRoomAction)
         }
 
         fun handleEvent(event: ConfigureRoomEvent) {
@@ -300,8 +313,15 @@ class ConfigureRoomPresenter(
                 }
                 ConfigureRoomEvent.CancelCreateRoom -> {
                     createRoomAction.value = AsyncAction.Uninitialized
+                    // Leveragers: without a list on screen, "Create" is for the only agent again.
+                    agentChoice = agentChoice?.let { if (it.isSingleAgent) defaultAgentChoiceState(it.offer) else it }
                 }
                 ConfigureRoomEvent.ReloadSpaces -> spacesLoadCount++
+                is ConfigureRoomEvent.ChooseAgent -> agentChoice = agentChoice?.copy(choice = event.choice)
+                ConfigureRoomEvent.CreateRoomForNewAgent -> {
+                    agentChoice = agentChoice?.copy(choice = AgentChoice.New())
+                    createRoom(createRoomConfig)
+                }
             }
         }
 
@@ -322,6 +342,7 @@ class ConfigureRoomPresenter(
             requiresSpace = requiresSpace,
             isLoadingSpaces = isLoadingSpaces,
             hasFailedToLoadSpaces = hasFailedToLoadSpaces,
+            agentChoice = agentChoice,
             eventSink = ::handleEvent,
         )
     }
@@ -335,9 +356,23 @@ class ConfigureRoomPresenter(
     }
 
     private fun CoroutineScope.createRoom(
-        config: CreateRoomConfig,
+        initialConfig: CreateRoomConfig,
+        agentChoice: AgentChoiceState?,
         createRoomAction: MutableState<AsyncAction<RoomId>>
     ) = launch {
+        // Leveragers: with the agents, no topic is asked for, and the room of a new agent can go without a name.
+        val config = if (agentChoice == null) {
+            initialConfig
+        } else {
+            initialConfig.copy(
+                roomName = if (agentChoice.isNewAgent && initialConfig.roomName.isNullOrBlank()) {
+                    stringProvider.getString(R.string.leveragers_room_agent_unnamed_room)
+                } else {
+                    initialConfig.roomName
+                },
+                topic = null,
+            )
+        }
         suspend {
             // Leveragers: when the room must go into its space, the photo is kept until it's there, for "Try again".
             val keepsAvatarUntilInSpace = requiresSpace && config.parentSpace != null
@@ -393,7 +428,7 @@ class ConfigureRoomPresenter(
             if (config.parentSpace != null) {
                 // Leveragers: when a space is required, the room is added to it or left even if the screen closes
                 // meanwhile, rather than staying created outside of every space.
-                withContext(if (requiresSpace) NonCancellable else EmptyCoroutineContext) {
+                withContext(if (requiresSpace || agentChoice != null) NonCancellable else EmptyCoroutineContext) {
                     Timber.d("Adding room $roomId to parent space ${config.parentSpace.roomId}")
                     // Wait until we receive the power level info for the room, as it's needed to check if it can be added to a space
                     // TODO create some SDK function that does this instead?
@@ -401,8 +436,19 @@ class ConfigureRoomPresenter(
                         matrixClient.getRoomInfoFlow(roomId).first { it.getOrNull()?.roomPowerLevels != null }
                     } != null
 
-                    if (requiresSpace) {
-                        addToSpaceOrLeave(roomId = roomId, spaceId = config.parentSpace.roomId, hasPowerLevels = hasPowerLevels)
+                    if (requiresSpace || agentChoice != null) {
+                        addToSpaceOrLeave(roomId = roomId, spaceId = config.parentSpace.roomId, hasPowerLevels = hasPowerLevels) {
+                            if (agentChoice == null) {
+                                matrixClient.spaceService.addChildToSpace(spaceId = config.parentSpace.roomId, childId = roomId)
+                            } else {
+                                roomAgentService.addRoomToSpace(
+                                    spaceId = config.parentSpace.roomId,
+                                    roomId = roomId,
+                                    offer = agentChoice.offer,
+                                    choice = agentChoice.choiceFor(initialConfig.roomName),
+                                )
+                            }
+                        }
                         temporaryUriDeleter.delete(config.avatarUri?.toUri())
                         dataStore.clearCachedData()
                     } else {
@@ -421,16 +467,17 @@ class ConfigureRoomPresenter(
      * Leveragers: adds the room to its space, trying again after a failure; a room outside of every space is out of
      * reach, so it's left when it still couldn't be added.
      */
-    private suspend fun addToSpaceOrLeave(roomId: RoomId, spaceId: RoomId, hasPowerLevels: Boolean) {
+    private suspend fun addToSpaceOrLeave(roomId: RoomId, spaceId: RoomId, hasPowerLevels: Boolean, addToSpace: suspend () -> Result<Unit>) {
         if (!hasPowerLevels) {
             // The power levels may still arrive while trying, so the attempts go ahead.
             Timber.w("Did not receive created room power levels for room $roomId, trying to add it to space $spaceId anyway")
         }
         repeat(ADD_TO_SPACE_ATTEMPTS) { attempt ->
-            if (matrixClient.spaceService.addChildToSpace(spaceId = spaceId, childId = roomId).isSuccess) return
+            if (addToSpace().isSuccess) return
             Timber.e("Failed to add room $roomId to space $spaceId, attempt ${attempt + 1}")
             if (attempt < ADD_TO_SPACE_ATTEMPTS - 1) delay(ADD_TO_SPACE_RETRY_DELAY)
         }
+        if (roomAgentService.isCreatedWithChoice(roomId)) roomAgentService.forget(roomId)
         // A failed attempt may still have listed the room in the space (a request that timed out after the server
         // applied it, or only one of its two writes done): it's taken out before leaving, so that the space doesn't
         // list a room nobody administers.

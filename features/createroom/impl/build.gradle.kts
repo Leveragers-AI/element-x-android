@@ -40,6 +40,7 @@ dependencies {
     implementation(projects.libraries.permissions.api)
     implementation(projects.libraries.previewutils)
     implementation(projects.services.analytics.api)
+    implementation(projects.services.toolbox.api)
     implementation(libs.coil.compose)
     implementation(projects.libraries.featureflag.api)
     implementation(projects.features.invitepeople.api)
@@ -48,6 +49,7 @@ dependencies {
 
     testCommonDependencies(libs, true)
     testImplementation(projects.services.analytics.test)
+    testImplementation(projects.services.toolbox.test)
     testImplementation(projects.libraries.matrix.test)
     testImplementation(projects.libraries.mediapickers.test)
     testImplementation(projects.libraries.mediaupload.test)

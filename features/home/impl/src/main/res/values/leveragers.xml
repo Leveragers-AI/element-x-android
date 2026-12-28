@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Leveragers: our own strings, kept out of the Localazy files.
+  -->
+<resources>
+    <!-- Search: before anything is typed. -->
+    <string name="leveragers_search_empty_state_message">"Search for rooms and messages"</string>
+</resources>

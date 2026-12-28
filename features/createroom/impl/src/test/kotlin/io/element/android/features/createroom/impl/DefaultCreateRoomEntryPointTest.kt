@@ -15,6 +15,7 @@ import com.google.common.truth.Truth.assertThat
 import io.element.android.features.createroom.api.CreateRoomEntryPoint
 import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.test.A_ROOM_ID
+import io.element.android.libraries.matrix.test.leveragers.FakeRoomAgentService
 import io.element.android.tests.testutils.lambda.lambdaError
 import io.element.android.tests.testutils.node.TestParentNode
 import org.junit.Rule
@@ -35,6 +36,7 @@ class DefaultCreateRoomEntryPointTest {
             CreateRoomFlowNode(
                 buildContext = buildContext,
                 plugins = plugins,
+                roomAgentService = FakeRoomAgentService(),
             )
         }
         val buildContext = BuildContext.root(null)

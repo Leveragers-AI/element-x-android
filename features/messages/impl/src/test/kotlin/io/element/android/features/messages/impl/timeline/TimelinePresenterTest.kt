@@ -10,6 +10,7 @@ package io.element.android.features.messages.impl.timeline
 
 import app.cash.turbine.ReceiveTurbine
 import com.google.common.truth.Truth.assertThat
+import io.element.android.appconfig.LeveragersConfig
 import io.element.android.features.location.test.FakeActiveLiveLocationShareManager
 import io.element.android.features.messages.impl.FakeMessagesNavigator
 import io.element.android.features.messages.impl.crypto.sendfailure.resolve.ResolveVerifiedUserSendFailureEvent
@@ -17,6 +18,10 @@ import io.element.android.features.messages.impl.crypto.sendfailure.resolve.Reso
 import io.element.android.features.messages.impl.crypto.sendfailure.resolve.aResolveVerifiedUserSendFailureState
 import io.element.android.features.messages.impl.fixtures.aMessageEvent
 import io.element.android.features.messages.impl.fixtures.aTimelineItemsFactoryCreator
+import io.element.android.features.messages.impl.leveragers.FakeUnreadFromStore
+import io.element.android.features.messages.impl.leveragers.ReadReceiptLoader
+import io.element.android.features.messages.impl.leveragers.UnreadFromHere
+import io.element.android.features.messages.impl.leveragers.anUnreadFromHere
 import io.element.android.features.messages.impl.timeline.components.MessageShieldData
 import io.element.android.features.messages.impl.timeline.components.aCriticalShield
 import io.element.android.features.messages.impl.timeline.model.NewEventState
@@ -46,6 +51,9 @@ import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.core.ThreadId
 import io.element.android.libraries.matrix.api.core.UniqueId
 import io.element.android.libraries.matrix.api.core.asEventId
+import io.element.android.libraries.matrix.api.leveragers.AgentChoice
+import io.element.android.libraries.matrix.api.leveragers.RoomAgent
+import io.element.android.libraries.matrix.api.leveragers.RoomAgentService
 import io.element.android.libraries.matrix.api.room.MessageEventType
 import io.element.android.libraries.matrix.api.room.tombstone.PredecessorRoom
 import io.element.android.libraries.matrix.api.timeline.MatrixTimelineItem
@@ -64,6 +72,9 @@ import io.element.android.libraries.matrix.test.A_THREAD_ID_2
 import io.element.android.libraries.matrix.test.A_UNIQUE_ID
 import io.element.android.libraries.matrix.test.A_UNIQUE_ID_2
 import io.element.android.libraries.matrix.test.A_USER_ID
+import io.element.android.libraries.matrix.test.leveragers.FakeRoomAgentService
+import io.element.android.libraries.matrix.test.leveragers.aMainAgent
+import io.element.android.libraries.matrix.test.leveragers.anAgent
 import io.element.android.libraries.matrix.test.room.FakeBaseRoom
 import io.element.android.libraries.matrix.test.room.FakeJoinedRoom
 import io.element.android.libraries.matrix.test.room.aRoomInfo
@@ -104,6 +115,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import java.util.Date
@@ -142,6 +154,20 @@ class TimelinePresenterTest {
             val state = awaitLastSequentialItem()
             assertThat(state.useNewTimelineEventRenderer).isTrue()
             assertThat(state.areTimelineAnimationsEnabled).isTrue()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `present - long replies are read from their start in a room, but not in a thread`() = runTest {
+        assumeTrue(LeveragersConfig.READS_REPLIES_FROM_START)
+        val loader = ReadReceiptLoader { null }
+        createTimelinePresenter(readReceiptLoader = loader).test {
+            assertThat(awaitFirstItem().readReceiptLoader).isEqualTo(loader)
+            cancelAndIgnoreRemainingEvents()
+        }
+        createTimelinePresenter(timeline = FakeTimeline(mode = Timeline.Mode.Thread(A_THREAD_ID)), readReceiptLoader = loader).test {
+            assertThat(awaitFirstItem().readReceiptLoader).isNull()
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -238,6 +264,50 @@ class TimelinePresenterTest {
             assert(markAsReadResult)
                 .isCalledOnce()
                 .with(value(expectedReceiptType))
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `present - no read receipt is sent once the room is marked as unread from a message, until it's marked as read`() = runTest {
+        val markAsReadResult = lambdaRecorder<ReceiptType, Result<Unit>> { Result.success(Unit) }
+        val markAsFullyRead = lambdaRecorder<RoomId, EventId, Unit> { _, _ -> }
+        val timeline = FakeTimeline(
+            timelineItems = flowOf(
+                listOf(
+                    MatrixTimelineItem.Virtual(UniqueId("read-marker"), VirtualTimelineItem.ReadMarker),
+                    MatrixTimelineItem.Event(A_UNIQUE_ID, anEventTimelineItem(eventId = AN_EVENT_ID, content = aMessageContent())),
+                    MatrixTimelineItem.Event(A_UNIQUE_ID_2, anEventTimelineItem(eventId = AN_EVENT_ID_2, content = aMessageContent())),
+                )
+            ),
+            markAsReadResult = markAsReadResult,
+            getLatestEventIdResult = { Result.success(AN_EVENT_ID_2) },
+        )
+        val room = FakeJoinedRoom(liveTimeline = timeline, roomCoroutineScope = backgroundScope)
+        val unreadFromHere = anUnreadFromHere(room, FakeUnreadFromStore(writeResult = { _, _ -> Result.success(Unit) }))
+        val presenter = createTimelinePresenter(
+            timeline = timeline,
+            room = room,
+            markAsFullyRead = FakeMarkAsFullyRead(markAsFullyRead),
+            unreadFromHere = unreadFromHere,
+        )
+        presenter.test {
+            val initialState = consumeItemsUntilPredicate { it.timelineItems.size == 3 }.last()
+            assertThat(initialState.timelineItems.indexOfFirst { it is TimelineItem.Virtual }).isEqualTo(2)
+            unreadFromHere.mark(AN_EVENT_ID_2)
+            // The line moves right above the message, which is the newest one
+            val markedState = consumeItemsUntilPredicate { it.timelineItems.getOrNull(1) is TimelineItem.Virtual }.last()
+            assertThat(markedState.timelineItems).hasSize(3)
+            markedState.eventSink(TimelineEvent.OnScrollFinished(0))
+            runCurrent()
+            markAsReadResult.assertions().isNeverCalled()
+
+            markedState.eventSink(TimelineEvent.MarkAllAsRead)
+            runCurrent()
+            markAsFullyRead.assertions().isCalledOnce()
+            markedState.eventSink(TimelineEvent.OnScrollFinished(0))
+            runCurrent()
+            markAsReadResult.assertions().isCalledOnce()
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -373,6 +443,26 @@ class TimelinePresenterTest {
             initialState.eventSink.invoke(TimelineEvent.OnScrollFinished(1))
             cancelAndIgnoreRemainingEvents()
             assert(sendReadReceiptsLambda).isNeverCalled()
+        }
+    }
+
+    @Test
+    fun `present - newEventState is cleared at the newest message, even if the typing notification below it isn't reached`() = runTest {
+        assumeTrue(LeveragersConfig.READS_REPLIES_FROM_START)
+        fun message(id: String) = MatrixTimelineItem.Event(UniqueId(id), anEventTimelineItem(content = aMessageContent()))
+        val typingNotification = MatrixTimelineItem.Virtual(UniqueId("typing"), VirtualTimelineItem.TypingNotification)
+        val timelineItems = MutableStateFlow<List<MatrixTimelineItem>>(listOf(message("0"), typingNotification))
+        val timeline = FakeTimeline(timelineItems = timelineItems).apply {
+            sendReadReceiptLambda = { _, _ -> Result.success(Unit) }
+        }
+        createTimelinePresenter(timeline).test {
+            consumeItemsUntilPredicate { it.timelineItems.size == 2 }
+            timelineItems.value = listOf(message("0"), message("1"), typingNotification)
+            val state = consumeItemsUntilPredicate { it.newEventState == NewEventState.FromOther }.last()
+            // The newest item first: the typing notification, then the new message
+            state.eventSink(TimelineEvent.OnScrollFinished(1))
+            consumeItemsUntilPredicate { it.newEventState == NewEventState.None }
+            cancelAndIgnoreRemainingEvents()
         }
     }
 
@@ -2047,6 +2137,22 @@ class TimelinePresenterTest {
         canPinUnpin = canPinUnpin,
     )
 
+    @Test
+    fun `present - the agent of the room is followed, and asked for again`() = runTest {
+        val askForAgentResult = lambdaRecorder<RoomId, AgentChoice, Result<Unit>> { _, _ -> Result.success(Unit) }
+        val roomAgentService = FakeRoomAgentService(askForAgentResult = askForAgentResult)
+        createTimelinePresenter(roomAgentService = roomAgentService).test {
+            assertThat(awaitItem().timelineRoomInfo.roomAgent).isNull()
+            val missing = RoomAgent(RoomAgent.Status.Missing, anAgent(), isCreating = false, main = aMainAgent())
+            roomAgentService.roomAgentFlow.value = missing
+            val state = consumeItemsUntilPredicate { it.timelineRoomInfo.roomAgent == missing }.last()
+            state.eventSink(TimelineEvent.AskForAgent(AgentChoice.Existing("main")))
+            runCurrent()
+            askForAgentResult.assertions().isCalledOnce().with(value(A_ROOM_ID), value(AgentChoice.Existing("main")))
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
     private fun TestScope.createTimelinePresenter(
         timeline: Timeline = FakeTimeline(),
         room: FakeJoinedRoom = FakeJoinedRoom(
@@ -2076,6 +2182,9 @@ class TimelinePresenterTest {
         clipboardHelper: ClipboardHelper = FakeClipboardHelper(),
         toastHelper: ToastHelper = FakeToastHelper(),
         appPreferencesStore: AppPreferencesStore = InMemoryAppPreferencesStore(),
+        readReceiptLoader: ReadReceiptLoader = ReadReceiptLoader { null },
+        roomAgentService: RoomAgentService = FakeRoomAgentService(),
+        unreadFromHere: UnreadFromHere = anUnreadFromHere(room),
     ): TimelinePresenter {
         return TimelinePresenter(
             timelineItemsFactoryCreator = aTimelineItemsFactoryCreator(),
@@ -2106,6 +2215,9 @@ class TimelinePresenterTest {
                 clipboardHelper = clipboardHelper,
             toastHelper = toastHelper,
             appPreferencesStore = appPreferencesStore,
+            readReceiptLoader = readReceiptLoader,
+            roomAgentService = roomAgentService,
+            unreadFromHere = unreadFromHere,
         )
     }
 }

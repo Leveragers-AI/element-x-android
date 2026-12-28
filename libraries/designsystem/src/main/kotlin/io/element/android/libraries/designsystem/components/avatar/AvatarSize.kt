@@ -89,5 +89,11 @@ enum class AvatarSize(val dp: Dp) {
     AccountItem(32.dp),
     OtherAccountItem(20.dp),
     LocationPin(32.dp),
-    ActiveCallItem(20.dp)
+    ActiveCallItem(20.dp),
+
+    /** Leveragers: an agent to choose for a new room. */
+    LeveragersAgentChoice(40.dp),
+
+    /** Leveragers: the agent of a room, at its beginning. */
+    LeveragersRoomAgent(80.dp),
 }

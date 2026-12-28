@@ -372,7 +372,8 @@ private fun SearchTargetSelector(state: GlobalSearchState) {
             count = 2,
             selected = state.currentTarget == GlobalSearchTarget.ROOMS,
             onClick = { state.eventSink(GlobalSearchEvent.UpdateTarget(GlobalSearchTarget.ROOMS)) },
-            text = stringResource(R.string.screen_search_tab_chats),
+            // Leveragers: the same word as the section of the home screen.
+            text = stringResource(R.string.screen_roomlist_filter_rooms),
         )
 
         SegmentedButton(
@@ -392,7 +393,7 @@ private fun LazyListScope.startSearching() {
                 .fillMaxWidth()
                 .padding(40.dp),
             title = stringResource(R.string.screen_search_empty_state_title),
-            subTitle = stringResource(R.string.screen_search_empty_state_message),
+            subTitle = stringResource(R.string.leveragers_search_empty_state_message),
             iconStyle = BigIcon.Style.Default(CompoundIcons.Search()),
         )
     }
@@ -691,6 +692,8 @@ private fun LazyListScope.messageSearchResults(
                         isTombstoned = result.roomInfo.successorRoom != null
                     ),
                     roomName = result.roomInfo.name ?: result.roomInfo.id.value,
+                    // Leveragers: files show who sent them, like the messages.
+                    senderName = if (result.isOwn) stringResource(CommonStrings.common_you) else result.senderName,
                     content = result.mediaContent,
                     formattedTimestamp = result.formattedTimestamp,
                 )
@@ -757,6 +760,7 @@ private fun MediaMessageSearchResultItemView(
     avatarData: AvatarData,
     avatarType: AvatarType,
     roomName: String,
+    senderName: String,
     content: MediaSearchResultContent,
     formattedTimestamp: String,
     modifier: Modifier = Modifier,
@@ -797,7 +801,8 @@ private fun MediaMessageSearchResultItemView(
 
             content.caption?.let {
                 Text(
-                    text = it,
+                    // The isolate characters keep the direction of the name from reordering the text around it.
+                    text = "\u2068$senderName\u2069: $it",
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     style = ElementTheme.typography.fontBodyMdRegular,

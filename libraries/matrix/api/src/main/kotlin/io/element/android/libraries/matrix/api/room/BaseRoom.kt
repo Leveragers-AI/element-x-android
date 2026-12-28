@@ -176,6 +176,11 @@ interface BaseRoom : Closeable {
     suspend fun markAsRead(receiptType: ReceiptType): Result<Unit>
 
     /**
+     * Leveragers: loads the latest message the user has read, on any of their devices.
+     */
+    suspend fun loadOwnReadReceipt(): Result<OwnReadReceipt>
+
+    /**
      * Sets a flag on the room to indicate that the user has explicitly marked it as unread, or reverts the flag.
      * @param isUnread true to mark the room as unread, false to remove the flag.
      */

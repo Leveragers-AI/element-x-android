@@ -116,6 +116,7 @@ fun RoomDetailsView(
     openAvatarPreview: (name: String, url: String) -> Unit,
     openPollHistory: () -> Unit,
     openMediaGallery: () -> Unit,
+    openMessageSearch: () -> Unit,
     openAdminSettings: () -> Unit,
     onJoinCallClick: (CallIntent) -> Unit,
     onPinnedMessagesClick: () -> Unit,
@@ -200,6 +201,11 @@ fun RoomDetailsView(
             }
 
             PreferenceCategory {
+                // Leveragers: search in the messages of the room.
+                MessageSearchItem(
+                    onClick = openMessageSearch
+                )
+                RowDivider()
                 if (state.hasNewContent) {
                     ListItem(
                         content = {
@@ -244,11 +250,14 @@ fun RoomDetailsView(
                 MediaGalleryItem(
                     onClick = openMediaGallery
                 )
-                RowDivider()
-                PinnedMessagesItem(
-                    pinnedMessagesCount = state.pinnedMessagesCount,
-                    onPinnedMessagesClick = onPinnedMessagesClick
-                )
+                // Leveragers: without pinning, the pinned messages are only offered when there are some.
+                if (LeveragersConfig.ALLOWS_PINNING_MESSAGES || (state.pinnedMessagesCount ?: 0) > 0) {
+                    RowDivider()
+                    PinnedMessagesItem(
+                        pinnedMessagesCount = state.pinnedMessagesCount,
+                        onPinnedMessagesClick = onPinnedMessagesClick
+                    )
+                }
                 // Leveragers: no poll creation, so no poll history entry either.
                 if (LeveragersConfig.CAN_CREATE_POLLS) {
                     RowDivider()
@@ -854,6 +863,17 @@ private fun PollsItem(
 }
 
 @Composable
+private fun MessageSearchItem(
+    onClick: () -> Unit,
+) {
+    ListItem(
+        content = { Text(stringResource(R.string.leveragers_room_search_title)) },
+        leadingContent = ListItemContent.Icon(IconSource.Vector(CompoundIcons.Search())),
+        onClick = onClick,
+    )
+}
+
+@Composable
 private fun MediaGalleryItem(
     onClick: () -> Unit,
 ) {
@@ -970,6 +990,7 @@ private fun ContentToPreview(state: RoomDetailsState) {
         openAvatarPreview = { _, _ -> },
         openPollHistory = {},
         openMediaGallery = {},
+        openMessageSearch = {},
         openAdminSettings = {},
         onJoinCallClick = {},
         onPinnedMessagesClick = {},

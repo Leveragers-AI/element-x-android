@@ -230,7 +230,7 @@ class DefaultActionListPresenter(
             if (canPinUnpin) {
                 if (isEventPinned) {
                     add(TimelineItemAction.Unpin)
-                } else {
+                } else if (LeveragersConfig.ALLOWS_PINNING_MESSAGES) {
                     add(TimelineItemAction.Pin)
                 }
             }
@@ -241,6 +241,10 @@ class DefaultActionListPresenter(
             }
             if (timelineItem.isRemote) {
                 add(TimelineItemAction.CopyLink)
+            }
+            // Leveragers: only in the main timeline of the room.
+            if (timelineItem.isRemote && timelineMode is Timeline.Mode.Live) {
+                add(TimelineItemAction.MarkAsUnreadFromHere)
             }
             // Leveragers: no "View source" with the simplified settings, which hide the developer options.
             if (isDeveloperModeEnabled && !LeveragersConfig.HAS_SIMPLIFIED_SETTINGS) {
