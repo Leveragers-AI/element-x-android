@@ -71,7 +71,8 @@ class DefaultEnterpriseService(
         return flowOf(LEVERAGERS_SEMANTIC_COLORS)
     }
 
-    override fun firebasePushGateway(): String? = null
+    // Leveragers: the notifications go through our own relay.
+    override fun firebasePushGateway(): String? = LeveragersConfig.PUSH_GATEWAY_URL
     override fun unifiedPushDefaultPushGateway(): String? = null
 
     override fun bugReportUrlFlow(sessionId: SessionId?): Flow<BugReportUrl> {

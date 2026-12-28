@@ -289,4 +289,11 @@ object LeveragersConfig {
      * one copied, quoted, forwarded and notified. False, or without the facts: the text is shown.
      */
     const val HAS_PLATFORM_NOTICE_CARDS = true
+
+    /**
+     * The notification relay of our chat server (Sygnal), shared with the iOS app: the chat server posts there which room
+     * and message to notify, never the text, and the relay asks Google (Firebase) to wake the app up. It only knows our
+     * pusher app id (`BuildTimeConfig.PUSHER_APP_ID_*`); Element's relay on matrix.org only serves Element's apps.
+     */
+    const val PUSH_GATEWAY_URL = "https://chat.leveragers.com/_matrix/push/v1/notify"
 }
