@@ -30,6 +30,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
+import io.element.android.features.messages.impl.timeline.FocusRequestState
 import io.element.android.features.messages.impl.timeline.TimelineEvent
 import io.element.android.features.messages.impl.timeline.TimelineView
 import io.element.android.features.messages.impl.timeline.aTimelineItemEvent
@@ -54,6 +55,7 @@ import org.junit.Test
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
+import kotlin.time.Duration
 
 private const val HEIGHT = 700
 private const val MARGIN = 12
@@ -214,6 +216,41 @@ class ReplyReadingTest : RobolectricTest() {
     }
 
     @Test
+    fun `when the room moves to a message, only what's shown once there is read`() = runAndroidComposeUiTest {
+        // It isn't known yet what was read
+        setTimeline(unread = listOf("1" to 60, "2" to 60), readId = null)
+        state = state.copy(focusRequestState = FocusRequestState.Requested(eventId("old 5"), Duration.ZERO))
+        waitForIdle()
+        state = state.copy(focusRequestState = FocusRequestState.Loading(eventId("old 5")))
+        waitForIdle()
+        assertThat(reports).isEmpty()
+
+        focusOn("old 5")
+        assertThat(reports).isNotEmpty()
+        // Neither the unread messages nor the question
+        assertThat(reports.min()).isGreaterThan(2)
+    }
+
+    @Test
+    fun `when the room moves to a message already loaded, only what's shown once there is read`() = runAndroidComposeUiTest {
+        setTimeline(unread = listOf("1" to 60, "2" to 60), readId = null)
+        focusOn("old 5")
+        assertThat(reports).isNotEmpty()
+        assertThat(reports.min()).isGreaterThan(2)
+    }
+
+    @Test
+    fun `what the user scrolls to while the message is loading is read`() = runAndroidComposeUiTest {
+        setTimeline(unread = listOf("1" to 60, "2" to 60), readId = null)
+        state = state.copy(focusRequestState = FocusRequestState.Loading(eventId("elsewhere")))
+        waitForIdle()
+        assertThat(reports).isEmpty()
+        onNodeWithTag(TestTags.timeline.value).performTouchInput { swipeDown(startY = 300f, endY = 450f) }
+        waitForIdle()
+        assertThat(reports).isNotEmpty()
+    }
+
+    @Test
     fun `back in the app, the timeline stops at the first message missed`() = runAndroidComposeUiTest {
         setTimeline()
         lifecycleOwner.givenState(Lifecycle.State.CREATED)
@@ -244,7 +281,16 @@ class ReplyReadingTest : RobolectricTest() {
             areTimelineAnimationsEnabled = true,
             useNewTimelineEventRenderer = true,
             readReceiptLoader = { receipt.await() },
-            eventSink = { if (it is TimelineEvent.OnScrollFinished) reports.add(it.firstIndex) },
+            eventSink = { event ->
+                when (event) {
+                    is TimelineEvent.OnScrollFinished -> reports.add(event.firstIndex)
+                    TimelineEvent.OnFocusEventRender -> {
+                        val focusRequestState = state.focusRequestState as FocusRequestState.Success
+                        state = state.copy(focusRequestState = focusRequestState.copy(rendered = true))
+                    }
+                    else -> Unit
+                }
+            },
         )
         setSafeContent(clearAndroidUiDispatcher = true) {
             // The texts are skipped in the UI test mode because of the native views, which aren't used here
@@ -273,6 +319,12 @@ class ReplyReadingTest : RobolectricTest() {
 
     private fun AndroidComposeUiTest<ComponentActivity>.add(id: String, lines: Int, afterSeconds: Int = 1, isMine: Boolean = false) {
         insert(id, lines, now + 60_000 + afterSeconds * 1_000, isMine)
+        waitForIdle()
+    }
+
+    private fun AndroidComposeUiTest<ComponentActivity>.focusOn(id: String) {
+        val index = state.timelineItems.indexOfFirst { it is TimelineItem.Event && it.eventId == eventId(id) }
+        state = state.copy(focusRequestState = FocusRequestState.Success(eventId(id), index))
         waitForIdle()
     }
 

@@ -248,9 +248,7 @@ fun TimelineView(
         // Leveragers: a reply taller than the screen is read from its start.
         val replyReading = rememberReplyReading(lazyListState)
         SideEffect {
-            val focusRequestState = state.focusRequestState
-            val isFocusing = focusRequestState !is FocusRequestState.None && (focusRequestState as? FocusRequestState.Success)?.rendered != true
-            replyReading.onUpdate(state.timelineItems, state.readReceiptLoader, isFocusing)
+            replyReading.onUpdate(state.timelineItems, state.readReceiptLoader, state.focusRequestState)
         }
         // Nothing moves around the reply being read
         val animateItems = state.areTimelineAnimationsEnabled && !replyReading.isHolding
@@ -558,7 +556,7 @@ private fun BoxScope.TimelineScrollHelper(
      * visible (for instance after a sync triggered by a push while the phone is locked) are not marked as read.
      */
     suspend fun reportScrollFinishedAt(firstVisibleIndex: Int) {
-        if (replyReading.isAwaitingUnread) return
+        if (replyReading.isAwaitingUnread || replyReading.isAwaitingFocus) return
         lifecycle.withStarted {
             latestOnScrollFinishAt(firstVisibleIndex)
         }
@@ -651,7 +649,7 @@ private fun BoxScope.TimelineScrollHelper(
         }
     }
 
-    LaunchedEffect(isScrollFinished, hasAnyEvent, replyReading.isAwaitingUnread, replyReading.placements) {
+    LaunchedEffect(isScrollFinished, hasAnyEvent, replyReading.isAwaitingUnread, replyReading.isAwaitingFocus, replyReading.placements) {
         if (isScrollFinished && hasAnyEvent) {
             // Notify the parent composable about the first visible item index when scrolling finishes
             reportScrollFinishedAt(lazyListState.firstVisibleItemIndex)

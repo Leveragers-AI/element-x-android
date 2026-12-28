@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import io.element.android.features.messages.impl.timeline.FocusRequestState
 import io.element.android.features.messages.impl.timeline.keysInsertedAtBottom
 import io.element.android.features.messages.impl.timeline.model.TimelineItem
 import io.element.android.libraries.matrix.api.core.UniqueId
@@ -111,6 +112,15 @@ internal class ReplyReading(
     var isAwaitingUnread by mutableStateOf(false)
         private set
 
+    /**
+     * While it's true, the timeline is about to go to a message, for instance the one the room is marked as unread from (see [UnreadFromHere]):
+     * what it shows until then isn't read. The user scrolling meanwhile ends it.
+     */
+    var isAwaitingFocus by mutableStateOf(false)
+        private set
+
+    private var focusRequestState: FocusRequestState = FocusRequestState.None
+
     /** Changes when the timeline went to a reply at once, without scrolling. */
     var placements by mutableIntStateOf(0)
         private set
@@ -146,7 +156,8 @@ internal class ReplyReading(
     }
 
     /** Must be called once the composition is applied, before the items are measured. */
-    fun onUpdate(newItems: List<TimelineItem>, loader: ReadReceiptLoader?, isFocusing: Boolean) {
+    fun onUpdate(newItems: List<TimelineItem>, loader: ReadReceiptLoader?, focusRequestState: FocusRequestState) {
+        updateAwaitingFocus(focusRequestState, isEnabled = loader != null)
         if (loader == null && isEnabled) forget()
         isEnabled = loader != null
         this.loader = loader
@@ -157,12 +168,29 @@ internal class ReplyReading(
         }
         if (newItems !== items) onItemsChanged(newItems)
         hasMessages = messages.isNotEmpty()
+        val isFocusing = focusRequestState !is FocusRequestState.None && (focusRequestState as? FocusRequestState.Success)?.rendered != true
         if (isFocusing) {
             forget()
         } else if (!hasOpened && isFollowingNewest) {
             loadUnreadStart()
         }
         hasOpened = true
+    }
+
+    private fun updateAwaitingFocus(newState: FocusRequestState, isEnabled: Boolean) {
+        if (!isEnabled) {
+            isAwaitingFocus = false
+        } else if (newState != focusRequestState) {
+            isAwaitingFocus = when (newState) {
+                is FocusRequestState.Requested,
+                is FocusRequestState.Loading -> true
+                // Without an index, the message isn't in the timeline yet, or it never will be (it's in a thread, opened in another screen)
+                is FocusRequestState.Success -> if (newState.isIndexed) !newState.rendered else isAwaitingFocus
+                FocusRequestState.None,
+                is FocusRequestState.Failure -> false
+            }
+        }
+        focusRequestState = newState
     }
 
     private fun onItemsChanged(newItems: List<TimelineItem>) {
@@ -370,7 +398,12 @@ internal class ReplyReading(
 
     /** Forgets the reply as soon as something else scrolls the timeline: the user, or an accessibility service. */
     suspend fun forgetOnScroll() {
-        snapshotFlow { listState.isScrollInProgress && !isMoving && !isScrollingToNewest }.collect { if (it) forget() }
+        snapshotFlow { listState.isScrollInProgress && !isMoving && !isScrollingToNewest }.collect {
+            if (it) {
+                isAwaitingFocus = false
+                forget()
+            }
+        }
     }
 
     private var isScrollingToNewest by mutableStateOf(false)
