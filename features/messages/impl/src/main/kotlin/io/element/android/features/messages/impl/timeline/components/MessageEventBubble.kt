@@ -72,10 +72,12 @@ fun MessageEventBubble(
     modifier: Modifier = Modifier,
     customBackgroundColor: Color? = null,
     borderColor: Color? = null,
+    // Leveragers: false for what the agent is doing, not yet a message: nothing to tap, and no minimum width.
+    isMessage: Boolean = true,
     content: @Composable BoxScope.() -> Unit = {},
 ) {
     val bubbleShape = remember(state) { MessageEventBubbleDefaults.shape(state.cutTopStart, state.groupPosition, state.isMine) }
-    val clickableModifier = if (isTalkbackActive()) {
+    val clickableModifier = if (!isMessage || isTalkbackActive()) {
         Modifier
     } else {
         Modifier
@@ -141,7 +143,7 @@ fun MessageEventBubble(
             modifier = Modifier
                 .testTag(TestTags.messageBubble)
                 .widthIn(
-                    min = MIN_BUBBLE_WIDTH,
+                    min = if (isMessage) MIN_BUBBLE_WIDTH else 0.dp,
                     max = (constraints.maxWidth * MessageEventBubbleDefaults.BUBBLE_WIDTH_RATIO)
                         .toInt()
                         .toDp()

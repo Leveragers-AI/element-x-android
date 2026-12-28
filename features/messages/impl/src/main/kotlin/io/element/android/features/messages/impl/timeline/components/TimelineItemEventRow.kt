@@ -685,7 +685,7 @@ private fun TimelineItemEventRowContent(
 }
 
 @Composable
-private fun TimelineItemEventRowContentLayout(
+internal fun TimelineItemEventRowContentLayout(
     isMine: Boolean,
     cutTopStart: Boolean,
     isDm: Boolean,
@@ -752,7 +752,7 @@ private fun TimelineItemEventRowContentLayout(
     }
 }
 
-private enum class EventRowLayoutId {
+internal enum class EventRowLayoutId {
     Sender,
     Message,
     PinIcon,

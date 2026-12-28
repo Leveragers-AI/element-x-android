@@ -31,6 +31,7 @@ import io.element.android.features.messages.impl.MessagesNavigator
 import io.element.android.features.messages.impl.R
 import io.element.android.features.messages.impl.crypto.sendfailure.resolve.ResolveVerifiedUserSendFailureEvent
 import io.element.android.features.messages.impl.crypto.sendfailure.resolve.ResolveVerifiedUserSendFailureState
+import io.element.android.features.messages.impl.leveragers.AgentAtWork
 import io.element.android.features.messages.impl.leveragers.ReadReceiptLoader
 import io.element.android.features.messages.impl.leveragers.UnreadFromHere
 import io.element.android.features.messages.impl.leveragers.withNewMessagesLineAbove
@@ -130,6 +131,7 @@ class TimelinePresenter(
     private val readReceiptLoader: ReadReceiptLoader,
     private val roomAgentService: RoomAgentService,
     private val unreadFromHere: UnreadFromHere,
+    private val agentAtWork: AgentAtWork,
 ) : Presenter<TimelineState> {
     private val tag = "TimelinePresenter"
 
@@ -413,6 +415,7 @@ class TimelinePresenter(
                 }
                 .flowOn(dispatchers.computation)
                 .onEach { (newTimelineItems, newStructureVersion) ->
+                    agentAtWork.onTimelineItems(newTimelineItems)
                     timelineItems = newTimelineItems
                     timelineItemsStructureVersion = newStructureVersion
                     analyticsService.run {
@@ -520,7 +523,8 @@ class TimelinePresenter(
             }
         }
 
-        val typingNotificationState = typingNotificationPresenter.present()
+        // Leveragers: what the agent of the room is doing takes the place of the typing dots.
+        val typingNotificationState = agentAtWork.present(typingNotificationPresenter.present(), timelineMode)
         val roomCallState = roomCallStatePresenter.present()
         val userEventPermissions by room.userEventPermissionsAsState()
         val renderReadReceipts by sessionPreferencesStore.isRenderReadReceiptsEnabled().collectAsState(initial = true)

@@ -62,6 +62,7 @@ class TypingNotificationPresenter(
             renderTypingNotifications = renderTypingNotifications,
             typingMembers = typingMembersState,
             reserveSpace = reserveSpace,
+            agentBubble = null,
         )
     }
 

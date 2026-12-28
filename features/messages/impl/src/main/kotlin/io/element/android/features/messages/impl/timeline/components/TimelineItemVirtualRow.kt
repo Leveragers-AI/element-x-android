@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import io.element.android.compound.theme.ElementTheme
+import io.element.android.features.messages.impl.leveragers.AgentBubbleView
 import io.element.android.features.messages.impl.leveragers.RoomAgentBeginningView
 import io.element.android.features.messages.impl.timeline.TIMELINE_BOTTOM_PADDING
 import io.element.android.features.messages.impl.timeline.TimelineEvent
@@ -74,9 +75,15 @@ fun TimelineItemVirtualRow(
                 // the LazyColumn, so its opaque background hides the new items while they slide in from below it.
                 // The padding is a Spacer next to TypingNotificationView rather than part of its modifier, which isn't laid out while it's hidden.
                 Column(modifier = Modifier.fillMaxWidth().background(ElementTheme.colors.bgCanvasDefault)) {
-                    TypingNotificationView(
-                        state = timelineRoomInfo.typingNotificationState,
-                    )
+                    // Leveragers: what the agent is doing, where its next message will come.
+                    val agentBubble = timelineRoomInfo.typingNotificationState.agentBubble
+                    if (agentBubble != null) {
+                        AgentBubbleView(state = agentBubble, timelineRoomInfo = timelineRoomInfo)
+                    } else {
+                        TypingNotificationView(
+                            state = timelineRoomInfo.typingNotificationState,
+                        )
+                    }
                     Spacer(modifier = Modifier.height(TIMELINE_BOTTOM_PADDING))
                 }
             }

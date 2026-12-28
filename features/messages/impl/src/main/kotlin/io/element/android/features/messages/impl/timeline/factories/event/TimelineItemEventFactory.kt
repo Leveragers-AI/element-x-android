@@ -37,7 +37,7 @@ import io.element.android.libraries.matrix.ui.messages.reply.map
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 
-private const val GROUPING_TIMEOUT_MS = 5 * 60 * 1000L
+internal const val GROUPING_TIMEOUT_MS = 5 * 60 * 1000L
 
 @AssistedInject
 class TimelineItemEventFactory(

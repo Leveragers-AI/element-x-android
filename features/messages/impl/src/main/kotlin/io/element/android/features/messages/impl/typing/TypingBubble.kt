@@ -123,17 +123,13 @@ private fun TypingAvatars(members: ImmutableList<TypingRoomMember>) {
 
 // Element Web's `lv-frappe` animation: dots 6 dp wide, 10 dp apart, a wave every 1.33 s that lifts, enlarges and
 // darkens each dot in turn. The dots stay still when the animations are turned off.
-private const val DOTS_PERIOD_MILLIS = 1330
-private val dotPeaks = listOf(0.5f, 2f / 3f, 5f / 6f)
+internal const val DOTS_PERIOD_MILLIS = 1330
+internal val dotPeaks = listOf(0.5f, 2f / 3f, 5f / 6f)
 private val restingOpacities = listOf(0.35f, 0.6f, 0.85f)
 
 @Composable
 internal fun TypingDots() {
-    val context = LocalContext.current
-    val animationsEnabled = remember {
-        Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) != 0f
-    }
-    val phase = if (animationsEnabled) {
+    val phase = if (rememberAnimationsEnabled()) {
         rememberInfiniteTransition(label = "typingDots").animateFloat(
             initialValue = 0f,
             targetValue = 1f,
@@ -168,8 +164,16 @@ internal fun TypingDots() {
     }
 }
 
+@Composable
+internal fun rememberAnimationsEnabled(): Boolean {
+    val context = LocalContext.current
+    return remember {
+        Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) != 0f
+    }
+}
+
 /** How far a dot is in its wave, from 0 (resting) to 1 (top), matching the keyframes of Element Web. */
-private fun lift(phase: Float, peak: Float): Float {
+internal fun lift(phase: Float, peak: Float): Float {
     val distance = abs(phase - peak).let { min(it, 1 - it) }
     return ((1 + cos(2 * PI * distance)) / 2).pow(1.5).toFloat()
 }
