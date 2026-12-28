@@ -23,6 +23,8 @@ import io.element.android.features.home.impl.model.aRoomListRoomSummary
 import io.element.android.libraries.architecture.AsyncData
 import io.element.android.libraries.matrix.api.core.EventId
 import io.element.android.libraries.matrix.api.core.RoomId
+import io.element.android.libraries.matrix.ui.components.AttachmentThumbnailType
+import io.element.android.libraries.matrix.ui.messages.reply.aProfileDetailsReady
 import io.element.android.libraries.ui.strings.CommonStrings
 import io.element.android.tests.testutils.EnsureCalledOnceWithTwoParams
 import io.element.android.tests.testutils.EnsureNeverCalledWithTwoParams
@@ -87,7 +89,7 @@ class GlobalSearchViewTest : RobolectricTest() {
     }
 
     @Test
-    fun `search target selector - clicking on 'Chats' emits the expected Event`() = runAndroidComposeUiTest {
+    fun `search target selector - clicking on 'Rooms' emits the expected Event`() = runAndroidComposeUiTest {
         val eventsRecorder = EventsRecorder<GlobalSearchEvent>()
         setGlobalSearchView(
             state = aGlobalSearchState(
@@ -99,7 +101,7 @@ class GlobalSearchViewTest : RobolectricTest() {
         )
         // Remove automatic initial events
         eventsRecorder.clear()
-        clickOn(R.string.screen_search_tab_chats)
+        clickOn(R.string.screen_roomlist_filter_rooms)
         eventsRecorder.assertSingle(GlobalSearchEvent.UpdateTarget(GlobalSearchTarget.ROOMS))
     }
 
@@ -180,6 +182,24 @@ class GlobalSearchViewTest : RobolectricTest() {
         onNodeWithText("A message room").performClick()
         onSelectSearchResult.assertSuccess()
         eventsRecorder.assertSingle(GlobalSearchEvent.SaveRoomToHistory(roomId))
+    }
+
+    @Test
+    fun `a file sent by someone else shows their name`() = runAndroidComposeUiTest {
+        setGlobalSearchView(state = aFileResultState(isOwn = false))
+        onNodeWithText("\u2068Alice\u2069: report.pdf").assertIsDisplayed()
+    }
+
+    @Test
+    fun `a file we sent shows You`() = runAndroidComposeUiTest {
+        setGlobalSearchView(state = aFileResultState(isOwn = true))
+        onNodeWithText("\u2068${activity!!.getString(CommonStrings.common_you)}\u2069: report.pdf").assertIsDisplayed()
+    }
+
+    @Test
+    fun `without query nor history - invites to search for rooms and messages`() = runAndroidComposeUiTest {
+        setGlobalSearchView(state = aGlobalSearchState(isSearchActive = true))
+        onNodeWithText(activity!!.getString(R.string.leveragers_search_empty_state_message)).assertIsDisplayed()
     }
 
     @Test
@@ -311,3 +331,30 @@ class GlobalSearchViewTest : RobolectricTest() {
         }
     }
 }
+
+private fun aFileResultState(isOwn: Boolean) = aGlobalSearchState(
+    isSearchActive = true,
+    currentTarget = GlobalSearchTarget.MESSAGES,
+    queryState = TextFieldState("report"),
+    results = AsyncData.Success(
+        GlobalSearchResults.MessageSearchResults(
+            persistentListOf(
+                MessageSearchListItem.Media(
+                    messageSearchResult = aMessageSearchResult(senderProfile = aProfileDetailsReady(displayName = "Alice")),
+                    mediaContent = MediaSearchResultContent(
+                        filename = "report.pdf",
+                        extension = "PDF",
+                        caption = "report.pdf",
+                        formattedSize = "1 MB",
+                        thumbnailSource = null,
+                        thumbnailType = AttachmentThumbnailType.File,
+                        blurhash = null,
+                    ),
+                    isOwn = isOwn,
+                    roomInfo = aRoomInfo(name = "A message room"),
+                    formattedTimestamp = "12:00",
+                ),
+            )
+        )
+    ),
+)

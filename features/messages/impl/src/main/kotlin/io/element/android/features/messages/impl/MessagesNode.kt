@@ -150,6 +150,13 @@ class MessagesNode(
         fun navigateToAvatarPreview(username: String, avatarUrl: String)
     }
 
+    // Leveragers: the event to show in the conversation that is already open.
+    private var eventToFocus by mutableStateOf<EventId?>(null)
+
+    fun focusOnEvent(eventId: EventId) {
+        eventToFocus = eventId
+    }
+
     override fun onBuilt() {
         super.onBuilt()
         lifecycle.subscribe(
@@ -376,6 +383,12 @@ class MessagesNode(
                 if (eventId != null) {
                     state.timelineState.eventSink(TimelineEvent.FocusOnEvent(eventId))
                     focusedEventId = null
+                }
+            }
+            LaunchedEffect(eventToFocus) {
+                eventToFocus?.let { eventId ->
+                    state.timelineState.eventSink(TimelineEvent.FocusOnEvent(eventId))
+                    eventToFocus = null
                 }
             }
         }

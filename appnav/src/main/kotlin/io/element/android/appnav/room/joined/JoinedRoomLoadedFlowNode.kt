@@ -177,6 +177,10 @@ class JoinedRoomLoadedFlowNode(
             override fun startForwardEventFlow(eventId: EventId) {
                 backstack.push(NavTarget.ForwardEvent(eventId))
             }
+
+            override fun navigateToMessage(eventId: EventId) {
+                this@JoinedRoomLoadedFlowNode.navigateToMessage(eventId)
+            }
         }
         return roomDetailsEntryPoint.createNode(
             parentNode = this,
@@ -233,6 +237,22 @@ class JoinedRoomLoadedFlowNode(
                     callback = callback,
                 )
             }
+        }
+    }
+
+    /**
+     * Leveragers: shows a message in the conversation that is already open below the room details, or opens it when the details were opened from the home
+     * screen. The room is not left, unlike with a permalink, so that the search which found the message can be picked up again.
+     */
+    private fun navigateToMessage(eventId: EventId) {
+        if (backstack.elements.value.none { it.key.navTarget is NavTarget.Messages }) {
+            backstack.newRoot(NavTarget.Messages(eventId))
+            return
+        }
+        backstack.pop()
+        lifecycleScope.launch {
+            val messagesNode = waitForChildAttached<Node, NavTarget> { navTarget -> navTarget is NavTarget.Messages }
+            (messagesNode as? MessagesEntryPoint.NodeProxy)?.focusOnEvent(eventId)
         }
     }
 

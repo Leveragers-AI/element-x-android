@@ -91,6 +91,17 @@ class RoomDetailsViewTest : RobolectricTest() {
 
     @Config(qualifiers = "h1024dp")
     @Test
+    fun `click on search messages invokes expected callback`() = runAndroidComposeUiTest {
+        ensureCalledOnce { callback ->
+            setRoomDetailView(
+                openMessageSearch = callback,
+            )
+            clickOn(R.string.leveragers_room_search_title)
+        }
+    }
+
+    @Config(qualifiers = "h1024dp")
+    @Test
     fun `click on media gallery invokes expected callback`() = runAndroidComposeUiTest {
         ensureCalledOnce { callback ->
             setRoomDetailView(
@@ -399,6 +410,7 @@ private fun AndroidComposeUiTest<ComponentActivity>.setRoomDetailView(
     openAvatarPreview: (name: String, url: String) -> Unit = EnsureNeverCalledWithTwoParams(),
     openPollHistory: () -> Unit = EnsureNeverCalled(),
     openMediaGallery: () -> Unit = EnsureNeverCalled(),
+    openMessageSearch: () -> Unit = EnsureNeverCalled(),
     openAdminSettings: () -> Unit = EnsureNeverCalled(),
     onJoinCallClick: (CallIntent) -> Unit = EnsureNeverCalledWithParam(),
     onPinnedMessagesClick: () -> Unit = EnsureNeverCalled(),
@@ -419,6 +431,7 @@ private fun AndroidComposeUiTest<ComponentActivity>.setRoomDetailView(
             openAvatarPreview = openAvatarPreview,
             openPollHistory = openPollHistory,
             openMediaGallery = openMediaGallery,
+            openMessageSearch = openMessageSearch,
             openAdminSettings = openAdminSettings,
             onJoinCallClick = onJoinCallClick,
             onPinnedMessagesClick = onPinnedMessagesClick,

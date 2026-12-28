@@ -96,6 +96,7 @@ class GlobalSearchStatePreviewParam : PreviewParameterProvider<GlobalSearchState
                                 thumbnailType = AttachmentThumbnailType.Image,
                                 blurhash = null,
                             ),
+                            isOwn = false,
                             roomInfo = aRoomInfo(),
                             formattedTimestamp = "12:00",
                         ),

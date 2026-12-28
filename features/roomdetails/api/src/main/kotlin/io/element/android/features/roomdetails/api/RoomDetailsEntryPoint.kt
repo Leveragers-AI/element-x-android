@@ -44,6 +44,9 @@ interface RoomDetailsEntryPoint : FeatureEntryPoint {
         fun navigateToRoom(roomId: RoomId, serverNames: List<String>, clearBackStack: Boolean = false)
         fun handlePermalinkClick(data: PermalinkData, pushToBackstack: Boolean)
         fun startForwardEventFlow(eventId: EventId)
+
+        /** Leveragers: goes back to the conversation, on the given message. */
+        fun navigateToMessage(eventId: EventId)
     }
 
     fun createNode(

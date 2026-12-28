@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Leveragers: our own strings, kept out of the Localazy files.
+  -->
+<resources>
+    <!-- Search in the messages of a room, the same words as on iOS. -->
+    <string name="leveragers_room_search_title">"Search messages"</string>
+    <string name="leveragers_room_search_empty_state_message">"Search the messages and files of this room"</string>
+    <string name="leveragers_room_search_nothing_yet">"Nothing found yet in the latest messages."</string>
+    <string name="leveragers_room_search_further">"Search further"</string>
+    <!-- Copies of the screen_search_* strings, which only the home module has. -->
+    <string name="leveragers_room_search_empty_state_title">"Start searching…"</string>
+    <string name="leveragers_room_search_no_results_title">"No results in the last 3 months"</string>
+    <string name="leveragers_room_search_no_results_message">"There are no results for “%1$s” in your recent messages."</string>
+    <string name="leveragers_room_search_history_limit_title">"Search covers the last 3 months"</string>
+    <string name="leveragers_room_search_history_limit_message">"Search runs on your device, so your encrypted messages stay private.
+Your device keeps the most recent 3 months of messages, so older messages can’t be searched yet."</string>
+</resources>
