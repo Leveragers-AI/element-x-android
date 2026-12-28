@@ -173,6 +173,13 @@ class GlobalSearchStatePreviewParam : PreviewParameterProvider<GlobalSearchState
                     queryState = TextFieldState("Query"),
                     results = AsyncData.Success(GlobalSearchResults.RoomListResults(persistentListOf())),
                 ),
+                aGlobalSearchState(
+                    isSearchActive = true,
+                    currentTarget = GlobalSearchTarget.MESSAGES,
+                    queryState = TextFieldState("Query"),
+                    results = AsyncData.Success(GlobalSearchResults.MessageSearchResults(persistentListOf())),
+                    isLoadingHistory = true,
+                ),
             )
         }
 }
@@ -314,6 +321,7 @@ internal fun aGlobalSearchState(
     results: AsyncData<GlobalSearchResults> = AsyncData.Uninitialized,
     history: AsyncData<ImmutableList<SearchHistoryListItem>> = AsyncData.Uninitialized,
     showLearnMoreBottomSheet: Boolean = false,
+    isLoadingHistory: Boolean = false,
     eventSink: (GlobalSearchEvent) -> Unit = {},
 ) = GlobalSearchState(
     isEnabled = isEnabled,
@@ -323,5 +331,6 @@ internal fun aGlobalSearchState(
     results = results,
     history = history,
     showLearnMoreBottomSheet = showLearnMoreBottomSheet,
+    isLoadingHistory = isLoadingHistory,
     eventSink = eventSink
 )

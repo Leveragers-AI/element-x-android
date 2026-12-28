@@ -34,6 +34,7 @@ import io.element.android.libraries.matrix.api.roomlist.RoomListFilter.Normalize
 import io.element.android.libraries.matrix.api.roomlist.RoomListService
 import io.element.android.libraries.matrix.api.search.MessageSearchService
 import io.element.android.libraries.matrix.api.timeline.item.event.FileMessageType
+import io.element.android.libraries.matrix.api.search.MessageSearchPaginationState
 import io.element.android.libraries.matrix.test.A_ROOM_ID
 import io.element.android.libraries.matrix.test.FakeMatrixClient
 import io.element.android.libraries.matrix.test.FakeSdkPendingTask
@@ -250,6 +251,34 @@ class GlobalSearchPresenterTest {
             val results = (successState.results.dataOrNull() as GlobalSearchResults.MessageSearchResults).results
             assertThat(results).hasSize(1)
             assertThat(results.first()).isInstanceOf(MessageSearchListItem.Message::class.java)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `present - no message found while the history loads isn't told as the end`() = runTest {
+        val messageSearch = FakeMessageSearch()
+        val matrixClient = FakeMatrixClient(
+            searchBackfillService = FakeSearchBackfillService(
+                startSearchBackfillLambda = { Result.success(FakeSdkPendingTask()) },
+                isSearchBackfillRunningLambda = { true },
+            ),
+        )
+        val presenter = createGlobalSearchPresenter(
+            messageSearchService = FakeMessageSearchService(messageSearch),
+            matrixClient = matrixClient,
+        )
+        presenter.test {
+            val initialState = awaitItem()
+            assertThat(initialState.isLoadingHistory).isFalse()
+            initialState.eventSink(GlobalSearchEvent.UpdateTarget(GlobalSearchTarget.MESSAGES))
+            initialState.queryState.edit { append("A query") }
+            messageSearch.emitPaginationState(MessageSearchPaginationState.Idle(endReached = true))
+            testScheduler.advanceUntilIdle()
+
+            val state = consumeItemsUntilPredicate { it.results is AsyncData.Success }.last()
+            assertThat(state.results.dataOrNull()?.isEmpty()).isTrue()
+            assertThat(state.isLoadingHistory).isTrue()
             cancelAndIgnoreRemainingEvents()
         }
     }

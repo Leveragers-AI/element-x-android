@@ -123,8 +123,8 @@ class RoomSearchPresenter(
                         status = newStatus
                         furtherRequests.receive()
                         status = RoomSearchStatus.Searching
-                        // After an error the SDK's list of pages can't be trusted, start again.
-                        isNewSearch = newStatus == RoomSearchStatus.Failed
+                        // After an error the SDK's list of pages can't be trusted, and past its end the history may have brought more: start again.
+                        isNewSearch = newStatus == RoomSearchStatus.Failed || messageSearch.hasReachedEnd()
                         if (!isNewSearch) {
                             messageCount = messageSearch.results.value.size + ROOM_SEARCH_BATCH_SIZE
                         }
@@ -169,7 +169,8 @@ class RoomSearchPresenter(
         if (newQuery != null) {
             // This loads the first page.
             setQuery(newQuery).onFailure {
-                Timber.e(it, "Could not search the messages of the room")
+                // Without the error, it can hold what was searched for.
+                Timber.e("Could not search the messages of the room")
                 return RoomSearchStatus.Failed
             }
             pageCount++
@@ -183,6 +184,8 @@ class RoomSearchPresenter(
         }
         delay(RESULTS_SETTLE_DELAY)
         return when {
+            // Nothing found while the history loads doesn't mean that there is nothing.
+            hasReachedEnd() && results.value.isEmpty() && matrixClient.searchBackfillService.isSearchBackfillRunning() -> RoomSearchStatus.Paused
             hasReachedEnd() -> RoomSearchStatus.Finished
             results.value.size >= messageCount -> RoomSearchStatus.Idle
             else -> RoomSearchStatus.Paused
