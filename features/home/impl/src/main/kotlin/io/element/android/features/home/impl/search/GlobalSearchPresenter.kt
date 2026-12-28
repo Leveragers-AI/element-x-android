@@ -218,6 +218,8 @@ class GlobalSearchPresenter(
                 GlobalSearchEvent.ToggleSearchVisibility -> {
                     isSearchActive = !isSearchActive
                     queryState.clearText()
+                    // Leveragers: a new search always starts with the rooms.
+                    currentTarget = GlobalSearchTarget.ROOMS
                 }
                 is GlobalSearchEvent.UpdateVisibleRange -> {
                     when (currentTarget) {
@@ -406,6 +408,7 @@ class GlobalSearchPresenter(
         return MessageSearchListItem.Media(
             messageSearchResult = result,
             mediaContent = mediaContent,
+            isOwn = matrixClient.isMe(result.senderId),
             formattedTimestamp = formattedTimestamp,
             roomInfo = roomInfo,
         )

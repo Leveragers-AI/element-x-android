@@ -25,12 +25,15 @@ import io.element.android.libraries.featureflag.api.FeatureFlagService
 import io.element.android.libraries.featureflag.api.FeatureFlags
 import io.element.android.libraries.featureflag.test.FakeFeatureFlagService
 import io.element.android.libraries.matrix.api.MatrixClient
+import io.element.android.libraries.matrix.api.core.EventId
+import io.element.android.libraries.matrix.api.media.MediaSource
 import io.element.android.libraries.matrix.api.permalink.PermalinkParser
 import io.element.android.libraries.matrix.api.roomlist.RoomListFilter
 import io.element.android.libraries.matrix.api.roomlist.RoomListFilter.Joined
 import io.element.android.libraries.matrix.api.roomlist.RoomListFilter.NormalizedMatchRoomName
 import io.element.android.libraries.matrix.api.roomlist.RoomListService
 import io.element.android.libraries.matrix.api.search.MessageSearchService
+import io.element.android.libraries.matrix.api.timeline.item.event.FileMessageType
 import io.element.android.libraries.matrix.test.A_ROOM_ID
 import io.element.android.libraries.matrix.test.FakeMatrixClient
 import io.element.android.libraries.matrix.test.FakeSdkPendingTask
@@ -105,6 +108,30 @@ class GlobalSearchPresenterTest {
                 state.eventSink(GlobalSearchEvent.ToggleSearchVisibility)
             }
             assertThat(awaitItem().isSearchActive).isFalse()
+        }
+    }
+
+    @Test
+    fun `present - closing the search clears the query and goes back to the rooms`() = runTest {
+        val backfillTask = FakeSdkPendingTask(closeLambda = {})
+        val matrixClient = FakeMatrixClient(
+            searchBackfillService = FakeSearchBackfillService(startSearchBackfillLambda = { Result.success(backfillTask) }),
+        )
+        val presenter = createGlobalSearchPresenter(matrixClient = matrixClient)
+        presenter.test {
+            val initialState = awaitItem()
+            initialState.eventSink(GlobalSearchEvent.ToggleSearchVisibility)
+            initialState.eventSink(GlobalSearchEvent.UpdateTarget(GlobalSearchTarget.MESSAGES))
+            initialState.queryState.edit { append("A query") }
+            consumeItemsUntilPredicate { it.isSearchActive && it.currentTarget == GlobalSearchTarget.MESSAGES }.last()
+                .eventSink(GlobalSearchEvent.ToggleSearchVisibility)
+
+            // Closing the search and going back to the rooms can come in two states.
+            val closedState = consumeItemsUntilPredicate { !it.isSearchActive && it.currentTarget == GlobalSearchTarget.ROOMS }.last()
+            assertThat(closedState.isSearchActive).isFalse()
+            assertThat(closedState.currentTarget).isEqualTo(GlobalSearchTarget.ROOMS)
+            assertThat(closedState.queryState.text.toString()).isEmpty()
+            cancelAndIgnoreRemainingEvents()
         }
     }
 
@@ -223,6 +250,48 @@ class GlobalSearchPresenterTest {
             val results = (successState.results.dataOrNull() as GlobalSearchResults.MessageSearchResults).results
             assertThat(results).hasSize(1)
             assertThat(results.first()).isInstanceOf(MessageSearchListItem.Message::class.java)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `present - a file found by the message search tells whether we sent it`() = runTest {
+        val messageSearch = FakeMessageSearch()
+        val matrixClient = FakeMatrixClient(
+            searchBackfillService = FakeSearchBackfillService(startSearchBackfillLambda = { Result.success(FakeSdkPendingTask()) }),
+        ).apply {
+            getRoomInfoLambda = { Result.success(aRoomInfo()) }
+        }
+        val presenter = createGlobalSearchPresenter(
+            messageSearchService = FakeMessageSearchService(messageSearch),
+            matrixClient = matrixClient,
+        )
+        presenter.test {
+            val initialState = awaitItem()
+            initialState.eventSink(GlobalSearchEvent.UpdateTarget(GlobalSearchTarget.MESSAGES))
+            initialState.queryState.edit { append("report") }
+            testScheduler.advanceUntilIdle()
+
+            val file = aMessageContent(
+                messageType = FileMessageType(
+                    filename = "report.pdf",
+                    caption = null,
+                    formattedCaption = null,
+                    source = MediaSource("mxc://server.org/report"),
+                    info = null,
+                )
+            )
+            messageSearch.emitResults(
+                persistentListOf(
+                    aMessageSearchResult(eventId = EventId("\$own:server.org"), senderId = matrixClient.sessionId, content = file),
+                    aMessageSearchResult(eventId = EventId("\$other:server.org"), content = file),
+                )
+            )
+            testScheduler.advanceUntilIdle()
+
+            val successState = consumeItemsUntilPredicate { it.results is AsyncData.Success }.last()
+            val results = (successState.results.dataOrNull() as GlobalSearchResults.MessageSearchResults).results
+            assertThat(results.map { (it as MessageSearchListItem.Media).isOwn }).containsExactly(true, false).inOrder()
             cancelAndIgnoreRemainingEvents()
         }
     }

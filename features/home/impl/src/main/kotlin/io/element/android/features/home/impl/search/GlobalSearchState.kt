@@ -88,6 +88,7 @@ sealed interface MessageSearchListItem {
     data class Media(
         val messageSearchResult: MessageSearchResult,
         val mediaContent: MediaSearchResultContent,
+        val isOwn: Boolean,
         override val roomInfo: RoomInfo,
         override val formattedTimestamp: String,
     ) : MessageSearchListItem {
