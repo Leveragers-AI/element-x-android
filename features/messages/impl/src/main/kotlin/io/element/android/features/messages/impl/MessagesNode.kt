@@ -33,6 +33,7 @@ import io.element.android.features.knockrequests.api.banner.KnockRequestsBannerR
 import io.element.android.features.messages.impl.actionlist.ActionListPresenter
 import io.element.android.features.messages.impl.actionlist.model.TimelineItemActionPostProcessor
 import io.element.android.features.messages.impl.attachments.Attachment
+import io.element.android.features.messages.impl.leveragers.UnreadFromHere
 import io.element.android.features.messages.impl.messagecomposer.MessageComposerEvent
 import io.element.android.features.messages.impl.messagecomposer.MessageComposerPresenter
 import io.element.android.features.messages.impl.messagecomposer.composerEmojiPickerContent
@@ -105,6 +106,7 @@ class MessagesNode(
     private val eventContentValidationCache: EventContentValidationCache,
     private val emojiPickerRenderer: EmojiPickerRenderer,
     private val timelineController: TimelineController,
+    private val unreadFromHere: UnreadFromHere,
 ) : Node(buildContext, plugins = plugins), MessagesNavigator, TimelineSelectionOwner {
     data class Inputs(
         val focusedEventId: EventId?,
@@ -389,6 +391,12 @@ class MessagesNode(
                 eventToFocus?.let { eventId ->
                     state.timelineState.eventSink(TimelineEvent.FocusOnEvent(eventId))
                     eventToFocus = null
+                }
+            }
+            // Leveragers: a room marked as unread from a message opens there.
+            LaunchedEffect(Unit) {
+                unreadFromHere.eventToOpen(requestedEventId = inputs.focusedEventId)?.let { eventId ->
+                    state.timelineState.eventSink(TimelineEvent.FocusOnEvent(eventId))
                 }
             }
         }

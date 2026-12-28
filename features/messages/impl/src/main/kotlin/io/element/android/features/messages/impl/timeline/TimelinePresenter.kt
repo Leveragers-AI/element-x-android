@@ -32,6 +32,8 @@ import io.element.android.features.messages.impl.R
 import io.element.android.features.messages.impl.crypto.sendfailure.resolve.ResolveVerifiedUserSendFailureEvent
 import io.element.android.features.messages.impl.crypto.sendfailure.resolve.ResolveVerifiedUserSendFailureState
 import io.element.android.features.messages.impl.leveragers.ReadReceiptLoader
+import io.element.android.features.messages.impl.leveragers.UnreadFromHere
+import io.element.android.features.messages.impl.leveragers.withNewMessagesLineAbove
 import io.element.android.features.messages.impl.timeline.components.MessageShieldData
 import io.element.android.features.messages.impl.timeline.factories.TimelineItemsFactory
 import io.element.android.features.messages.impl.timeline.factories.TimelineItemsFactoryConfig
@@ -85,8 +87,10 @@ import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableSet
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
@@ -125,6 +129,7 @@ class TimelinePresenter(
     private val appPreferencesStore: AppPreferencesStore,
     private val readReceiptLoader: ReadReceiptLoader,
     private val roomAgentService: RoomAgentService,
+    private val unreadFromHere: UnreadFromHere,
 ) : Presenter<TimelineState> {
     private val tag = "TimelinePresenter"
 
@@ -234,6 +239,8 @@ class TimelinePresenter(
                         }
                         Timber.tag(tag).d("## sendReadReceiptIfNeeded firstVisibleIndex: ${event.firstIndex}")
                         sessionCoroutineScope.launch {
+                            // Leveragers: a receipt would clear the unread mark.
+                            if (!unreadFromHere.canSendReceipt()) return@launch
                             val sendPublicReadReceipts = sessionPreferencesStore.isSendPublicReadReceiptsEnabled().first()
                             sendReadReceiptIfNeeded(
                                 firstVisibleIndex = event.firstIndex,
@@ -313,6 +320,7 @@ class TimelinePresenter(
                 }
                 TimelineEvent.HideShieldDialog -> messageShieldDialogData.value = null
                 TimelineEvent.MarkAllAsRead -> sessionCoroutineScope.launch {
+                    unreadFromHere.forget()
                     val latestEventId = room.liveTimeline.getLatestEventId().getOrElse {
                         Timber.tag(tag).w(it, "Failed to get latest event id to mark as fully read")
                         null
@@ -390,7 +398,9 @@ class TimelinePresenter(
         }
 
         LaunchedEffect(Unit) {
-            timelineItemsFactory.timelineItems
+            // Leveragers: the new messages line goes above the message the room is marked as unread from.
+            val firstUnreadEventId = if (timelineMode is Timeline.Mode.Thread) flowOf(null) else unreadFromHere.firstUnreadEventId
+            combine(timelineItemsFactory.timelineItems, firstUnreadEventId, List<TimelineItem>::withNewMessagesLineAbove)
                 .map { newTimelineItems ->
                     newTimelineItems.toImmutableList() to timelineItemIndexer.process(newTimelineItems)
                 }

@@ -18,7 +18,10 @@ import io.element.android.features.messages.impl.crypto.sendfailure.resolve.Reso
 import io.element.android.features.messages.impl.crypto.sendfailure.resolve.aResolveVerifiedUserSendFailureState
 import io.element.android.features.messages.impl.fixtures.aMessageEvent
 import io.element.android.features.messages.impl.fixtures.aTimelineItemsFactoryCreator
+import io.element.android.features.messages.impl.leveragers.FakeUnreadFromStore
 import io.element.android.features.messages.impl.leveragers.ReadReceiptLoader
+import io.element.android.features.messages.impl.leveragers.UnreadFromHere
+import io.element.android.features.messages.impl.leveragers.anUnreadFromHere
 import io.element.android.features.messages.impl.timeline.components.MessageShieldData
 import io.element.android.features.messages.impl.timeline.components.aCriticalShield
 import io.element.android.features.messages.impl.timeline.model.NewEventState
@@ -261,6 +264,50 @@ class TimelinePresenterTest {
             assert(markAsReadResult)
                 .isCalledOnce()
                 .with(value(expectedReceiptType))
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `present - no read receipt is sent once the room is marked as unread from a message, until it's marked as read`() = runTest {
+        val markAsReadResult = lambdaRecorder<ReceiptType, Result<Unit>> { Result.success(Unit) }
+        val markAsFullyRead = lambdaRecorder<RoomId, EventId, Unit> { _, _ -> }
+        val timeline = FakeTimeline(
+            timelineItems = flowOf(
+                listOf(
+                    MatrixTimelineItem.Virtual(UniqueId("read-marker"), VirtualTimelineItem.ReadMarker),
+                    MatrixTimelineItem.Event(A_UNIQUE_ID, anEventTimelineItem(eventId = AN_EVENT_ID, content = aMessageContent())),
+                    MatrixTimelineItem.Event(A_UNIQUE_ID_2, anEventTimelineItem(eventId = AN_EVENT_ID_2, content = aMessageContent())),
+                )
+            ),
+            markAsReadResult = markAsReadResult,
+            getLatestEventIdResult = { Result.success(AN_EVENT_ID_2) },
+        )
+        val room = FakeJoinedRoom(liveTimeline = timeline, roomCoroutineScope = backgroundScope)
+        val unreadFromHere = anUnreadFromHere(room, FakeUnreadFromStore(writeResult = { _, _ -> Result.success(Unit) }))
+        val presenter = createTimelinePresenter(
+            timeline = timeline,
+            room = room,
+            markAsFullyRead = FakeMarkAsFullyRead(markAsFullyRead),
+            unreadFromHere = unreadFromHere,
+        )
+        presenter.test {
+            val initialState = consumeItemsUntilPredicate { it.timelineItems.size == 3 }.last()
+            assertThat(initialState.timelineItems.indexOfFirst { it is TimelineItem.Virtual }).isEqualTo(2)
+            unreadFromHere.mark(AN_EVENT_ID_2)
+            // The line moves right above the message, which is the newest one
+            val markedState = consumeItemsUntilPredicate { it.timelineItems.getOrNull(1) is TimelineItem.Virtual }.last()
+            assertThat(markedState.timelineItems).hasSize(3)
+            markedState.eventSink(TimelineEvent.OnScrollFinished(0))
+            runCurrent()
+            markAsReadResult.assertions().isNeverCalled()
+
+            markedState.eventSink(TimelineEvent.MarkAllAsRead)
+            runCurrent()
+            markAsFullyRead.assertions().isCalledOnce()
+            markedState.eventSink(TimelineEvent.OnScrollFinished(0))
+            runCurrent()
+            markAsReadResult.assertions().isCalledOnce()
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -2117,6 +2164,7 @@ class TimelinePresenterTest {
         appPreferencesStore: AppPreferencesStore = InMemoryAppPreferencesStore(),
         readReceiptLoader: ReadReceiptLoader = ReadReceiptLoader { null },
         roomAgentService: RoomAgentService = FakeRoomAgentService(),
+        unreadFromHere: UnreadFromHere = anUnreadFromHere(room),
     ): TimelinePresenter {
         return TimelinePresenter(
             timelineItemsFactoryCreator = aTimelineItemsFactoryCreator(),
@@ -2149,6 +2197,7 @@ class TimelinePresenterTest {
             appPreferencesStore = appPreferencesStore,
             readReceiptLoader = readReceiptLoader,
             roomAgentService = roomAgentService,
+            unreadFromHere = unreadFromHere,
         )
     }
 }

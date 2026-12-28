@@ -24,6 +24,7 @@ class TimelineItemActionComparator : Comparator<TimelineItemAction> {
         TimelineItemAction.AddCaption,
         TimelineItemAction.EditCaption,
         TimelineItemAction.CopyLink,
+        TimelineItemAction.MarkAsUnreadFromHere,
         TimelineItemAction.Pin,
         TimelineItemAction.Unpin,
         TimelineItemAction.CopyText,

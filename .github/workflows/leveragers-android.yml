@@ -42,23 +42,25 @@ jobs:
           # (ActionListPresenterTest). "Copie d'un message telle qu'on la lit": the copy, the Copy action of the timeline, the
           # timeline's own rendering, whose "draft or code" rule the copy shares, the copy button of the code blocks and drafts.
           # "Messages de la plateforme en cartes": platformnotice.
+          # The whole module: "Marquer comme non lu à partir d'ici", "Longue réponse lue depuis son début", the arrival of the
+          # agent of a new room and the search all change the same timeline.
           - group: messages
             writes_cache: false
             tasks: >-
-              :features:messages:impl:testDebugUnitTest --tests '*ActionListPresenterTest' --tests '*MessageCopyTest'
-              --tests '*MessagesPresenterTest' --tests '*.platformnotice.*'
+              :features:messages:impl:testDebugUnitTest
               :libraries:htmlrenderer:impl:testDebugUnitTest
               :libraries:htmlrenderer:api:testDebugUnitTest --tests '*LeveragersCodeBlockTest'
           # Blocking and reporting again, on the other screens. RoomListPresenterTest: the "Set up recovery" banner held back
           # ("Clé de récupération gardée"). WebRoomListSectionsTest: the tags kept between reads ("Sections d'Element Web").
+          # createroom: the choice of the agent of a new room. home and roomdetails: the search in the messages.
           - group: home and rooms
             writes_cache: false
             tasks: >-
-              :features:home:impl:testDebugUnitTest --tests '*RoomListPresenterTest' --tests '*RoomListDeclineInviteMenuTest'
-              --tests '*WebRoomListSectionsTest'
+              :features:createroom:impl:testDebugUnitTest
+              :features:home:impl:testDebugUnitTest
               :features:joinroom:impl:testDebugUnitTest --tests '*JoinRoomViewTest'
               :features:preferences:impl:testDebugUnitTest --tests '*ModerationAndSafetyViewTest'
-              :features:roomdetails:impl:testDebugUnitTest --tests '*RoomDetailsViewTest'
+              :features:roomdetails:impl:testDebugUnitTest
               :features:startchat:impl:testDebugUnitTest
               :features:userprofile:shared:testDebugUnitTest --tests '*UserProfileViewTest'
           # "Clé de récupération gardée": sealing (shared test vector), sending and its retries, silent setup at the first
@@ -66,7 +68,8 @@ jobs:
           # request sent and resent to the other device, the wrong recovery key shown under the field, the confirmed screen only
           # once the device is verified. "Notifications": the choice of the push provider and its registration. "Alerte de
           # synchro bloquée": the stall detection and its banner. RustTimelineEventFilterFactoryTest: no "Encryption enabled"
-          # line in the rooms.
+          # line in the rooms. The whole of matrix:impl and appnav: also the agent of a room, the read receipt of the user, the
+          # search and its results opened in a room.
           - group: sign-in and session
             writes_cache: true
             tasks: >-
@@ -77,12 +80,11 @@ jobs:
               --tests '*ChooseSessionVerificationModeViewTest' --tests '*FtueSessionVerificationFlowNodeTest'
               :features:verifysession:impl:testDebugUnitTest --tests '*OutgoingVerificationPresenterTest'
               :features:securebackup:impl:testDebugUnitTest --tests '*SecureBackupEnterRecoveryKeyPresenterTest'
-              :libraries:matrix:impl:testDebugUnitTest --tests '*RecoveryKeyEscrowTest' --tests '*SilentRecoverySetupTest'
-              --tests '*RustTimelineEventFilterFactoryTest'
+              :libraries:matrix:impl:testDebugUnitTest
               :libraries:fullscreenintent:impl:testDebugUnitTest
               :libraries:push:impl:testDebugUnitTest --tests '*DefaultPushServiceTest' --tests '*DefaultPusherSubscriberTest'
               :libraries:pushproviders:firebase:testDebugUnitTest
-              :appnav:testDebugUnitTest --tests '*SyncStallTest' --tests '*LoggedInPresenterTest'
+              :appnav:testDebugUnitTest
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:

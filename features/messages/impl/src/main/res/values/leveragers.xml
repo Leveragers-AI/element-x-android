@@ -75,4 +75,7 @@
     <string name="leveragers_room_agent_continue_with">"Continue with %1$s"</string>
     <string name="leveragers_room_agent_missing_composer">"Choose who answers you"</string>
     <string name="leveragers_room_agent_missing_composer_main">"Try again to be able to write"</string>
+
+    <!-- Menu of a message: marks the room as unread, this message being the first unread one. -->
+    <string name="screen_room_mark_as_unread_from_here">"Mark as unread from here"</string>
 </resources>
