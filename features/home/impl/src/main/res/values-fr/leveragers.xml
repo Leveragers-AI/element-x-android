@@ -5,4 +5,7 @@
 <resources>
     <!-- Search: before anything is typed. -->
     <string name="leveragers_search_empty_state_message">"Rechercher des salons et des messages"</string>
+
+    <!-- Read by screen readers, for the dots of an agent that is working. -->
+    <string name="leveragers_agent_at_work">"%1$s écrit"</string>
 </resources>

@@ -41,6 +41,7 @@ import kotlin.time.Duration.Companion.minutes
  * @param scope the scope of the session, on the main thread.
  * @param isInForeground whether the app is on screen.
  * @param mainAgent the main agent of the person, when it says that they see what their agents are doing.
+ * @param now the time of the device, in milliseconds.
  */
 internal class RoomStepLines(
     private val roomId: RoomId,
@@ -49,6 +50,7 @@ internal class RoomStepLines(
     private val scope: CoroutineScope,
     isInForeground: Flow<Boolean>,
     private val mainAgent: suspend () -> UserId?,
+    private val now: () -> Long,
 ) : StepLines {
     private val mutableState = MutableStateFlow(StepLineState.Unknown)
     override val state: StateFlow<StepLineState> = mutableState.asStateFlow()
@@ -77,6 +79,7 @@ internal class RoomStepLines(
     private var nextLine: Job? = null
     private var lineLease: Job? = null
     private var workingLease: Job? = null
+    private var comingBack: Job? = null
 
     /** One at a time, in order: "no longer looks" must not overtake "looks". */
     private val sending = Mutex()
@@ -116,11 +119,28 @@ internal class RoomStepLines(
     override fun agentHasWritten() {
         answeredNumber = lastNumber
         say(null)
+        mutableState.update { it.copy(mayBeDone = true) }
+        comingBack?.cancel()
+        comingBack = scope.launch {
+            delay(StepLineContract.BACK_INTERVAL)
+            mutableState.update { it.copy(mayBeDone = false) }
+        }
     }
 
     override fun setAgentWorking(isWorking: Boolean) {
         workingLease?.cancel()
-        mutableState.update { it.copy(isAgentWorking = isWorking) }
+        mutableState.update {
+            if (isWorking && !it.isAgentWorking) {
+                it.copy(
+                    isAgentWorking = true,
+                    mayBeDone = false,
+                    // The typing signal may stop before the end of a long job: with a sentence on screen, it is still the same one.
+                    workingSince = if (it.line == null) now() else it.workingSince,
+                )
+            } else {
+                it.copy(isAgentWorking = isWorking)
+            }
+        }
         if (isWorking) {
             workingLease = scope.launch {
                 delay(StepLineContract.LEASE)
@@ -187,6 +207,8 @@ internal class RoomStepLines(
             if (following != null) tell(previousAgentId, isOn = false)
             // Not when it was unknown until now: it may already be typing.
             setAgentWorking(false)
+            comingBack?.cancel()
+            mutableState.update { it.copy(workingSince = null, mayBeDone = false) }
         }
         mutableState.update { it.copy(agentId = newAgentId, isWithAgentOnly = isWithAgentOnly(newAgentId)) }
         if (newAgentId != null) {
@@ -237,7 +259,7 @@ internal class RoomStepLines(
     }
 
     private fun show(text: String) {
-        mutableState.update { it.copy(line = text) }
+        mutableState.update { it.copy(line = text, workingSince = it.workingSince ?: now()) }
         reading = scope.launch { delay(readingTime(text)) }
     }
 

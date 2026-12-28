@@ -8,6 +8,9 @@
 
 package io.element.android.features.home.impl.components
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -32,6 +35,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -54,6 +59,9 @@ import io.element.android.libraries.designsystem.atomic.molecules.InviteButtonsR
 import io.element.android.libraries.designsystem.components.avatar.Avatar
 import io.element.android.libraries.designsystem.components.avatar.AvatarSize
 import io.element.android.libraries.designsystem.components.avatar.AvatarType
+import io.element.android.libraries.designsystem.leveragers.SentenceTransition
+import io.element.android.libraries.designsystem.leveragers.TypingDots
+import io.element.android.libraries.designsystem.leveragers.sentenceVisibility
 import io.element.android.libraries.designsystem.modifiers.onKeyboardContextMenuAction
 import io.element.android.libraries.designsystem.preview.ElementPreview
 import io.element.android.libraries.designsystem.preview.PreviewsDayNight
@@ -295,6 +303,27 @@ private fun InviteSubtitle(
     }
 }
 
+/** Leveragers: "Kimi: •••". */
+@Composable
+private fun AgentAtWork(name: String, modifier: Modifier = Modifier) {
+    val description = stringResource(R.string.leveragers_agent_at_work, name)
+    Row(
+        modifier = modifier.clearAndSetSemantics { contentDescription = description },
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            modifier = Modifier.weight(1f, fill = false),
+            text = "$name:",
+            color = ElementTheme.colors.roomListRoomMessage,
+            style = ElementTheme.typography.fontBodyMdRegular,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        TypingDots(size = 4.dp, color = ElementTheme.colors.textSecondary)
+    }
+}
+
 @Composable
 private fun MessagePreviewAndIndicatorRow(
     room: RoomListRoomSummary,
@@ -302,6 +331,12 @@ private fun MessagePreviewAndIndicatorRow(
     showAllActivity: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    // Leveragers: not when the row comes on screen with an agent already at work.
+    val agentVisibility = animateFloatAsState(
+        targetValue = if (room.workingAgentName != null) 1f else 0f,
+        animationSpec = if (room.workingAgentName != null) tween(SentenceTransition.ENTER_MILLIS, easing = SentenceTransition.enterEasing) else snap(),
+        label = "agentAtWork",
+    )
     Row(
         modifier = modifier.fillMaxWidth(),
     ) {
@@ -335,6 +370,14 @@ private fun MessagePreviewAndIndicatorRow(
                     minLines = 2,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
+                )
+            } else if (room.workingAgentName != null && room.latestEvent !is LatestEvent.Sending) {
+                // Leveragers: the agent of the person is working, its dots take the place of the latest event.
+                AgentAtWork(
+                    name = room.workingAgentName,
+                    modifier = Modifier
+                        .weight(1f)
+                        .sentenceVisibility(SentenceTransition.enterOffset) { agentVisibility.value },
                 )
             } else {
                 if (room.latestEvent is LatestEvent.Sending) {

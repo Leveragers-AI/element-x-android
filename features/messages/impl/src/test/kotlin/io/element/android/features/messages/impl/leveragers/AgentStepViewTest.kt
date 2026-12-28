@@ -16,7 +16,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.AndroidComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -35,6 +34,7 @@ import io.element.android.features.messages.impl.timeline.model.TimelineItemGrou
 import io.element.android.features.messages.impl.timeline.model.event.aTimelineItemTextContent
 import io.element.android.libraries.htmlrenderer.api.DocumentNode
 import io.element.android.libraries.htmlrenderer.api.ParagraphNode
+import io.element.android.libraries.testtags.TestTag
 import io.element.android.libraries.testtags.TestTags
 import io.element.android.tests.testutils.robolectric.RobolectricTest
 import kotlinx.collections.immutable.persistentListOf
@@ -48,25 +48,25 @@ private const val A_LINE = "Reading the quote"
 // The real sizes of the texts, on the screen of a phone.
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w411dp-h891dp-420dpi")
-class AgentBubbleViewTest : RobolectricTest() {
+class AgentStepViewTest : RobolectricTest() {
     private var isMessage by mutableStateOf(true)
-    private var bubble by mutableStateOf(anAgentBubbleState(line = A_LINE))
+    private var step by mutableStateOf(anAgentStepState(line = A_LINE))
 
     @Test
-    fun `the bubble is where the message of the agent will come, in a room and with the agent only`() = runAndroidComposeUiTest<ComponentActivity> {
+    fun `the sentence is where the message of the agent will come, in a room and with the agent only`() = runAndroidComposeUiTest<ComponentActivity> {
         setRow(isDm = false)
         assertSamePlace()
     }
 
     @Test
-    fun `the bubble is where the message of the agent will come, in a direct message`() = runAndroidComposeUiTest<ComponentActivity> {
+    fun `the sentence is where the message of the agent will come, in a direct message`() = runAndroidComposeUiTest<ComponentActivity> {
         setRow(isDm = true)
         assertSamePlace()
     }
 
     @Test
-    fun `the bubble joins the last message of the agent as its next one does`() = runAndroidComposeUiTest<ComponentActivity> {
-        bubble = anAgentBubbleState(line = A_LINE, joinsLastMessage = true)
+    fun `the sentence joins the last message of the agent as its next one does`() = runAndroidComposeUiTest<ComponentActivity> {
+        step = anAgentStepState(line = A_LINE, joinsLastMessage = true)
         setRow(isDm = false)
         assertSamePlace()
     }
@@ -74,32 +74,26 @@ class AgentBubbleViewTest : RobolectricTest() {
     @Test
     fun `the dots alone have the height of the sentence to come, and a longer sentence keeps its room`() = runAndroidComposeUiTest<ComponentActivity> {
         isMessage = false
-        bubble = anAgentBubbleState(line = null)
+        step = anAgentStepState(line = null)
         setRow(isDm = false)
-        val dots = bubbleBounds()
-        val dotsRow = onNodeWithContentDescription("Hibiki is typing", substring = true).getBoundsInRoot()
-        bubble = anAgentBubbleState(line = A_LINE)
+        val dots = bounds(TestTags.agentStep)
+        onNodeWithContentDescription("Hibiki is typing", substring = true).assertExists()
+        step = anAgentStepState(line = A_LINE)
         waitForIdle()
-        val sentence = bubbleBounds()
+        val sentence = bounds(TestTags.agentStep)
         assertThat(sentence.top).isEqualTo(dots.top)
         assertThat(sentence.height).isEqualTo(dots.height)
         assertThat(sentence.width).isGreaterThan(dots.width)
 
-        bubble = anAgentBubbleState(line = "$A_LINE, then the one of last year, then the one of the other supplier")
+        step = anAgentStepState(line = "$A_LINE, then the one of last year, then the one of the other supplier", workingMinutes = 2)
         waitForIdle()
-        val tallRow = onNodeWithContentDescription("$A_LINE, then", substring = true).getBoundsInRoot()
-        assertThat(tallRow.height).isGreaterThan(dotsRow.height)
-        bubble = anAgentBubbleState(line = A_LINE)
+        val tall = bounds(TestTags.agentStep)
+        assertThat(tall.height).isGreaterThan(dots.height)
+        // The time it has taken is not read each minute.
+        onNodeWithContentDescription("2 min", substring = true).assertDoesNotExist()
+        step = anAgentStepState(line = A_LINE)
         waitForIdle()
-        assertThat(onNodeWithContentDescription(A_LINE).getBoundsInRoot().height).isEqualTo(tallRow.height)
-        assertThat(bubbleBounds().height).isEqualTo(dots.height)
-    }
-
-    @Test
-    fun `it is not a message, there is nothing to tap`() = runAndroidComposeUiTest<ComponentActivity> {
-        isMessage = false
-        setRow(isDm = false)
-        onNodeWithTag(TestTags.messageBubble.value, useUnmergedTree = true).assertHasNoClickAction()
+        assertThat(bounds(TestTags.agentStep).height).isEqualTo(tall.height)
     }
 
     private fun AndroidComposeUiTest<ComponentActivity>.setRow(isDm: Boolean) = setContent {
@@ -112,30 +106,29 @@ class AgentBubbleViewTest : RobolectricTest() {
                 if (isMessage) {
                     ATimelineItemEventRow(
                         event = aTimelineItemEvent(
-                            senderId = bubble.agentId,
+                            senderId = step.agentId,
                             senderDisplayName = "Hibiki",
                             content = aTimelineItemTextContent(body = A_LINE).copy(
                                 messageTree = DocumentNode(persistentListOf(ParagraphNode(AnnotatedString(A_LINE), persistentMapOf()))),
                             ),
-                            groupPosition = if (bubble.joinsLastMessage) TimelineItemGroupPosition.Last else TimelineItemGroupPosition.None,
+                            groupPosition = if (step.joinsLastMessage) TimelineItemGroupPosition.Last else TimelineItemGroupPosition.None,
                         ),
                         timelineRoomInfo = roomInfo,
                     )
                 } else {
-                    AgentBubbleView(state = bubble, timelineRoomInfo = roomInfo)
+                    AgentStepView(state = step, timelineRoomInfo = roomInfo)
                 }
             }
         }
     }
 
-    private fun AndroidComposeUiTest<ComponentActivity>.bubbleBounds(): DpRect =
-        onNodeWithTag(TestTags.messageBubble.value, useUnmergedTree = true).getBoundsInRoot()
+    private fun AndroidComposeUiTest<ComponentActivity>.bounds(tag: TestTag): DpRect = onNodeWithTag(tag.value, useUnmergedTree = true).getBoundsInRoot()
 
     private fun AndroidComposeUiTest<ComponentActivity>.assertSamePlace() {
-        val message = bubbleBounds()
+        val message = bounds(TestTags.messageBubble)
         isMessage = false
         waitForIdle()
-        val sentence = bubbleBounds()
+        val sentence = bounds(TestTags.agentStep)
         assertThat(sentence.left).isEqualTo(message.left)
         assertThat(sentence.top).isEqualTo(message.top)
         assertThat(sentence.bottom).isEqualTo(message.bottom)

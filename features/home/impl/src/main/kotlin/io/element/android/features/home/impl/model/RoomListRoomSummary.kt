@@ -46,6 +46,8 @@ data class RoomListRoomSummary(
     val dmUserStatus: DisplayedStatus?,
     // Leveragers: for the Low priority section of the home screen.
     val isLowPriority: Boolean = false,
+    // Leveragers: the agent of the person that is working in the room, its dots in place of the latest event.
+    val workingAgentName: String? = null,
 ) {
     val isHighlighted = userDefinedNotificationMode != RoomNotificationMode.MUTE &&
         (numberOfUnreadNotifications > 0 || numberOfUnreadMentions > 0) ||

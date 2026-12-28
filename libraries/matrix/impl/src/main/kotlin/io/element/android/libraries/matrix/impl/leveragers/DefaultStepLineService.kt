@@ -18,12 +18,10 @@ import io.element.android.libraries.matrix.api.leveragers.StepLineService
 import io.element.android.libraries.matrix.api.leveragers.StepLines
 import io.element.android.libraries.matrix.api.room.BaseRoom
 import io.element.android.libraries.matrix.api.room.joinedRoomMembers
+import io.element.android.services.toolbox.api.systemclock.SystemClock
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.time.Duration.Companion.seconds
 
 @SingleIn(SessionScope::class)
 @ContributesBinding(SessionScope::class)
@@ -31,13 +29,9 @@ class DefaultStepLineService(
     private val client: MatrixClient,
     private val link: StepLineLink,
     private val processLifecycleOwner: LifecycleOwner,
-    server: RoomAgentServer,
+    private val switch: StepLineSwitch,
+    private val systemClock: SystemClock,
 ) : StepLineService {
-    private val switch = StepLineSwitch(client.sessionId, server) {
-        // Right after the app has started, the spaces take a moment to load.
-        withTimeoutOrNull(SPACES_TIMEOUT) { client.spaceService.topLevelSpacesFlow.first { it.isNotEmpty() } }.orEmpty().map { it.roomId }
-    }
-
     private val rooms = mutableMapOf<RoomId, RoomStepLines>()
 
     override fun stepLines(room: BaseRoom): StepLines {
@@ -49,6 +43,7 @@ class DefaultStepLineService(
                 scope = client.sessionCoroutineScope,
                 isInForeground = processLifecycleOwner.lifecycle.currentStateFlow.map { it.isAtLeast(Lifecycle.State.STARTED) },
                 mainAgent = switch::mainAgent,
+                now = systemClock::epochMillis,
             )
         }
         // Nothing is followed in a room that isn't encrypted: no member, no agent.
@@ -58,9 +53,5 @@ class DefaultStepLineService(
             }
         )
         return stepLines
-    }
-
-    private companion object {
-        val SPACES_TIMEOUT = 10.seconds
     }
 }
