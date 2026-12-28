@@ -34,6 +34,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Without the API key of our Firebase project the app builds and starts, but never gets a notification.
+      - name: Check the Firebase API key is there
+        env:
+          LEVERAGERS_FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
+        run: |
+          if [ -z "$LEVERAGERS_FIREBASE_API_KEY" ]; then
+            echo "::error::The FIREBASE_API_KEY secret is missing (LEVERAGERS.md, Notifications)"
+            exit 1
+          fi
       - name: Setup build environment
         uses: ./.github/actions/setup-build
         with:
@@ -91,6 +100,13 @@ jobs:
           ./gradlew
           :appnav:testDebugUnitTest --tests '*SyncStallTest' --tests '*LoggedInPresenterTest'
           $CI_GRADLE_ARG_PROPERTIES
+      # The notifications (LEVERAGERS.md, "Notifications"): the choice of the push provider and its registration.
+      - name: Unit tests of the notifications
+        run: >-
+          ./gradlew
+          :libraries:push:impl:testDebugUnitTest --tests '*DefaultPushServiceTest' --tests '*DefaultPusherSubscriberTest'
+          :libraries:pushproviders:firebase:testDebugUnitTest
+          $CI_GRADLE_ARG_PROPERTIES
       # The Element Web sections (LEVERAGERS.md, "Sections d'Element Web"): the tags kept between reads.
       - name: Unit tests of the Element Web sections
         run: >-
@@ -129,6 +145,7 @@ jobs:
           LEVERAGERS_KEYSTORE_FILE: ${{ runner.temp }}/upload-key.p12
           LEVERAGERS_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           LEVERAGERS_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          LEVERAGERS_FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
         run: ./gradlew :app:assembleGplayRelease $CI_GRADLE_ARG_PROPERTIES
       # A separate Gradle run: app/build.gradle.kts turns the per-ABI APK splits off when a task name contains "bundle".
       - name: Build the Google Play bundle (AAB)
@@ -136,6 +153,7 @@ jobs:
           LEVERAGERS_KEYSTORE_FILE: ${{ runner.temp }}/upload-key.p12
           LEVERAGERS_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           LEVERAGERS_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          LEVERAGERS_FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
         run: ./gradlew :app:bundleGplayRelease $CI_GRADLE_ARG_PROPERTIES
       - name: Remove the signing key
         if: always()
@@ -202,6 +220,8 @@ jobs:
       # the AAB above are built without the property, so they read the real front door.
       - name: Build the emulator test APK
         if: ${{ inputs.emulator_test }}
+        env:
+          LEVERAGERS_FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
         run: ./gradlew :app:assembleGplayRelease -PleveragersFrontDoorTestUrl=http://10.0.2.2:8080 $CI_GRADLE_ARG_PROPERTIES
       - name: Upload the emulator test APK
         if: ${{ inputs.emulator_test }}

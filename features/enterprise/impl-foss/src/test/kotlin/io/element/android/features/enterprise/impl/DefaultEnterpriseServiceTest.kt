@@ -108,9 +108,9 @@ class DefaultEnterpriseServiceTest {
     }
 
     @Test
-    fun `firebasePushGateway returns null`() = runTest {
+    fun `firebasePushGateway returns the relay of our chat server`() = runTest {
         val defaultEnterpriseService = createDefaultEnterpriseService()
-        assertThat(defaultEnterpriseService.firebasePushGateway()).isNull()
+        assertThat(defaultEnterpriseService.firebasePushGateway()).isEqualTo("https://chat.leveragers.com/_matrix/push/v1/notify")
     }
 
     @Test

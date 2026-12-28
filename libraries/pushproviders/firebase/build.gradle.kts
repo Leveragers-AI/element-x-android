@@ -22,6 +22,15 @@ android {
         resValues = true
     }
 
+    defaultConfig {
+        // Leveragers: the API key of our Firebase project comes from the environment, never from this repository. Without it
+        // the app builds and starts but gets no notifications. The replacement keeps the shape Firebase checks on the device
+        // ("A" then 38 characters): it throws on any other value.
+        val apiKey = providers.environmentVariable("LEVERAGERS_FIREBASE_API_KEY").orNull?.ifBlank { null }
+            ?: "API-KEY-NOT-GIVEN-TO-THIS-BUILD-0000000"
+        resValue("string", "google_api_key", apiKey)
+    }
+
     buildTypes {
         getByName("release") {
             consumerProguardFiles("consumer-rules.keep")

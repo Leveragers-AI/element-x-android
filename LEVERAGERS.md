@@ -10,9 +10,9 @@ des suppressions, comme `AppSettings` sur iOS : le code reste en place et les re
 
 | Patch | But | Fichiers d'Element touchés |
 |---|---|---|
-| Identité | Identifiant `com.leveragers.agents`, nom « Agents » ; retour de connexion `com.leveragers.agents:/` ; `client_uri` `https://leveragers.com`, logo sur agents.leveragers.com, conditions et confidentialité sur www.leveragers.com, copyright = ce dépôt ; Firebase retiré (pas de push pour l'instant ; UnifiedPush reste compilé, inactif sans distributeur) ; statistiques PostHog/Sentry remplacées par le module no-op ; « Agents » à la place d'« Element » pour l'app de bureau et l'app mobile | `plugins/src/main/kotlin/config/BuildTimeConfig.kt`, `plugins/src/main/kotlin/ModulesConfig.kt`, `appconfig/.../ApplicationConfig.kt` |
+| Identité | Identifiant `com.leveragers.agents`, nom « Agents » ; retour de connexion `com.leveragers.agents:/` ; `client_uri` `https://leveragers.com`, logo sur agents.leveragers.com, conditions et confidentialité sur www.leveragers.com, copyright = ce dépôt ; notifications par notre projet Firebase et notre passerelle (voir « Notifications ») ; statistiques PostHog/Sentry remplacées par le module no-op ; « Agents » à la place d'« Element » pour l'app de bureau et l'app mobile | `plugins/src/main/kotlin/config/BuildTimeConfig.kt`, `plugins/src/main/kotlin/ModulesConfig.kt`, `appconfig/.../ApplicationConfig.kt` |
 | Serveur et fonctions | Serveurs : seulement le serveur pro `chat.leveragers.com` ou un serveur nommé sous `.leveragers.com`, donné par la porte d'entrée (voir « Connexion par e-mail ») ; plus de liste fixe d'un serveur (depuis le 28/11, `accountProviderAllowList` vide) ni de choix manuel du serveur (ni « Créer un compte » ni QR) ; rapports de bug coupés, appels masqués, salons publics refusés, entrée « Parcourir les salons » retirée ; tests des modules touchés alignés | `features/enterprise/impl-foss/.../Default{,Session}EnterpriseService.kt` (+ tests), `appconfig/.../OnBoardingConfig.kt`, `features/login/impl/.../onboarding/OnBoardingPresenter.kt` (+ test), `features/startchat/impl/.../root/StartChatView.kt` (+ test) |
-| Push absent | Pas de fenêtre d'erreur « No distributors available » / « No providers available » à chaque connexion : sans push dans cette version, c'est l'état attendu | `appnav/.../loggedin/LoggedInView.kt` |
+| Notifications | Notre projet Firebase et notre passerelle à la place de ceux d'Element (voir « Notifications ») : identifiant de pusher `com.leveragers.agents.android`, adresse dans `LeveragersConfig.PUSH_GATEWAY_URL` ; UnifiedPush reste compilé, pour qui a installé un distributeur. Un fournisseur sans distributeur laisse la place à un autre qui en a un : les versions sans Firebase ont noté UnifiedPush sur le téléphone des personnes déjà connectées, qui sans cela ne seraient jamais inscrites chez Firebase | `plugins/src/main/kotlin/config/BuildTimeConfig.kt`, `appconfig/.../LeveragersConfig.kt`, `features/enterprise/impl-foss/.../DefaultEnterpriseService.kt` (+ test), `libraries/pushproviders/firebase/{build.gradle.kts,src/*/res/values/firebase.xml}`, `libraries/push/impl/.../DefaultPushService.kt` (+ test) |
 | Marque | Icône adaptative (fond cyan `#2CF8E5`, marque bleu nuit `#0A082B`, monochrome), icônes PNG Android 7 et Play Store ; logo de l'écran d'accueil (`onboarding_logo`, 110 dp) ; icône et couleur des notifications | `appicon/element/src/**`, `app/src/main/res/{drawable/onboarding_logo.xml,raw/leveragers_keep.xml}`, `libraries/designsystem/src/main/res/drawable/ic_notification.xml`, `appconfig/.../NotificationConfig.kt` |
 | Construction | Workflows `leveragers-android.yml` (APK signés + connexion sur émulateur avec un compte jetable, Maestro, par un APK de test qui lit une porte d'entrée de test sur le runner) et `leveragers-emulator.yml` (connexion sur émulateur sans reconstruire, ou témoin avec l'Element X officiel) ; workflows d'Element retirés de la branche ; signature de la version `release` par notre clé quand l'environnement la fournit | `.github/workflows/*`, `app/build.gradle.kts`, `.maestro-leveragers/*` |
 | Écran « Démarrer une discussion » | « Inviter des personnes sur Agents » retiré (comptes créés par Leveragers) et « Rejoindre un salon par son adresse » retiré (salons rejoints sur invitation ou par leur espace) ; interrupteurs `LeveragersConfig.CAN_INVITE_FRIENDS_TO_APP`, `CAN_JOIN_ROOM_BY_ADDRESS` | `appconfig/.../LeveragersConfig.kt` (nouveau), `features/startchat/impl/build.gradle.kts`, `features/startchat/impl/.../root/StartChatView.kt` (+ test) |
@@ -78,6 +78,23 @@ le schéma privé `com.leveragers.agents:/`. Côté serveur (Tuwunel 2.0.0), ce 
 `client_uri` à l'envers (`com.leveragers…` pour `https://leveragers.com`) ; `logo_uri`, `tos_uri`, `policy_uri`
 doivent être sur cet hôte ou un sous-domaine.
 
+## Notifications
+
+Sur Android, seul Firebase Cloud Messaging (Google) réveille une app fermée. L'app s'inscrit chez Firebase, qui lui donne
+un identifiant d'installation, puis enregistre auprès du serveur de chat un *pusher* : cet identifiant, l'app
+`com.leveragers.agents.android` et l'adresse de notre passerelle, la même que pour l'app iOS (Sygnal, dépôt pool,
+`infra/chat-server/push-gateway/`). À chaque message qui doit notifier, le serveur de chat poste à la passerelle les
+identifiants du salon et du message, jamais le texte ; l'app réveillée va chercher le message et le déchiffre sur le
+téléphone. L'inscription attend que l'appareil soit confirmé (règle d'Element).
+
+- Projet Firebase : `agents-by-leveragers` (organisation leveragers.com). Son identifiant d'app, l'expéditeur et le nom du
+  projet sont dans les `firebase.xml`, les mêmes pour toutes les variantes ; ils sont lisibles dans l'APK.
+- La clé d'API du projet n'est pas dans ce dépôt : la construction la lit dans `LEVERAGERS_FIREBASE_API_KEY` (secret
+  `FIREBASE_API_KEY` ; le workflow s'arrête tout de suite s'il manque). Sans elle, l'app se construit et s'ouvre, mais ne
+  reçoit rien.
+- La clé qui permet d'envoyer (compte de service) n'est que sur le serveur de chat.
+- Un téléphone sans les services Google n'a pas de notifications : l'app le dit à la connexion, avec « ne plus afficher ».
+
 ## Construction
 
 `.github/workflows/leveragers-android.yml`, lancé à la main (`workflow_dispatch`) : tests unitaires des modules
@@ -94,7 +111,7 @@ par `.maestro-leveragers/run.sh` (toute adresse répond 404, donc le serveur pro
 `leveragers-emulator.yml` reprend l'APK de test d'une exécution lancée avec `emulator_test`.
 Seules les captures d'écran sont publiées (le journal de Maestro contient le texte saisi).
 Secrets du dépôt : `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`,
-`TEST_ACCOUNT_EMAIL`, `TEST_ACCOUNT_PASSWORD`. La clé (PKCS#12) vient de hub2, où elle est gardée et sauvegardée.
+`TEST_ACCOUNT_EMAIL`, `TEST_ACCOUNT_PASSWORD`, `FIREBASE_API_KEY`. La clé de signature (PKCS#12) vient de hub2, où elle est gardée et sauvegardée.
 Numéros de version : voir le patch « Google Play » (relancer une exécution garde son numéro : Play refuserait l'AAB).
 Depuis Element 26.12, les builds `gplay` sont obfusqués par R8 (demande de Google Play) : le `mapping.txt` de l'artefact
 `agents-aab` sert à relire une trace. Gradle tourne sans cache de configuration ni isolation des projets
@@ -113,7 +130,6 @@ gardée sur le téléphone ne change qu'à une lecture réussie.
 
 ## Pas encore fait
 
-- Push (Firebase à nous + passerelle Sygnal commune avec iOS).
 - Filtres de liens d'Element restés dans le manifeste (`app.element.io`, `mobile.element.io`, `element://`) : sans
   vérification possible pour notre identifiant, Android peut proposer un choix d'app. Element les rend désactivables
   depuis 26.11.1 (`BuildTimeConfig.ELEMENT_LINKS_ENABLED`, encore vrai ici) et a retiré `elementx://`.

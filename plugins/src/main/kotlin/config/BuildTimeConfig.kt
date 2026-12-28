@@ -29,11 +29,11 @@ object BuildTimeConfig {
     val SERVICES_SENTRY_DSN_RUST: String? = null
     val BUG_REPORT_URL: String? = null
     val BUG_REPORT_APP_NAME: String? = null
-    const val PUSH_CONFIG_INCLUDE_FIREBASE: Boolean = false
+    const val PUSH_CONFIG_INCLUDE_FIREBASE: Boolean = true
     const val PUSH_CONFIG_INCLUDE_UNIFIED_PUSH: Boolean = true
-    val PUSHER_APP_ID_RELEASE: String? = null
-    val PUSHER_APP_ID_DEBUG: String? = null
-    val PUSHER_APP_ID_NIGHTLY: String? = null
+    val PUSHER_APP_ID_RELEASE: String? = "com.leveragers.agents.android"
+    val PUSHER_APP_ID_DEBUG: String? = "com.leveragers.agents.android"
+    val PUSHER_APP_ID_NIGHTLY: String? = "com.leveragers.agents.android"
     const val ELEMENT_LINKS_ENABLED: Boolean = true
     const val ELEMENT_MOBILE_LINK_PATH: String = "/element/"
     const val MATRIX_SCHEME_LINKS_ENABLED: Boolean = false
