@@ -18,6 +18,7 @@ import io.element.android.features.messages.impl.crypto.sendfailure.resolve.Reso
 import io.element.android.features.messages.impl.crypto.sendfailure.resolve.aResolveVerifiedUserSendFailureState
 import io.element.android.features.messages.impl.fixtures.aMessageEvent
 import io.element.android.features.messages.impl.fixtures.aTimelineItemsFactoryCreator
+import io.element.android.features.messages.impl.leveragers.AgentAtWork
 import io.element.android.features.messages.impl.leveragers.FakeUnreadFromStore
 import io.element.android.features.messages.impl.leveragers.ReadReceiptLoader
 import io.element.android.features.messages.impl.leveragers.UnreadFromHere
@@ -73,6 +74,7 @@ import io.element.android.libraries.matrix.test.A_UNIQUE_ID
 import io.element.android.libraries.matrix.test.A_UNIQUE_ID_2
 import io.element.android.libraries.matrix.test.A_USER_ID
 import io.element.android.libraries.matrix.test.leveragers.FakeRoomAgentService
+import io.element.android.libraries.matrix.test.leveragers.FakeStepLineService
 import io.element.android.libraries.matrix.test.leveragers.aMainAgent
 import io.element.android.libraries.matrix.test.leveragers.anAgent
 import io.element.android.libraries.matrix.test.room.FakeBaseRoom
@@ -91,6 +93,7 @@ import io.element.android.libraries.preferences.test.InMemoryAppPreferencesStore
 import io.element.android.libraries.preferences.test.InMemorySessionPreferencesStore
 import io.element.android.libraries.ui.strings.CommonStrings
 import io.element.android.services.analytics.test.FakeAnalyticsService
+import io.element.android.services.toolbox.test.systemclock.FakeSystemClock
 import io.element.android.tests.testutils.WarmUpRule
 import io.element.android.tests.testutils.awaitLastSequentialItem
 import io.element.android.tests.testutils.consumeItemsUntilPredicate
@@ -2198,6 +2201,12 @@ class TimelinePresenterTest {
             readReceiptLoader = readReceiptLoader,
             roomAgentService = roomAgentService,
             unreadFromHere = unreadFromHere,
+            agentAtWork = AgentAtWork(
+                room = room,
+                stepLineService = FakeStepLineService(),
+                sessionPreferencesStore = sessionPreferencesStore,
+                systemClock = FakeSystemClock(),
+            ),
         )
     }
 }
