@@ -24,11 +24,13 @@ import androidx.compose.runtime.setValue
 import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
+import io.element.android.appconfig.LeveragersConfig
 import io.element.android.features.location.api.live.ActiveLiveLocationShareManager
 import io.element.android.features.messages.impl.MessagesNavigator
 import io.element.android.features.messages.impl.R
 import io.element.android.features.messages.impl.crypto.sendfailure.resolve.ResolveVerifiedUserSendFailureEvent
 import io.element.android.features.messages.impl.crypto.sendfailure.resolve.ResolveVerifiedUserSendFailureState
+import io.element.android.features.messages.impl.leveragers.ReadReceiptLoader
 import io.element.android.features.messages.impl.timeline.components.MessageShieldData
 import io.element.android.features.messages.impl.timeline.factories.TimelineItemsFactory
 import io.element.android.features.messages.impl.timeline.factories.TimelineItemsFactoryConfig
@@ -118,6 +120,7 @@ class TimelinePresenter(
     private val clipboardHelper: ClipboardHelper,
     private val toastHelper: ToastHelper,
     private val appPreferencesStore: AppPreferencesStore,
+    private val readReceiptLoader: ReadReceiptLoader,
 ) : Presenter<TimelineState> {
     private val tag = "TimelinePresenter"
 
@@ -535,6 +538,8 @@ class TimelinePresenter(
             useNewTimelineEventRenderer = useNewTimelineEventRenderer,
             timelineFontScale = timelineFontScale,
             areTimelineAnimationsEnabled = areTimelineAnimationsEnabled,
+            // Leveragers: only in a room, not in its threads or around an older message.
+            readReceiptLoader = readReceiptLoader.takeIf { LeveragersConfig.READS_REPLIES_FROM_START && timelineMode is Timeline.Mode.Live && isLive },
             eventSink = ::handleEvent,
         )
     }

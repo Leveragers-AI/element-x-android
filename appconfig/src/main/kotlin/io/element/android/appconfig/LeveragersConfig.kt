@@ -303,4 +303,11 @@ object LeveragersConfig {
      * only offer the pinned messages when there are some.
      */
     const val ALLOWS_PINNING_MESSAGES = false
+
+    /**
+     * A reply taller than the screen is read from its start, as on our Element Web and in the iOS app: the timeline stops
+     * there instead of scrolling to its end, then nothing moves until the user scrolls. A room opens at the first unread
+     * message of the latest exchange, and at the first message missed when coming back to the app.
+     */
+    const val READS_REPLIES_FROM_START = true
 }

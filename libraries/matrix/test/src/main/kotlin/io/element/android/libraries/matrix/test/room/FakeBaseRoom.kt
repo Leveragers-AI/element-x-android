@@ -15,6 +15,7 @@ import io.element.android.libraries.matrix.api.core.SessionId
 import io.element.android.libraries.matrix.api.core.ThreadId
 import io.element.android.libraries.matrix.api.core.UserId
 import io.element.android.libraries.matrix.api.room.BaseRoom
+import io.element.android.libraries.matrix.api.room.OwnReadReceipt
 import io.element.android.libraries.matrix.api.room.RoomInfo
 import io.element.android.libraries.matrix.api.room.RoomMember
 import io.element.android.libraries.matrix.api.room.RoomMembersState
@@ -53,6 +54,7 @@ class FakeBaseRoom(
     private val joinRoomResult: () -> Result<Unit> = { lambdaError() },
     private val setIsFavoriteResult: (Boolean) -> Result<Unit> = { lambdaError() },
     private val markAsReadResult: (ReceiptType) -> Result<Unit> = { Result.success(Unit) },
+    private val loadOwnReadReceiptResult: () -> Result<OwnReadReceipt> = { lambdaError() },
     private val powerLevelsResult: () -> Result<RoomPowerLevelsValues> = { lambdaError() },
     private val leaveRoomLambda: () -> Result<Unit> = { lambdaError() },
     private var updateMembersResult: () -> Unit = { lambdaError() },
@@ -180,6 +182,10 @@ class FakeBaseRoom(
 
     override suspend fun markAsRead(receiptType: ReceiptType): Result<Unit> {
         return markAsReadResult(receiptType)
+    }
+
+    override suspend fun loadOwnReadReceipt(): Result<OwnReadReceipt> = simulateLongTask {
+        loadOwnReadReceiptResult()
     }
 
     val setUnreadFlagCalls = mutableListOf<Boolean>()

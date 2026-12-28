@@ -19,11 +19,14 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import org.matrix.rustcomponents.sdk.LatestEventValue
 import org.matrix.rustcomponents.sdk.NoHandle
+import org.matrix.rustcomponents.sdk.ReceiptThread
+import org.matrix.rustcomponents.sdk.ReceiptType
 import org.matrix.rustcomponents.sdk.Room
 import org.matrix.rustcomponents.sdk.RoomInfo
 import org.matrix.rustcomponents.sdk.RoomInfoListener
 import org.matrix.rustcomponents.sdk.RoomMembersIterator
 import org.matrix.rustcomponents.sdk.TaskHandle
+import org.matrix.rustcomponents.sdk.UserReceipt
 import uniffi.matrix_sdk.RoomMemberRole
 
 class FakeFfiRoom(
@@ -36,6 +39,7 @@ class FakeFfiRoom(
     private val roomInfo: RoomInfo = aRustRoomInfo(id = roomId.value),
     // Required to use subscribeToRoomInfoUpdates, typically the `backgroundScope` of the test.
     private val testScope: CoroutineScope? = null,
+    private val loadUserReceiptLambda: (ReceiptType, ReceiptThread) -> UserReceipt? = { _, _ -> lambdaError() },
 ) : Room(NoHandle) {
     override fun id(): String {
         return roomId.value
@@ -47,6 +51,10 @@ class FakeFfiRoom(
 
     override suspend fun membersNoSync(): RoomMembersIterator {
         return getMembersNoSync()
+    }
+
+    override suspend fun loadUserReceipt(receiptType: ReceiptType, thread: ReceiptThread, userId: String): UserReceipt? {
+        return loadUserReceiptLambda(receiptType, thread)
     }
 
     override suspend fun leave() {

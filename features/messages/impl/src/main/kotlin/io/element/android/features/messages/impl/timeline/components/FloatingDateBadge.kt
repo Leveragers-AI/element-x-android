@@ -50,6 +50,7 @@ internal fun BoxScope.FloatingDateBadgeOverlay(
     timelineItems: ImmutableList<TimelineItem>,
     isLive: Boolean,
     topOffset: Dp = 0.dp,
+    isHidden: Boolean = false,
 ) {
     // This needs to be a state to trigger a `derivedState` recalculation
     val updatedTimelineItems by rememberUpdatedState(timelineItems)
@@ -98,7 +99,7 @@ internal fun BoxScope.FloatingDateBadgeOverlay(
             }
     }
 
-    val showBadge = isBadgeVisible && !isAtBottom && formattedDate != null
+    val showBadge = isBadgeVisible && !isHidden && !isAtBottom && formattedDate != null
 
     AnimatedVisibility(
         visible = showBadge,
