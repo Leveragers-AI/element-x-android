@@ -135,7 +135,7 @@ internal object RoomAgentFormat {
     }
 
     /** `@<person>.main` on their server; the oldest main agents bear the first part of the person's name only. */
-    private fun isMainAgentOf(me: String, sender: String?): Boolean {
+    fun isMainAgentOf(me: String, sender: String?): Boolean {
         val (person, server) = mainAgentRegex.find(sender.orEmpty())?.destructured ?: return false
         return me == person + server || me.startsWith("$person.") && me.endsWith(server)
     }
