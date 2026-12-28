@@ -39,6 +39,7 @@ import io.element.android.features.roomdetails.impl.invite.RoomInviteMembersNode
 import io.element.android.features.roomdetails.impl.members.RoomMemberListNode
 import io.element.android.features.roomdetails.impl.members.details.RoomMemberDetailsNode
 import io.element.android.features.roomdetails.impl.notificationsettings.RoomNotificationSettingsNode
+import io.element.android.features.roomdetails.impl.search.RoomSearchNode
 import io.element.android.features.roomdetailsedit.api.RoomDetailsEditEntryPoint
 import io.element.android.features.securityandprivacy.api.SecurityAndPrivacyEntryPoint
 import io.element.android.features.userprofile.shared.UserProfileNodeHelper
@@ -130,6 +131,9 @@ class RoomDetailsFlowNode(
         data object MediaGallery : NavTarget
 
         @Parcelize
+        data object MessageSearch : NavTarget
+
+        @Parcelize
         data object AdminSettings : NavTarget
 
         @Parcelize
@@ -206,6 +210,10 @@ class RoomDetailsFlowNode(
 
                     override fun navigateToMediaGallery() {
                         backstack.push(NavTarget.MediaGallery)
+                    }
+
+                    override fun navigateToMessageSearch() {
+                        backstack.push(NavTarget.MessageSearch)
                     }
 
                     override fun navigateToAdminSettings() {
@@ -375,6 +383,15 @@ class RoomDetailsFlowNode(
                     buildContext = buildContext,
                     callback = callback,
                 )
+            }
+
+            NavTarget.MessageSearch -> {
+                val callback = object : RoomSearchNode.Callback {
+                    override fun navigateToMessage(eventId: EventId) {
+                        callback.navigateToMessage(eventId)
+                    }
+                }
+                createNode<RoomSearchNode>(buildContext, listOf(callback))
             }
 
             is NavTarget.AdminSettings -> {

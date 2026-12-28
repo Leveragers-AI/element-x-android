@@ -115,13 +115,20 @@ class RustMessageSearch(
             // syntax rather than text — a pasted URL fails the whole search. Escape so the query is
             // searched literally. The caller keeps the raw string; only the SDK sees the escaped one.
             inner.setQuery(query.escapeForTantivy())
+            refreshPaginationState()
         }
     }
 
     override suspend fun paginate(): Result<Unit> = withContext(dispatcher) {
         runCatchingExceptions {
             inner.paginate()
+            refreshPaginationState()
         }
+    }
+
+    /** Leveragers: the listener reports it later, callers need to know whether to load another page. */
+    private fun refreshPaginationState() {
+        mutablePaginationState.value = inner.paginationState().map()
     }
 
     private suspend fun subscribeToResultsIfNeeded() {

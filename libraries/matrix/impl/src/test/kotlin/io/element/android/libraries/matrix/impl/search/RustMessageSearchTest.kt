@@ -30,7 +30,7 @@ class RustMessageSearchTest {
     fun `paginationState is seeded from the SDK and reflects later updates`() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val scope = CoroutineScope(dispatcher)
-        val service = FakeFfiSearchService(initialPaginationState = SearchServicePaginationState.Idle(endReached = true))
+        val service = FakeFfiSearchService(currentPaginationState = SearchServicePaginationState.Idle(endReached = true))
         val search = RustMessageSearch(inner = service, onClose = {}, scope = scope, dispatcher = dispatcher)
 
         assertThat(search.paginationState.value).isEqualTo(MessageSearchPaginationState.Idle(endReached = true))
@@ -82,6 +82,24 @@ class RustMessageSearchTest {
         val result = search.paginate()
 
         assertThat(result.isFailure).isTrue()
+        scope.cancel()
+    }
+
+    @Test
+    fun `the pagination state is up to date once a page is loaded, before the listener is called`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val scope = CoroutineScope(dispatcher)
+        val service = FakeFfiSearchService()
+        val search = RustMessageSearch(inner = service, onClose = {}, scope = scope, dispatcher = dispatcher)
+
+        service.currentPaginationState = SearchServicePaginationState.Idle(endReached = true)
+        search.paginate()
+        assertThat(search.paginationState.value).isEqualTo(MessageSearchPaginationState.Idle(endReached = true))
+
+        service.currentPaginationState = SearchServicePaginationState.Idle(endReached = false)
+        search.setQuery("hello")
+        assertThat(search.paginationState.value).isEqualTo(MessageSearchPaginationState.Idle(endReached = false))
+
         scope.cancel()
     }
 

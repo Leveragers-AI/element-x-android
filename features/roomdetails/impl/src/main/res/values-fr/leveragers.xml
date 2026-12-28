@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Leveragers: French of values/leveragers.xml.
+  -->
+<resources>
+    <string name="leveragers_room_search_title">"Rechercher dans les messages"</string>
+    <string name="leveragers_room_search_empty_state_message">"Rechercher dans les messages et les fichiers de ce salon"</string>
+    <string name="leveragers_room_search_nothing_yet">"Rien trouvé pour l’instant dans les messages les plus récents."</string>
+    <string name="leveragers_room_search_further">"Chercher plus loin"</string>
+    <string name="leveragers_room_search_empty_state_title">"Commencer la recherche…"</string>
+    <string name="leveragers_room_search_no_results_title">"Aucun résultat au cours des 3 derniers mois"</string>
+    <string name="leveragers_room_search_no_results_message">"Aucun résultat ne correspond à « %1$s » dans vos messages récents."</string>
+    <string name="leveragers_room_search_history_limit_title">"La recherche porte sur les 3 derniers mois."</string>
+    <string name="leveragers_room_search_history_limit_message">"La recherche s’effectue sur votre appareil, vos messages chiffrés restent donc privés.
+Votre appareil conserve les messages des 3 derniers mois, les messages plus anciens ne peuvent donc pas apparaître dans les résultats de recherche."</string>
+</resources>

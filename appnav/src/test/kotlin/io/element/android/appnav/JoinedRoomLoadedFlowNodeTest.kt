@@ -31,8 +31,11 @@ import io.element.android.features.messages.api.MessagesEntryPoint
 import io.element.android.features.roomdetails.api.RoomDetailsEntryPoint
 import io.element.android.features.space.api.SpaceEntryPoint
 import io.element.android.libraries.architecture.childNode
+import io.element.android.libraries.matrix.api.core.EventId
 import io.element.android.libraries.matrix.api.core.RoomId
+import io.element.android.libraries.matrix.api.core.ThreadId
 import io.element.android.libraries.matrix.api.room.JoinedRoom
+import io.element.android.libraries.matrix.test.AN_EVENT_ID
 import io.element.android.libraries.matrix.test.A_ROOM_ID_2
 import io.element.android.libraries.matrix.test.A_SESSION_ID
 import io.element.android.libraries.matrix.test.FakeMatrixClient
@@ -45,6 +48,7 @@ import io.element.android.services.analytics.test.watchers.FakeAnalyticsSendMess
 import io.element.android.services.appnavstate.api.ActiveRoomsHolder
 import io.element.android.services.appnavstate.test.FakeActiveRoomsHolder
 import io.element.android.services.appnavstate.test.FakeAppNavigationStateService
+import io.element.android.tests.testutils.lambda.lambdaError
 import io.element.android.tests.testutils.lambda.lambdaRecorder
 import io.element.android.tests.testutils.lambda.value
 import io.element.android.tests.testutils.robolectric.RobolectricTest
@@ -64,6 +68,7 @@ class JoinedRoomLoadedFlowNodeTest : RobolectricTest() {
     private class FakeMessagesEntryPoint : MessagesEntryPoint {
         var nodeId: String? = null
         var parameters: MessagesEntryPoint.Params? = null
+        val focusedEventIds = mutableListOf<EventId>()
         var callback: MessagesEntryPoint.Callback? = null
 
         override fun createNode(
@@ -74,9 +79,20 @@ class JoinedRoomLoadedFlowNodeTest : RobolectricTest() {
         ): Node {
             parameters = params
             this.callback = callback
-            return node(buildContext) {}.also {
+            return MessagesTestNode(buildContext, focusedEventIds).also {
                 nodeId = it.id
             }
+        }
+    }
+
+    private class MessagesTestNode(
+        buildContext: BuildContext,
+        private val focusedEventIds: MutableList<EventId>,
+    ) : Node(buildContext), MessagesEntryPoint.NodeProxy {
+        override suspend fun attachThread(threadId: ThreadId, focusedEventId: EventId?) = lambdaError()
+
+        override suspend fun focusOnEvent(eventId: EventId) {
+            focusedEventIds.add(eventId)
         }
     }
 
@@ -93,6 +109,7 @@ class JoinedRoomLoadedFlowNodeTest : RobolectricTest() {
 
     private class FakeRoomDetailsEntryPoint : RoomDetailsEntryPoint {
         var nodeId: String? = null
+        var callback: RoomDetailsEntryPoint.Callback? = null
 
         override fun createNode(
             parentNode: Node,
@@ -101,6 +118,7 @@ class JoinedRoomLoadedFlowNodeTest : RobolectricTest() {
             callback: RoomDetailsEntryPoint.Callback,
         ) = node(buildContext) {}.also {
             nodeId = it.id
+            this.callback = callback
         }
     }
 
@@ -220,6 +238,42 @@ class JoinedRoomLoadedFlowNodeTest : RobolectricTest() {
         roomFlowNodeTestHelper.assertChildHasLifecycle(JoinedRoomLoadedFlowNode.NavTarget.RoomDetails, Lifecycle.State.CREATED)
         val roomDetailsNode = roomFlowNode.childNode(JoinedRoomLoadedFlowNode.NavTarget.RoomDetails)!!
         assertThat(roomDetailsNode.id).isEqualTo(fakeRoomDetailsEntryPoint.nodeId)
+    }
+
+    @Test
+    fun `a message found from the room details is shown in the conversation already open`() = runTest {
+        val room = FakeJoinedRoom(baseRoom = FakeBaseRoom(updateMembersResult = {}))
+        val fakeMessagesEntryPoint = FakeMessagesEntryPoint()
+        val fakeRoomDetailsEntryPoint = FakeRoomDetailsEntryPoint()
+        val roomFlowNode = createJoinedRoomLoadedFlowNode(
+            plugins = listOf(JoinedRoomLoadedFlowNode.Inputs(room, RoomNavigationTarget.Root()), FakeJoinedRoomLoadedFlowNodeCallback()),
+            messagesEntryPoint = fakeMessagesEntryPoint,
+            roomDetailsEntryPoint = fakeRoomDetailsEntryPoint,
+        )
+        roomFlowNode.parentNodeTestHelper()
+        val messagesNodeId = fakeMessagesEntryPoint.nodeId
+        fakeMessagesEntryPoint.callback?.navigateToRoomDetails()
+
+        fakeRoomDetailsEntryPoint.callback?.navigateToMessage(AN_EVENT_ID)
+
+        assertThat(roomFlowNode.backstack.activeElement).isEqualTo(JoinedRoomLoadedFlowNode.NavTarget.Messages())
+        assertThat(fakeMessagesEntryPoint.nodeId).isEqualTo(messagesNodeId)
+        assertThat(fakeMessagesEntryPoint.focusedEventIds).containsExactly(AN_EVENT_ID)
+    }
+
+    @Test
+    fun `a message found from room details opened without a conversation opens the conversation`() = runTest {
+        val room = FakeJoinedRoom(baseRoom = FakeBaseRoom(updateMembersResult = {}))
+        val fakeRoomDetailsEntryPoint = FakeRoomDetailsEntryPoint()
+        val roomFlowNode = createJoinedRoomLoadedFlowNode(
+            plugins = listOf(JoinedRoomLoadedFlowNode.Inputs(room, RoomNavigationTarget.Details), FakeJoinedRoomLoadedFlowNodeCallback()),
+            roomDetailsEntryPoint = fakeRoomDetailsEntryPoint,
+        )
+        roomFlowNode.parentNodeTestHelper()
+
+        fakeRoomDetailsEntryPoint.callback?.navigateToMessage(AN_EVENT_ID)
+
+        assertThat(roomFlowNode.backstack.activeElement).isEqualTo(JoinedRoomLoadedFlowNode.NavTarget.Messages(AN_EVENT_ID))
     }
 
     @Test

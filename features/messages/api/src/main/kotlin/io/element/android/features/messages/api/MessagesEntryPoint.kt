@@ -61,5 +61,8 @@ interface MessagesEntryPoint : FeatureEntryPoint {
          * @param focusedEventId the event to scroll to within the thread, or `null` to open at the latest message.
          */
         suspend fun attachThread(threadId: ThreadId, focusedEventId: EventId?)
+
+        /** Leveragers: scrolls the messages screen to the given event, suspending until the screen is attached. */
+        suspend fun focusOnEvent(eventId: EventId)
     }
 }

@@ -15,7 +15,7 @@ import org.matrix.rustcomponents.sdk.TaskHandle
 import uniffi.matrix_sdk_ui.SearchServicePaginationState
 
 class FakeFfiSearchService(
-    private val initialPaginationState: SearchServicePaginationState = SearchServicePaginationState.Idle(endReached = false),
+    var currentPaginationState: SearchServicePaginationState = SearchServicePaginationState.Idle(endReached = false),
     private val setQueryLambda: (String) -> Unit = {},
     private val paginateLambda: () -> Unit = {},
 ) : SearchService(NoHandle) {
@@ -28,7 +28,7 @@ class FakeFfiSearchService(
 
     override suspend fun paginate() = paginateLambda()
 
-    override fun paginationState(): SearchServicePaginationState = initialPaginationState
+    override fun paginationState(): SearchServicePaginationState = currentPaginationState
 
     override suspend fun setQuery(query: String) = setQueryLambda(query)
 

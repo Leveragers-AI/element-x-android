@@ -985,6 +985,10 @@ class MessagesFlowNode(
         backstack.push(NavTarget.Thread(threadId, focusedEventId))
     }
 
+    override suspend fun focusOnEvent(eventId: EventId) {
+        waitForChildAttached<MessagesNode>().focusOnEvent(eventId)
+    }
+
     private fun exitSelectionMode() {
         val prevKey = backstack.elements.value
             .lastOrNull { it.targetState == BackStack.State.STASHED }

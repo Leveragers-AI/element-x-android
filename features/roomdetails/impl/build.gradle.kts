@@ -34,6 +34,8 @@ dependencies {
     implementation(projects.libraries.designsystem)
     implementation(projects.libraries.uiStrings)
     implementation(projects.libraries.androidutils)
+    implementation(projects.libraries.dateformatter.api)
+    implementation(projects.libraries.eventformatter.api)
     implementation(projects.libraries.mediaviewer.api)
     implementation(projects.libraries.preferences.api)
     implementation(projects.libraries.push.api)
@@ -57,6 +59,8 @@ dependencies {
     implementation(projects.features.invitepeople.api)
 
     testCommonDependencies(libs, true)
+    testImplementation(projects.libraries.dateformatter.test)
+    testImplementation(projects.libraries.eventformatter.test)
     testImplementation(projects.libraries.matrix.test)
     testImplementation(projects.libraries.mediaviewer.test)
     testImplementation(projects.libraries.preferences.test)
