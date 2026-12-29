@@ -347,6 +347,50 @@ class RoomStepLinesTest {
     }
 
     @Test
+    fun `a job whose sentence comes before the typing signal doesn't count from the former one`() = runTest {
+        val lines = createWatchedLines()
+        advanceTimeBy(1.seconds)
+        lines.setAgentWorking(true)
+        say(1, "Je relis le devis")
+        lines.agentHasWritten()
+        // Still typing: it may go on.
+        assertThat(lines.state.value.workingSince).isEqualTo(1000)
+        lines.setAgentWorking(false)
+        assertThat(lines.state.value.workingSince).isNull()
+
+        advanceTimeBy(1.minutes)
+        say(2, "Je compare les prix")
+        assertThat(lines.state.value.workingSince).isEqualTo(61_000)
+        lines.setAgentWorking(true)
+        assertThat(lines.state.value.workingSince).isEqualTo(61_000)
+    }
+
+    @Test
+    fun `a job is over once the agent neither works nor says anything, whichever stops last`() = runTest {
+        val lines = createWatchedLines()
+        advanceTimeBy(1.seconds)
+        // The sentence last, said to be over.
+        lines.setAgentWorking(true)
+        say(1, "Je relis le devis")
+        lines.setAgentWorking(false)
+        assertThat(lines.state.value.workingSince).isEqualTo(1000)
+        say(2)
+        assertThat(lines.state.value.workingSince).isNull()
+        // The sentence last, without news for 90 s.
+        say(3, "Je compare les prix")
+        assertThat(lines.state.value.workingSince).isEqualTo(1000)
+        advanceTimeBy(91.seconds)
+        assertThat(lines.line).isNull()
+        assertThat(lines.state.value.workingSince).isNull()
+        // The typing signal last, without news for 90 s either.
+        lines.setAgentWorking(true)
+        assertThat(lines.state.value.workingSince).isEqualTo(92_000)
+        advanceTimeBy(91.seconds)
+        assertThat(lines.state.value.isAgentWorking).isFalse()
+        assertThat(lines.state.value.workingSince).isNull()
+    }
+
+    @Test
     fun `a sentence without any typing signal counts from its first word`() = runTest {
         val lines = createWatchedLines()
         advanceTimeBy(2.seconds)

@@ -131,20 +131,15 @@ internal class RoomStepLines(
         workingLease?.cancel()
         mutableState.update {
             if (isWorking && !it.isAgentWorking) {
-                it.copy(
-                    isAgentWorking = true,
-                    mayBeDone = false,
-                    // The typing signal may stop before the end of a long job: with a sentence on screen, it is still the same one.
-                    workingSince = if (it.line == null) now() else it.workingSince,
-                )
+                it.copy(isAgentWorking = true, mayBeDone = false, workingSince = it.workingSince ?: now())
             } else {
-                it.copy(isAgentWorking = isWorking)
+                it.copy(isAgentWorking = isWorking).withoutFinishedJob()
             }
         }
         if (isWorking) {
             workingLease = scope.launch {
                 delay(StepLineContract.LEASE)
-                mutableState.update { it.copy(isAgentWorking = false) }
+                mutableState.update { it.copy(isAgentWorking = false).withoutFinishedJob() }
             }
         }
     }
@@ -241,7 +236,7 @@ internal class RoomStepLines(
         lineLease?.cancel()
         if (text == null) {
             reading?.cancel()
-            mutableState.update { it.copy(line = null) }
+            mutableState.update { it.copy(line = null).withoutFinishedJob() }
             return
         }
         lineLease = scope.launch {
@@ -262,6 +257,9 @@ internal class RoomStepLines(
         mutableState.update { it.copy(line = text, workingSince = it.workingSince ?: now()) }
         reading = scope.launch { delay(readingTime(text)) }
     }
+
+    /** The typing signal may stop before the end of a long job: with a sentence on screen, it is still the same one. */
+    private fun StepLineState.withoutFinishedJob() = if (isAgentWorking || line != null) this else copy(workingSince = null)
 
     companion object {
         /** Off the screen, the agent is still followed for that long. */
