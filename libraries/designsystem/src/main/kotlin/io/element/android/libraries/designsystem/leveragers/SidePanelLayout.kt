@@ -104,11 +104,12 @@ class SidePanelScope internal constructor(
     /** The room list, under the conversation. */
     @Composable
     fun Panel(isFullWidth: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+        val direction = LocalLayoutDirection.current.sign
         Box(
             modifier = modifier
                 .fillMaxHeight()
                 .then(if (isFullWidth) Modifier.fillMaxSize() else Modifier.width(panelWidth))
-                .graphicsLayer { translationX = if (isFullWidth) 0f else (progress - 1) * 40.dp.toPx() }
+                .graphicsLayer { translationX = if (isFullWidth) 0f else (progress - 1) * direction * 40.dp.toPx() }
         ) {
             content()
         }
@@ -198,7 +199,7 @@ fun SidePanelLayout(
             .sidePanelGesture(
                 sidePanel = sidePanel,
                 isEnabled = isEnabled,
-                direction = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1,
+                direction = LocalLayoutDirection.current.sign,
                 positionInWindow = { coordinates[0]?.takeIf { it.isAttached }?.positionInWindow() },
             )
     ) {
@@ -225,6 +226,9 @@ fun SidePanelLayout(
         scope.content()
     }
 }
+
+/** The sign of a movement towards the end, where the panel pushes the conversation. */
+private val LayoutDirection.sign get() = if (this == LayoutDirection.Rtl) -1 else 1
 
 /** Opens the panel by swiping towards the end anywhere on this. */
 @Composable

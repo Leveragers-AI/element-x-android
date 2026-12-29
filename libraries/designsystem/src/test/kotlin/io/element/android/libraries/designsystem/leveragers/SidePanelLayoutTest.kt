@@ -17,9 +17,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.AndroidComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -30,6 +37,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.v2.runAndroidComposeUiTest
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
 import io.element.android.tests.testutils.robolectric.RobolectricTest
@@ -115,6 +124,52 @@ class SidePanelLayoutTest : RobolectricTest() {
         assertThat(conversationBacks).isEqualTo(1)
     }
 
+    @Test
+    fun `from right to left, the panel is on the right and the gestures follow it`() = runAndroidComposeUiTest<ComponentActivity> {
+        setLayout(LayoutDirection.Rtl)
+        swipeOn(MESSAGES, dx = 600f)
+        assertThat(sidePanel.isOpen).isFalse()
+        swipeOn(MESSAGES, dx = -600f)
+        assertThat(sidePanel.isOpen).isTrue()
+        assertThat(cardLeft()).isLessThan((-300).dp)
+        swipeOn(PANEL, dx = 600f)
+        assertThat(sidePanel.isOpen).isFalse()
+    }
+
+    @Test
+    fun `the panel comes from its own side of the screen`() {
+        for (direction in LayoutDirection.entries) {
+            runAndroidComposeUiTest<ComponentActivity> {
+                setLayout(direction)
+                sidePanel.drag(20f)
+                waitForIdle()
+                val panel = onNodeWithTag(PANEL).getBoundsInRoot()
+                if (direction == LayoutDirection.Ltr) {
+                    assertThat(panel.left).isLessThan(0.dp)
+                } else {
+                    assertThat(panel.right).isGreaterThan(onRoot().getBoundsInRoot().right)
+                }
+                sidePanel.close()
+            }
+        }
+    }
+
+    @Test
+    fun `turning the phone keeps the panel open, and the conversation is whole again once it closes`() = runAndroidComposeUiTest<ComponentActivity> {
+        var size by mutableStateOf(DpSize(400.dp, 800.dp))
+        setLayout(size = { size })
+        sidePanel.open()
+        waitForIdle()
+        size = DpSize(800.dp, 400.dp)
+        waitForIdle()
+        assertThat(sidePanel.isOpen).isTrue()
+        assertThat((cardLeft() - onNodeWithTag(PANEL).getBoundsInRoot().left).value).isWithin(0.5f).of(380f)
+        sidePanel.close()
+        waitForIdle()
+        onNodeWithTag(PANEL).assertDoesNotExist()
+        with(onNodeWithTag(CARD, useUnmergedTree = true).getBoundsInRoot()) { assertThat((right - left).value).isWithin(0.5f).of(800f) }
+    }
+
     private fun AndroidComposeUiTest<ComponentActivity>.cardLeft() = onNodeWithTag(CARD, useUnmergedTree = true).getBoundsInRoot().left
 
     private fun AndroidComposeUiTest<ComponentActivity>.swipeOn(tag: String, dx: Float, dy: Float = 0f) {
@@ -125,27 +180,37 @@ class SidePanelLayoutTest : RobolectricTest() {
         waitForIdle()
     }
 
-    private fun AndroidComposeUiTest<ComponentActivity>.setLayout() {
+    private fun AndroidComposeUiTest<ComponentActivity>.setLayout(
+        direction: LayoutDirection = LayoutDirection.Ltr,
+        size: () -> DpSize? = { null },
+    ) {
         setContent {
-            SidePanelLayout(sidePanel = sidePanel, isEnabled = true) {
-                if (isPanelVisible) {
-                    Panel(isFullWidth = false) {
-                        Box(Modifier.fillMaxSize().testTag(PANEL).clickable { roomClicks++ })
-                    }
-                }
-                Card {
-                    BackHandler { conversationBacks++ }
-                    Column(Modifier.fillMaxSize().testTag(CARD)) {
-                        Box(Modifier.weight(1f).opensSidePanelOnSwipe(sidePanel)) {
-                            LazyColumn(Modifier.fillMaxSize().testTag(MESSAGES), state = messagesState) {
-                                items(100) { Box(Modifier.fillMaxWidth().height(50.dp)) }
-                            }
-                        }
-                        Box(Modifier.fillMaxWidth().height(60.dp).testTag(COMPOSER))
-                    }
-                }
+            CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                TestedLayout(size()?.let { Modifier.requiredSize(it) } ?: Modifier)
             }
         }
         waitForIdle()
+    }
+
+    @Composable
+    private fun TestedLayout(modifier: Modifier = Modifier) {
+        SidePanelLayout(sidePanel = sidePanel, isEnabled = true, modifier = modifier) {
+            if (isPanelVisible) {
+                Panel(isFullWidth = false) {
+                    Box(Modifier.fillMaxSize().testTag(PANEL).clickable { roomClicks++ })
+                }
+            }
+            Card {
+                BackHandler { conversationBacks++ }
+                Column(Modifier.fillMaxSize().testTag(CARD)) {
+                    Box(Modifier.weight(1f).opensSidePanelOnSwipe(sidePanel)) {
+                        LazyColumn(Modifier.fillMaxSize().testTag(MESSAGES), state = messagesState) {
+                            items(100) { Box(Modifier.fillMaxWidth().height(50.dp)) }
+                        }
+                    }
+                    Box(Modifier.fillMaxWidth().height(60.dp).testTag(COMPOSER))
+                }
+            }
+        }
     }
 }
