@@ -71,6 +71,18 @@ class PlatformNoticeContentTest : RobolectricTest() {
         assertThat(content.platformNotice?.agentName).isNull()
     }
 
+    @Test
+    fun `the time a secret disappears is formatted, and its value is only in the card`() = runTest {
+        val json = """{"content":{"com.leveragers.notice":{"kind":"secret","title":"Clé","value":"not-in-the-text","expires_at":1000}}}"""
+        val content = factory.create(anEvent(TextMessageType(BODY, null), json)) as TimelineItemTextContent
+        assertThat(content.platformNotice?.expiryTime).isEqualTo("1000 TimeOnly false")
+        assertThat(content.platformNotice?.notice?.kind).isEqualTo(PlatformNotice.Kind.Secret("Clé", "not-in-the-text", 1000))
+        listOf(content.body, content.plainText, content.formattedBody.toString(), MessageCopy.of(content.body, content.htmlBody).text).forEach {
+            assertThat(it).isEqualTo(BODY)
+        }
+        assertThat(content.toString()).doesNotContain("not-in-the-text")
+    }
+
     private fun anEvent(type: MessageType, json: String?, agentName: String? = "Kimi") = anEventTimelineItem(
         content = aMessageContent(body = BODY, messageType = type),
         senderProfile = aProfileDetails(displayName = agentName),

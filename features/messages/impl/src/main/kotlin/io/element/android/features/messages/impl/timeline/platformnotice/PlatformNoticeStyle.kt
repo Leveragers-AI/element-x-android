@@ -60,13 +60,15 @@ object PlatformNoticeStyle {
         is Kind.MessageHeld -> R.drawable.ic_platform_notice_hourglass
         Kind.MessageUnread,
         Kind.MessageFailed -> R.drawable.ic_platform_notice_message
+        is Kind.Secret -> R.drawable.ic_platform_notice_key
     }
 
     fun tint(kind: Kind, isLight: Boolean): PlatformNoticeTint = when (kind) {
         is Kind.AppShared -> appTint(appHue(kind.app), isLight)
         is Kind.SkillShared -> if (isLight) tint(0xFFE7EDF6, 0xFF2E4A8A) else tint(0xFF23324F, 0xFFA9C1F0)
         is Kind.KeyRequest,
-        is Kind.ConnectRequest -> if (isLight) tint(0xFFF0EBE3, 0xFF0F1627) else tint(0xFF34383F, 0xFFEBEEF2)
+        is Kind.ConnectRequest,
+        is Kind.Secret -> if (isLight) tint(0xFFF0EBE3, 0xFF0F1627) else tint(0xFF34383F, 0xFFEBEEF2)
         Kind.ClaudeRestored,
         Kind.UsageRestored -> if (isLight) tint(0xFFE2F0E5, 0xFF23603A) else tint(0xFF1F3A29, 0xFF9BD6AE)
         is Kind.IntegrationBroken,

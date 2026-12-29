@@ -8,12 +8,16 @@
 package io.element.android.features.messages.impl.timeline.platformnotice
 
 import android.content.res.Configuration
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.tooling.preview.PreviewParameterProvider
+import androidx.compose.ui.unit.dp
 import io.element.android.features.messages.impl.timeline.LocalTimelineEventRendererConfig
 import io.element.android.features.messages.impl.timeline.aTimelineItemEvent
 import io.element.android.features.messages.impl.timeline.aTimelineItemReactions
@@ -68,6 +72,11 @@ internal fun aPlatformNoticeKindList(): List<Kind> = listOf(
     Kind.MessageFailed,
 )
 
+internal fun aPlatformNoticeSecret(
+    value: String = "EsTx ABcd 1234 efGH 5678 ijKL 9012 mnOP 3456 qrST 7890 uvWX",
+    expiresAt: Long = PREVIEW_SENT_AT + 900_000,
+) = Kind.Secret(title = "Clé de récupération de Renaud", value = value, expiresAt = expiresAt)
+
 internal fun aPlatformNoticeContent(
     kind: Kind,
     personId: String? = null,
@@ -77,6 +86,7 @@ internal fun aPlatformNoticeContent(
     agentName = agentName,
     sentAt = PREVIEW_SENT_AT,
     resetTime = (kind as? Kind.UsageLimit)?.resetsAt?.let { "15:00" },
+    expiryTime = (kind as? Kind.Secret)?.let { "13:24" },
 )
 
 @Preview(name = "Day", heightDp = 1500)
@@ -98,6 +108,32 @@ internal fun PlatformNoticeCardsTabletPreview() = ElementPreview {
 @Composable
 internal fun NamesakesColumnPreview() = ElementPreview {
     NamesakesColumn()
+}
+
+@PreviewsDayNight
+@Composable
+internal fun SecretCardsColumnPreview() = ElementPreview {
+    SecretCardsColumn()
+}
+
+@Preview
+@Composable
+internal fun SecretCardsColumnLargeTextPreview() = ElementPreview {
+    WithFontScale(2f) {
+        SecretCardsColumn()
+    }
+}
+
+/** Masked, shown, then expired. */
+@Composable
+private fun SecretCardsColumn() {
+    val secret = aPlatformNoticeSecret()
+    val content = aPlatformNoticeContent(secret)
+    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        PlatformNoticeSecretCard(content = content, secret = secret, onLongClick = {}, now = { PREVIEW_SENT_AT })
+        PlatformNoticeSecretCard(content = content, secret = secret, onLongClick = {}, isInitiallyShown = true, now = { PREVIEW_SENT_AT })
+        PlatformNoticeSecretCard(content = content, secret = secret, onLongClick = {}, now = { secret.expiresAt })
+    }
 }
 
 /** Namesakes on the reader's server, then on another one, and a name nobody else has. */

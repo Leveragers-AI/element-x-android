@@ -9,6 +9,7 @@ package io.element.android.features.messages.impl.timeline.platformnotice
 
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
+import io.element.android.features.messages.impl.timeline.model.event.aTimelineItemNoticeContent
 import io.element.android.features.messages.impl.timeline.platformnotice.PlatformNotice.HeldReason
 import io.element.android.features.messages.impl.timeline.platformnotice.PlatformNotice.Kind
 import org.junit.Test
@@ -141,6 +142,38 @@ class PlatformNoticeTest {
         assertThat(limit("")).isEqualTo(Kind.UsageLimit(resetsAt = null, willResume = false))
         assertThat(limit(""","resets_at":"1000","will_resume":"true"""")).isEqualTo(Kind.UsageLimit(resetsAt = null, willResume = false))
         assertThat(limit(""","resets_at":1e300,"will_resume":1""")).isEqualTo(Kind.UsageLimit(resetsAt = null, willResume = false))
+    }
+
+    @Test
+    fun `the value of a secret is kept as it is, its title is trimmed`() {
+        assertThat(notice(""""kind":"secret","v":1,"title":" Clé de Renaud ","value":"  a b\n\tc \n","expires_at":1798550640000"""))
+            .isEqualTo(PlatformNotice(Kind.Secret(title = "Clé de Renaud", value = "  a b\n\tc \n", expiresAt = 1_798_550_640_000)))
+        assertThat(secret(value = "\" \"")?.value).isEqualTo(" ")
+        assertThat(secret(value = "\"${"x".repeat(4096)}\"")?.value).hasLength(4096)
+        assertThat(secret(title = "\"${"x".repeat(120)}\"")?.title).hasLength(120)
+    }
+
+    @Test
+    fun `a secret without all its facts is left to its text`() {
+        assertThat(secret()).isNotNull()
+        listOf(null, "null", "12", "\"\"", "\" \"", "\"${"x".repeat(121)}\"").forEach { assertWithMessage(it).that(secret(title = it)).isNull() }
+        listOf(null, "null", "12", "\"\"", "[\"x\"]", "\"${"x".repeat(4097)}\"").forEach { assertWithMessage(it).that(secret(value = it)).isNull() }
+        listOf(null, "null", "\"1798550640000\"", "0", "-1", "1.5", "1e300", "true").forEach { assertWithMessage(it).that(secret(expiresAt = it)).isNull() }
+    }
+
+    @Test
+    fun `the value of a secret is never printed`() {
+        val kind = Kind.Secret(title = "Clé de Renaud", value = "not-to-be-logged", expiresAt = 1000)
+        val content = aPlatformNoticeContent(kind)
+        listOf(kind, content.notice, content, aTimelineItemNoticeContent().copy(platformNotice = content)).forEach {
+            assertThat(it.toString()).contains("Clé de Renaud")
+            assertThat(it.toString()).doesNotContain("not-to-be-logged")
+        }
+    }
+
+    private fun secret(title: String? = "\"Clé\"", value: String? = "\"x\"", expiresAt: String? = "1000"): Kind.Secret? {
+        val facts = listOf("kind" to "\"secret\"", "title" to title, "value" to value, "expires_at" to expiresAt)
+        return notice(facts.filter { it.second != null }.joinToString(",") { (key, fact) -> "\"$key\":$fact" })?.kind as Kind.Secret?
     }
 
     @Test
