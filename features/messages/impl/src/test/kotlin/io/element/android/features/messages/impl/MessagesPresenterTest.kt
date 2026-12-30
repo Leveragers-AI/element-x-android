@@ -21,6 +21,7 @@ import io.element.android.features.messages.impl.actionlist.anActionListState
 import io.element.android.features.messages.impl.actionlist.model.TimelineItemAction
 import io.element.android.features.messages.impl.crypto.identity.anIdentityChangeState
 import io.element.android.features.messages.impl.fixtures.aMessageEvent
+import io.element.android.features.messages.impl.leveragers.DisplayedMessages
 import io.element.android.features.messages.impl.leveragers.FakeUnreadFromStore
 import io.element.android.features.messages.impl.leveragers.UnreadFromHere
 import io.element.android.features.messages.impl.leveragers.anUnreadFromHere
@@ -68,6 +69,7 @@ import io.element.android.libraries.featureflag.test.FakeFeatureFlagService
 import io.element.android.libraries.matrix.api.core.EventId
 import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.core.ThreadId
+import io.element.android.libraries.matrix.api.core.UniqueId
 import io.element.android.libraries.matrix.api.core.UserId
 import io.element.android.libraries.matrix.api.core.toThreadId
 import io.element.android.libraries.matrix.api.encryption.identity.IdentityState
@@ -76,11 +78,13 @@ import io.element.android.libraries.matrix.api.permalink.PermalinkParser
 import io.element.android.libraries.matrix.api.permalink.ShareableLinkBuilder
 import io.element.android.libraries.matrix.api.room.BaseRoom
 import io.element.android.libraries.matrix.api.room.MessageEventType
+import io.element.android.libraries.matrix.api.room.OwnReadReceipt
 import io.element.android.libraries.matrix.api.room.RoomMembersState
 import io.element.android.libraries.matrix.api.room.RoomMembershipState
 import io.element.android.libraries.matrix.api.room.StateEventType
 import io.element.android.libraries.matrix.api.room.history.RoomHistoryVisibility
 import io.element.android.libraries.matrix.api.room.tombstone.SuccessorRoom
+import io.element.android.libraries.matrix.api.timeline.MatrixTimelineItem
 import io.element.android.libraries.matrix.api.timeline.Timeline
 import io.element.android.libraries.matrix.api.timeline.item.TimelineItemDebugInfo
 import io.element.android.libraries.matrix.api.timeline.item.event.EventOrTransactionId
@@ -110,7 +114,9 @@ import io.element.android.libraries.matrix.test.room.aRoomMember
 import io.element.android.libraries.matrix.test.room.powerlevels.FakeRoomPermissions
 import io.element.android.libraries.matrix.test.room.threads.FakeThreadsListService
 import io.element.android.libraries.matrix.test.timeline.FakeTimeline
+import io.element.android.libraries.matrix.test.timeline.aMessageContent
 import io.element.android.libraries.matrix.test.timeline.aTimelineItemDebugInfo
+import io.element.android.libraries.matrix.test.timeline.anEventTimelineItem
 import io.element.android.libraries.matrix.ui.messages.reply.InReplyToDetails
 import io.element.android.libraries.textcomposer.model.MessageComposerMode
 import io.element.android.libraries.textcomposer.model.TextEditorState
@@ -135,7 +141,9 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -1563,7 +1571,7 @@ class MessagesPresenterTest {
             val initialState = awaitItem()
             initialState.eventSink(MessagesEvent.MarkAsFullyReadAndExit)
 
-            runCurrent()
+            advanceTimeBy(10.milliseconds)
 
             markAsFullyReadRecorder.assertions().isCalledOnce()
             closeLambda.assertions().isCalledOnce()
@@ -1573,29 +1581,45 @@ class MessagesPresenterTest {
     }
 
     @Test
-    fun `present - leaving from the side panel reads what was there when it opened`() = runTest {
+    fun `present - leaving the room marks it as read up to the last message displayed`() = runTest {
         val markAsFullyRead = lambdaRecorder<RoomId, EventId, Unit> { _, _ -> }
-        var latestEventId = AN_EVENT_ID
-        val presenter = createMessagesPresenter(
-            timeline = FakeTimeline(getLatestEventIdResult = { Result.success(latestEventId) }),
-            markAsFullyRead = FakeMarkAsFullyRead(markAsFullyRead),
+        val timeline = FakeTimeline(
+            timelineItems = flowOf(
+                listOf(AN_EVENT_ID, AN_EVENT_ID_2).map {
+                    MatrixTimelineItem.Event(UniqueId(it.value), anEventTimelineItem(eventId = it, content = aMessageContent()))
+                }
+            ),
+            getLatestEventIdResult = { Result.success(AN_EVENT_ID_2) },
         )
-        presenter.testWithLifecycleOwner {
+        val room = FakeJoinedRoom(
+            baseRoom = FakeBaseRoom(
+                roomPermissions = roomPermissions(),
+                initialRoomInfo = aRoomInfo(numUnreadMessages = 1),
+                loadOwnReadReceiptResult = { Result.success(OwnReadReceipt(null, 0L)) },
+            ),
+            liveTimeline = timeline,
+            typingNoticeResult = { Result.success(Unit) },
+        )
+        val displayedMessages = DisplayedMessages(room).apply {
+            onDisplayed(firstVisibleIndex = 0, timelineItems = listOf(aTimelineItemEvent(eventId = AN_EVENT_ID)))
+        }
+        createMessagesPresenter(
+            timeline = timeline,
+            joinedRoom = room,
+            markAsFullyRead = FakeMarkAsFullyRead(markAsFullyRead),
+            navigator = FakeMessagesNavigator(closeLambda = {}),
+            displayedMessages = displayedMessages,
+        ).testWithLifecycleOwner {
             val initialState = awaitItem()
-            // Nothing covers the conversation
+            initialState.eventSink(MessagesEvent.MarkAsFullyReadAndExit)
+            advanceTimeBy(10.milliseconds)
+            // Another room is chosen in the side panel
             initialState.eventSink(MessagesEvent.LeaveFromSidePanel)
-            runCurrent()
-            markAsFullyRead.assertions().isNeverCalled()
-
-            initialState.eventSink(MessagesEvent.SidePanelChanged(isOpen = true))
-            runCurrent()
-            latestEventId = AN_EVENT_ID_2
-            // Back from another screen, the panel is still open
-            initialState.eventSink(MessagesEvent.SidePanelChanged(isOpen = true))
-            runCurrent()
-            initialState.eventSink(MessagesEvent.LeaveFromSidePanel)
-            runCurrent()
-            markAsFullyRead.assertions().isCalledOnce().with(any(), value(AN_EVENT_ID))
+            advanceTimeBy(10.milliseconds)
+            markAsFullyRead.assertions().isCalledExactly(2).withSequence(
+                listOf(any(), value(AN_EVENT_ID)),
+                listOf(any(), value(AN_EVENT_ID)),
+            )
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -1615,7 +1639,7 @@ class MessagesPresenterTest {
             val initialState = awaitItem()
             initialState.eventSink(MessagesEvent.MarkAsFullyReadAndExit)
 
-            runCurrent()
+            advanceTimeBy(10.milliseconds)
 
             closeLambda.assertions().isCalledOnce()
 
@@ -1774,6 +1798,7 @@ class MessagesPresenterTest {
                     canRedactOwn = true,
                     canPinUnpin = true,
                 ),
+                loadOwnReadReceiptResult = { Result.success(OwnReadReceipt(null, 0L)) },
             ).apply {
                 givenRoomInfo(aRoomInfo(id = roomId, name = ""))
             },
@@ -1803,6 +1828,7 @@ class MessagesPresenterTest {
         markAsFullyRead: MarkAsFullyRead = FakeMarkAsFullyRead(),
         liveLocationShareManager: FakeActiveLiveLocationShareManager = FakeActiveLiveLocationShareManager(),
         unreadFromHere: UnreadFromHere = anUnreadFromHere(joinedRoom),
+        displayedMessages: DisplayedMessages = DisplayedMessages(joinedRoom),
         snackbarDispatcher: SnackbarDispatcher = SnackbarDispatcher(),
     ): MessagesPresenter {
         return MessagesPresenter(
@@ -1842,6 +1868,7 @@ class MessagesPresenterTest {
             liveLocationShareManager = liveLocationShareManager,
             sessionCoroutineScope = backgroundScope,
             unreadFromHere = unreadFromHere,
+            displayedMessages = displayedMessages,
         )
     }
 }

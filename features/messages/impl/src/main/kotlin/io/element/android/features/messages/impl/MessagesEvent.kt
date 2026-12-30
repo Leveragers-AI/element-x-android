@@ -24,9 +24,6 @@ sealed interface MessagesEvent {
     data object ShowLiveLocationShare : MessagesEvent
     data object MarkAsFullyReadAndExit : MessagesEvent
 
-    /** Leveragers: the rooms cover the conversation, or no longer do. */
-    data class SidePanelChanged(val isOpen: Boolean) : MessagesEvent
-
     /** Leveragers: another room was chosen in the side panel. */
     data object LeaveFromSidePanel : MessagesEvent
     data object ConfirmSelectionAction : MessagesEvent

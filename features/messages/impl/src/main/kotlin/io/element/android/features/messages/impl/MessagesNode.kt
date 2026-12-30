@@ -381,13 +381,10 @@ class MessagesNode(
                 modifier = Modifier,
             )
 
-            // Leveragers: what arrives behind the side panel isn't read, even when another room is opened from there.
+            // Leveragers: the conversation is also left when another room is opened from the side panel.
             val sidePanel = LocalSidePanel.current
             if (sidePanel != null) {
                 val eventSink by rememberUpdatedState(state.eventSink)
-                LaunchedEffect(sidePanel.isOpen) {
-                    eventSink(MessagesEvent.SidePanelChanged(sidePanel.isOpen))
-                }
                 DisposableEffect(sidePanel) {
                     val onLeave = { eventSink(MessagesEvent.LeaveFromSidePanel) }
                     sidePanel.onLeaveConversation = onLeave
