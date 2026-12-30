@@ -30,6 +30,12 @@ interface UnreadFromStore {
 
     /** Marks the room as unread, [eventId] being the first unread message. */
     suspend fun write(roomId: RoomId, eventId: EventId): Result<Unit>
+
+    /**
+     * Clears the mark. Not with [io.element.android.libraries.matrix.api.room.BaseRoom.setUnreadFlag], which does nothing until a
+     * sync has told the SDK about a mark it didn't write.
+     */
+    suspend fun clear(roomId: RoomId): Result<Unit>
 }
 
 @ContributesBinding(SessionScope::class)
@@ -42,11 +48,15 @@ class DefaultUnreadFromStore(
         return (send(roomId, body = null) as? Response.Success)?.content?.let(UnreadFromContent::parse)
     }
 
-    override suspend fun write(roomId: RoomId, eventId: EventId): Result<Unit> {
-        return when (send(roomId, body = UnreadFromContent.of(eventId))) {
+    override suspend fun write(roomId: RoomId, eventId: EventId): Result<Unit> = replace(roomId, UnreadFromContent.of(eventId))
+
+    override suspend fun clear(roomId: RoomId): Result<Unit> = replace(roomId, UnreadFromContent.cleared)
+
+    private suspend fun replace(roomId: RoomId, content: String): Result<Unit> {
+        return when (send(roomId, body = content)) {
             is Response.Success -> Result.success(Unit)
             Response.Unauthorized,
-            Response.Failed -> Result.failure(IllegalStateException("Failed marking room $roomId as unread from $eventId"))
+            Response.Failed -> Result.failure(IllegalStateException("Failed changing the unread mark of room $roomId"))
         }
     }
 

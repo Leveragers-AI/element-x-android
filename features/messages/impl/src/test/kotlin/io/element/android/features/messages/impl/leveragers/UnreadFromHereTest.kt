@@ -9,16 +9,30 @@ package io.element.android.features.messages.impl.leveragers
 
 import com.google.common.truth.Truth.assertThat
 import io.element.android.libraries.matrix.api.core.EventId
+import io.element.android.libraries.matrix.api.core.RoomId
+import io.element.android.libraries.matrix.api.core.TransactionId
+import io.element.android.libraries.matrix.api.room.SendQueueUpdate
+import io.element.android.libraries.matrix.api.timeline.MatrixTimelineItem
+import io.element.android.libraries.matrix.api.timeline.item.event.EventContent
+import io.element.android.libraries.matrix.api.timeline.item.event.RedactedContent
 import io.element.android.libraries.matrix.test.AN_EVENT_ID
 import io.element.android.libraries.matrix.test.AN_EVENT_ID_2
 import io.element.android.libraries.matrix.test.AN_EXCEPTION
+import io.element.android.libraries.matrix.test.A_TRANSACTION_ID
+import io.element.android.libraries.matrix.test.A_UNIQUE_ID
 import io.element.android.libraries.matrix.test.room.FakeBaseRoom
 import io.element.android.libraries.matrix.test.room.FakeJoinedRoom
 import io.element.android.libraries.matrix.test.room.aRoomInfo
+import io.element.android.libraries.matrix.test.timeline.FakeTimeline
+import io.element.android.libraries.matrix.test.timeline.aMessageContent
+import io.element.android.libraries.matrix.test.timeline.anEventTimelineItem
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.currentTime
@@ -191,10 +205,108 @@ class UnreadFromHereTest {
         assertThat(sut.leave()).isTrue()
     }
 
+    @Test
+    fun `sending a message in a room marked meanwhile lifts the line and the mark, on the homeserver too`() = runTest {
+        val timelineItems = MutableStateFlow(listOf(anItem(AN_EVENT_ID)))
+        val room = aRoom(isMarkedUnread = false, timelineItems = timelineItems)
+        val clearedRooms = mutableListOf<RoomId>()
+        val store = FakeUnreadFromStore(
+            writeResult = { _, _ -> Result.success(Unit) },
+            clearResult = {
+                clearedRooms.add(it)
+                Result.success(Unit)
+            },
+        )
+        val sut = anUnreadFromHere(room, store)
+        // Each time the room is marked
+        for (transactionId in listOf(TransactionId("first"), TransactionId("second"))) {
+            clearedRooms.clear()
+            sut.mark(AN_EVENT_ID)
+            runCurrent()
+            room.givenSendQueueUpdate(SendQueueUpdate.NewLocalEvent(transactionId))
+            timelineItems.value += anItem(eventId = null, transactionId = transactionId)
+            runCurrent()
+            assertThat(sut.firstUnreadEventId.value).isNull()
+            assertThat(sut.canSendReceipt()).isTrue()
+            assertThat(clearedRooms).containsExactly(room.roomId)
+        }
+        assertThat(sut.leave()).isTrue()
+    }
+
+    @Test
+    fun `a message is recognised even when it only shows once it's sent`() = runTest {
+        val timelineItems = MutableStateFlow(listOf(anItem(AN_EVENT_ID)))
+        val room = aRoom(isMarkedUnread = false, timelineItems = timelineItems)
+        val sut = anUnreadFromHere(room, FakeUnreadFromStore(writeResult = { _, _ -> Result.success(Unit) }, clearResult = { Result.success(Unit) }))
+        sut.mark(AN_EVENT_ID)
+        runCurrent()
+        room.givenSendQueueUpdate(SendQueueUpdate.NewLocalEvent(A_TRANSACTION_ID))
+        room.givenSendQueueUpdate(SendQueueUpdate.SentEvent(A_TRANSACTION_ID, AN_EVENT_ID_2))
+        timelineItems.value += anItem(AN_EVENT_ID_2)
+        runCurrent()
+        assertThat(sut.firstUnreadEventId.value).isNull()
+    }
+
+    @Test
+    fun `sending a message in a room opened on its mark lifts the line, without another request`() = runTest {
+        val timelineItems = MutableStateFlow(listOf(anItem(AN_EVENT_ID)))
+        val room = aRoom(timelineItems = timelineItems)
+        // This store fails the test when the mark is cleared: it already was, when the room was opened
+        val sut = anUnreadFromHere(room, writeOk)
+        sut.clearMark()
+        runCurrent()
+        assertThat(sut.firstUnreadEventId.value).isEqualTo(AN_EVENT_ID)
+        room.givenSendQueueUpdate(SendQueueUpdate.NewLocalEvent(A_TRANSACTION_ID))
+        timelineItems.value += anItem(eventId = null, transactionId = A_TRANSACTION_ID)
+        runCurrent()
+        assertThat(sut.firstUnreadEventId.value).isNull()
+        assertThat(room.baseRoom.setUnreadFlagCalls).containsExactly(false)
+    }
+
+    @Test
+    fun `a reaction, an edit, a deletion or somebody else's message keeps the mark and the line`() = runTest {
+        val timelineItems = MutableStateFlow(listOf(anItem(AN_EVENT_ID)))
+        val room = aRoom(isMarkedUnread = false, timelineItems = timelineItems)
+        // This store fails the test when the mark is cleared
+        val sut = anUnreadFromHere(room, writeOk)
+        sut.mark(AN_EVENT_ID)
+        runCurrent()
+        // They are sent too, but only change the item of the message
+        room.givenSendQueueUpdate(SendQueueUpdate.NewLocalEvent(A_TRANSACTION_ID))
+        timelineItems.value = listOf(anItem(AN_EVENT_ID, content = RedactedContent(threadInfo = null)))
+        room.givenSendQueueUpdate(SendQueueUpdate.SentEvent(A_TRANSACTION_ID, EventId("\$reaction")))
+        timelineItems.value += anItem(AN_EVENT_ID_2)
+        runCurrent()
+        assertThat(sut.firstUnreadEventId.value).isEqualTo(AN_EVENT_ID)
+        assertThat(sut.canSendReceipt()).isFalse()
+        assertThat(sut.leave()).isFalse()
+    }
+
+    @Test
+    fun `a message which was already waiting to be sent keeps the mark`() = runTest {
+        val timelineItems = MutableStateFlow(listOf(anItem(eventId = null, transactionId = A_TRANSACTION_ID)))
+        val room = aRoom(isMarkedUnread = false, timelineItems = timelineItems)
+        val sut = anUnreadFromHere(room, writeOk)
+        sut.mark(AN_EVENT_ID)
+        runCurrent()
+        room.givenSendQueueUpdate(SendQueueUpdate.SentEvent(A_TRANSACTION_ID, AN_EVENT_ID_2))
+        timelineItems.value = listOf(anItem(AN_EVENT_ID_2))
+        runCurrent()
+        assertThat(sut.firstUnreadEventId.value).isEqualTo(AN_EVENT_ID)
+        assertThat(sut.leave()).isFalse()
+    }
+
+    private fun anItem(eventId: EventId?, transactionId: TransactionId? = null, content: EventContent = aMessageContent()) = MatrixTimelineItem.Event(
+        uniqueId = A_UNIQUE_ID,
+        event = anEventTimelineItem(transactionId = transactionId, content = content).copy(eventId = eventId),
+    )
+
     private fun TestScope.aRoom(
         isMarkedUnread: Boolean = true,
         canLoadEvent: Boolean = true,
+        timelineItems: Flow<List<MatrixTimelineItem>> = emptyFlow(),
     ) = FakeJoinedRoom(
+        liveTimeline = FakeTimeline(timelineItems = timelineItems),
         baseRoom = FakeBaseRoom(
             initialRoomInfo = aRoomInfo(isMarkedUnread = isMarkedUnread),
             threadRootIdForEventResult = { if (canLoadEvent) Result.success(null) else Result.failure(AN_EXCEPTION) },

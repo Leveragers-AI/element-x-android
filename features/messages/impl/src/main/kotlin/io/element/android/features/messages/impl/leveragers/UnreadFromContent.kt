@@ -37,4 +37,7 @@ object UnreadFromContent {
         put(UNREAD, true)
         put(FROM, eventId.value)
     }.toString()
+
+    /** The content of a room which isn't marked anymore. */
+    val cleared: String = buildJsonObject { put(UNREAD, false) }.toString()
 }

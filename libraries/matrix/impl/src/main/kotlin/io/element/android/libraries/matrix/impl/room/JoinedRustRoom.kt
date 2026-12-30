@@ -76,8 +76,6 @@ import org.matrix.rustcomponents.sdk.IdentityStatusChangeListener
 import org.matrix.rustcomponents.sdk.KnockRequestsListener
 import org.matrix.rustcomponents.sdk.LiveLocationException
 import org.matrix.rustcomponents.sdk.RoomMessageEventMessageType
-import org.matrix.rustcomponents.sdk.RoomSendQueueUpdate
-import org.matrix.rustcomponents.sdk.SendQueueListener
 import org.matrix.rustcomponents.sdk.TimelineConfiguration
 import org.matrix.rustcomponents.sdk.TimelineFilter
 import org.matrix.rustcomponents.sdk.TimelineFocus
@@ -517,13 +515,7 @@ class JoinedRustRoom(
     }
 
     override fun subscribeToSendQueueUpdates(): Flow<SendQueueUpdate> {
-        return mxCallbackFlow {
-            innerRoom.subscribeToSendQueueUpdates(object : SendQueueListener {
-                override fun onUpdate(update: RoomSendQueueUpdate) {
-                    trySend(update.map())
-                }
-            })
-        }
+        return innerRoom.sendQueueUpdates()
     }
 
     override fun subscribeToLiveLocationShares(): Flow<List<LiveLocationShare>> {
