@@ -56,6 +56,7 @@ import io.element.android.libraries.sessionstorage.test.observer.FakeSessionObse
 import io.element.android.services.analytics.test.FakeAnalyticsService
 import io.element.android.services.appnavstate.api.AppNavigationState
 import io.element.android.services.appnavstate.api.AppNavigationStateService
+import io.element.android.services.appnavstate.api.NavigationState
 import io.element.android.services.appnavstate.test.FakeAppNavigationStateService
 import io.element.android.services.appnavstate.test.aNavigationState
 import io.element.android.services.appnavstate.test.anAppNavigationState
@@ -407,6 +408,37 @@ class DefaultNotificationDrawerManagerTest {
         ),
         shouldEmitNotification = false,
     )
+
+    @Test
+    fun `notifiable event emits a notification when something hides the conversation of the room`() = testOnNotifiableEventReceived(
+        appNavigationState = anAppNavigationState(navigationState = aRoomWithHiddenConversation()),
+        notifiableEvents = listOf(aNotifiableMessageEvent(sessionId = A_SESSION_ID, roomId = A_ROOM_ID)),
+        shouldEmitNotification = true,
+        extraInvocationsForNotificationSummary = 1,
+    )
+
+    @Test
+    fun `the notifications of a room are cleared once its conversation is on screen again`() = runTest {
+        val cancelNotificationResult = lambdaRecorder<String?, Int, Unit> { _, _ -> }
+        val appNavigationStateService = FakeAppNavigationStateService()
+        createDefaultNotificationDrawerManager(
+            notificationDisplayer = FakeNotificationDisplayer(cancelNotificationResult = cancelNotificationResult),
+            appNavigationStateService = appNavigationStateService,
+        )
+        runCurrent()
+        appNavigationStateService.emitNavigationState(AppNavigationState(aRoomWithHiddenConversation(), isInForeground = true))
+        runCurrent()
+        // The app goes to the background
+        appNavigationStateService.emitNavigationState(AppNavigationState(aRoomWithHiddenConversation(), isInForeground = false))
+        runCurrent()
+        cancelNotificationResult.assertions().isNeverCalled()
+
+        appNavigationStateService.emitNavigationState(AppNavigationState(aNavigationState(A_SESSION_ID, A_ROOM_ID), isInForeground = true))
+        runCurrent()
+        cancelNotificationResult.assertions().isCalledOnce().with(value(A_ROOM_ID.value), any())
+    }
+
+    private fun aRoomWithHiddenConversation() = (aNavigationState(A_SESSION_ID, A_ROOM_ID) as NavigationState.Room).copy(isConversationHidden = true)
 
     @Test
     fun `notifiable event for a thread emits a notification when the same room is displayed`() = testOnNotifiableEventReceived(

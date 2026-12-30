@@ -39,6 +39,8 @@ import io.element.android.features.messages.impl.timeline.model.NewEventState
 import io.element.android.features.messages.impl.timeline.model.TimelineItem
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemTextContent
 import io.element.android.features.messages.impl.timeline.protection.aTimelineProtectionState
+import io.element.android.libraries.designsystem.leveragers.LocalSidePanel
+import io.element.android.libraries.designsystem.leveragers.SidePanel
 import io.element.android.libraries.designsystem.utils.LocalUiTestMode
 import io.element.android.libraries.htmlrenderer.api.DocumentNode
 import io.element.android.libraries.htmlrenderer.api.ParagraphNode
@@ -69,6 +71,7 @@ class ReplyReadingTest : RobolectricTest() {
     private val lifecycleOwner = FakeLifecycleOwner(Lifecycle.State.RESUMED)
     private val reports = mutableListOf<Int>()
     private var receipt = CompletableDeferred<OwnReadReceipt?>()
+    private val sidePanel = SidePanel()
     private var height by mutableStateOf(HEIGHT)
 
     // The newest item first, as in the timeline
@@ -266,6 +269,23 @@ class ReplyReadingTest : RobolectricTest() {
         assertDistanceToTop("question", MARGIN)
     }
 
+    @Test
+    fun `once uncovered, the timeline is at the first message missed`() = runAndroidComposeUiTest {
+        setTimeline()
+        sidePanel.open()
+        waitForIdle()
+        // Too far apart to be one reply, and each of them fits
+        add("missed 1", lines = 20)
+        add("missed 2", lines = 20, afterSeconds = 100)
+        assertDistanceToTop("question", MARGIN)
+
+        sidePanel.close()
+        waitForIdle()
+        assertDistanceToTop("question", MARGIN)
+        // The second message isn't read down to its end
+        assertThat(isAtBottom()).isFalse()
+    }
+
     private fun AndroidComposeUiTest<ComponentActivity>.setTimeline(
         questionLines: Int = 2,
         unread: List<Pair<String, Int>> = emptyList(),
@@ -294,7 +314,11 @@ class ReplyReadingTest : RobolectricTest() {
         )
         setSafeContent(clearAndroidUiDispatcher = true) {
             // The texts are skipped in the UI test mode because of the native views, which aren't used here
-            CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner, LocalUiTestMode provides false) {
+            CompositionLocalProvider(
+                LocalLifecycleOwner provides lifecycleOwner,
+                LocalUiTestMode provides false,
+                LocalSidePanel provides sidePanel,
+            ) {
                 TimelineView(
                     state = state,
                     timelineProtectionState = aTimelineProtectionState(),

@@ -17,6 +17,7 @@ import io.element.android.libraries.matrix.test.A_THREAD_ID
 import io.element.android.libraries.matrix.test.A_THREAD_ID_2
 import io.element.android.services.appnavstate.api.AppNavigationStateService
 import io.element.android.services.appnavstate.api.NavigationState
+import io.element.android.services.appnavstate.api.isConversationHidden
 import io.element.android.services.appnavstate.test.A_ROOM_OWNER
 import io.element.android.services.appnavstate.test.A_SESSION_OWNER
 import io.element.android.services.appnavstate.test.A_THREAD_OWNER
@@ -115,6 +116,26 @@ class DefaultNavigationStateServiceTest {
         service.navigateToThread()
         service.onNavigateToRoom(A_ROOM_OWNER, A_ROOM_ID)
         assertThat(service.appNavigationState.first().navigationState).isEqualTo(navigationStateRoom)
+    }
+
+    @Test
+    fun testOnConversationHidden() = runTest {
+        val service = createStateService()
+        service.navigateToThread()
+        service.onConversationHidden(A_ROOM_OWNER, isHidden = true)
+        assertThat(service.appNavigationState.value.navigationState.isConversationHidden()).isTrue()
+        // Still hidden without the thread
+        service.onLeavingThread(A_THREAD_OWNER)
+        assertThat(service.appNavigationState.value.navigationState).isEqualTo(navigationStateRoom.copy(isConversationHidden = true))
+        // From a room which isn't the current one (no effect)
+        service.onConversationHidden("another owner", isHidden = false)
+        assertThat(service.appNavigationState.value.navigationState.isConversationHidden()).isTrue()
+        service.onConversationHidden(A_ROOM_OWNER, isHidden = false)
+        assertThat(service.appNavigationState.value.navigationState).isEqualTo(navigationStateRoom)
+        // Another room is displayed
+        service.onConversationHidden(A_ROOM_OWNER, isHidden = true)
+        service.onNavigateToRoom("another owner", A_ROOM_ID_2)
+        assertThat(service.appNavigationState.value.navigationState.isConversationHidden()).isFalse()
     }
 
     @Test

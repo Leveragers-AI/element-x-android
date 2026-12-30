@@ -298,6 +298,7 @@ Compose:
     allowedCompositionLocals:
       - LocalCompoundColors
       - LocalSidePanel
+      - LocalIsUnderOverlay
       - LocalEventContentValidationState
       - LocalSnackbarDispatcher
       - LocalCameraPositionState

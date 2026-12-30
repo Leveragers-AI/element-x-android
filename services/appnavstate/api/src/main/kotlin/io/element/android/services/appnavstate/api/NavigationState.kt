@@ -32,6 +32,8 @@ sealed class NavigationState(open val owner: String) {
         override val owner: String,
         val roomId: RoomId,
         val parentSession: Session,
+        /** Leveragers: something hides the conversation, such as an image or the room details. */
+        val isConversationHidden: Boolean = false,
     ) : NavigationState(owner)
 
     data class Thread(

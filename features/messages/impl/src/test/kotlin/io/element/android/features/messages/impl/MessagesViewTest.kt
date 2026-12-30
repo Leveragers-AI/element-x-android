@@ -30,6 +30,8 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.v2.runAndroidComposeUiTest
 import androidx.compose.ui.text.AnnotatedString
+import com.bumble.appyx.navmodel.backstack.BackStack
+import com.bumble.appyx.navmodel.backstack.operation.push
 import com.google.common.truth.Truth.assertThat
 import io.element.android.appconfig.LeveragersConfig
 import io.element.android.emojibasebindings.Emoji
@@ -40,6 +42,7 @@ import io.element.android.features.messages.impl.actionlist.anActionListState
 import io.element.android.features.messages.impl.actionlist.model.TimelineItemAction
 import io.element.android.features.messages.impl.crypto.sendfailure.VerifiedUserSendFailure
 import io.element.android.features.messages.impl.crypto.sendfailure.resolve.aChangedIdentitySendFailure
+import io.element.android.features.messages.impl.leveragers.ConversationCover
 import io.element.android.features.messages.impl.messagecomposer.ComposerEmojiPicker
 import io.element.android.features.messages.impl.messagecomposer.aMessageComposerState
 import io.element.android.features.messages.impl.pinned.banner.PinnedMessagesBannerItem
@@ -63,6 +66,9 @@ import io.element.android.features.messages.impl.timeline.model.TimelineItem
 import io.element.android.features.messages.impl.timeline.model.event.aTimelineItemTextContent
 import io.element.android.features.messages.impl.timeline.sendfailure.SendFailureDialogState
 import io.element.android.features.roomcall.api.aStandByCallState
+import io.element.android.libraries.architecture.overlay.Overlay
+import io.element.android.libraries.architecture.overlay.operation.hide
+import io.element.android.libraries.architecture.overlay.operation.show
 import io.element.android.libraries.designsystem.leveragers.LocalSidePanel
 import io.element.android.libraries.designsystem.leveragers.SidePanel
 import io.element.android.libraries.emoji.impl.picker.DefaultEmojiPickerRenderer
@@ -76,6 +82,7 @@ import io.element.android.libraries.matrix.api.timeline.item.event.getAvatarUrl
 import io.element.android.libraries.matrix.api.timeline.item.event.getDisplayName
 import io.element.android.libraries.matrix.api.user.MatrixUser
 import io.element.android.libraries.matrix.test.AN_EVENT_ID
+import io.element.android.libraries.matrix.test.A_THREAD_ID
 import io.element.android.libraries.matrix.test.leveragers.aMainAgent
 import io.element.android.libraries.matrix.test.leveragers.anAgent
 import io.element.android.libraries.testtags.TestTags
@@ -344,6 +351,40 @@ class MessagesViewTest : RobolectricTest() {
         sidePanel.close()
         waitForIdle()
         eventsRecorder.assertSingle(TimelineEvent.OnScrollFinished(firstIndex = 0, isSeen = true))
+    }
+
+    @Test
+    fun `nothing is seen under a full screen media, until it closes`() = runAndroidComposeUiTest {
+        val eventsRecorder = EventsRecorder<TimelineEvent>()
+        val hidden = mutableListOf<Boolean>()
+        val overlay = Overlay<MessagesFlowNode.NavTarget>(savedStateMap = null)
+        val backstack = BackStack<MessagesFlowNode.NavTarget>(MessagesFlowNode.NavTarget.Messages(null), savedStateMap = null)
+        setMessagesView(
+            state = aMessagesState(
+                timelineState = aTimelineState(timelineItems = persistentListOf(aTimelineItemEvent()), eventSink = eventsRecorder),
+            ),
+            cover = { content -> ConversationCover(overlay, backstack, onHiddenChange = { hidden.add(it) }, content) },
+        )
+        waitForIdle()
+        eventsRecorder.assertSingle(TimelineEvent.OnScrollFinished(firstIndex = 0, isSeen = true))
+        eventsRecorder.clear()
+
+        overlay.show(MessagesFlowNode.NavTarget.AvatarPreview("name", "url"))
+        waitForIdle()
+        eventsRecorder.assertSingle(TimelineEvent.OnScrollFinished(firstIndex = 0, isSeen = false))
+        eventsRecorder.clear()
+
+        overlay.hide()
+        waitForIdle()
+        eventsRecorder.assertSingle(TimelineEvent.OnScrollFinished(firstIndex = 0, isSeen = true))
+        assertThat(hidden).containsExactly(false, true, false).inOrder()
+
+        // Another screen of the room, then a thread
+        backstack.push(MessagesFlowNode.NavTarget.PinnedMessagesList)
+        waitForIdle()
+        backstack.push(MessagesFlowNode.NavTarget.Thread(A_THREAD_ID, null))
+        waitForIdle()
+        assertThat(hidden.drop(3)).containsExactly(true, false).inOrder()
     }
 
     @Test
@@ -873,42 +914,45 @@ private fun AndroidComposeUiTest<ComponentActivity>.setMessagesView(
     onThreadsListClicked: () -> Unit = EnsureNeverCalled(),
     knockRequestsBannerView: @Composable () -> Unit = {},
     sidePanel: SidePanel? = null,
+    cover: @Composable (@Composable () -> Unit) -> Unit = { it() },
 ) {
     val emojiPickerRenderer = DefaultEmojiPickerRenderer()
     setSafeContent {
         // Cannot use the RichTextEditor, so simulate a LocalInspectionMode
         CompositionLocalProvider(LocalInspectionMode provides true, LocalSidePanel provides sidePanel) {
-            MessagesView(
-                state = state,
-                onBackClick = onBackClick,
-                onRoomDetailsClick = onRoomDetailsClick,
-                onEventContentClick = onEventClick,
-                onGalleryEventItemClick = onGalleryEventItemClick,
-                onUserDataClick = onUserDataClick,
-                onLinkClick = onLinkClick,
-                onSendLocationClick = onSendLocationClick,
-                onCreatePollClick = onCreatePollClick,
-                onJoinCallClick = onJoinCallClick,
-                onViewAllPinnedMessagesClick = onViewAllPinnedMessagesClick,
-                knockRequestsBannerView = knockRequestsBannerView,
-                customReactionBottomSheet = {
-                    CustomReactionBottomSheet(
-                        state = state.customReactionState,
-                        onSelectEmoji = { uniqueId, emoji ->
-                            state.eventSink(MessagesEvent.ToggleReaction(emoji.unicode, uniqueId))
-                        },
-                        emojiPickerRenderer = emojiPickerRenderer,
-                    )
-                },
-                composerEmojiPicker = { height ->
-                    ComposerEmojiPicker(
-                        state = state.composerState,
-                        emojiPickerRenderer = emojiPickerRenderer,
-                        height = height,
-                    )
-                },
-                onThreadsListClick = onThreadsListClicked,
-            )
+            cover {
+                MessagesView(
+                    state = state,
+                    onBackClick = onBackClick,
+                    onRoomDetailsClick = onRoomDetailsClick,
+                    onEventContentClick = onEventClick,
+                    onGalleryEventItemClick = onGalleryEventItemClick,
+                    onUserDataClick = onUserDataClick,
+                    onLinkClick = onLinkClick,
+                    onSendLocationClick = onSendLocationClick,
+                    onCreatePollClick = onCreatePollClick,
+                    onJoinCallClick = onJoinCallClick,
+                    onViewAllPinnedMessagesClick = onViewAllPinnedMessagesClick,
+                    knockRequestsBannerView = knockRequestsBannerView,
+                    customReactionBottomSheet = {
+                        CustomReactionBottomSheet(
+                            state = state.customReactionState,
+                            onSelectEmoji = { uniqueId, emoji ->
+                                state.eventSink(MessagesEvent.ToggleReaction(emoji.unicode, uniqueId))
+                            },
+                            emojiPickerRenderer = emojiPickerRenderer,
+                        )
+                    },
+                    composerEmojiPicker = { height ->
+                        ComposerEmojiPicker(
+                            state = state.composerState,
+                            emojiPickerRenderer = emojiPickerRenderer,
+                            height = height,
+                        )
+                    },
+                    onThreadsListClick = onThreadsListClicked,
+                )
+            }
         }
     }
 }

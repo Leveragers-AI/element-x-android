@@ -37,6 +37,7 @@ import io.element.android.services.appnavstate.api.NavigationState
 import io.element.android.services.appnavstate.api.currentRoomId
 import io.element.android.services.appnavstate.api.currentSessionId
 import io.element.android.services.appnavstate.api.currentThreadId
+import io.element.android.services.appnavstate.api.isConversationHidden
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -80,6 +81,8 @@ class DefaultNotificationDrawerManager(
     }
 
     private fun onAppNavigationStateChange(navigationState: NavigationState) {
+        // Leveragers: what arrived meanwhile hasn't been seen.
+        if (navigationState.isConversationHidden()) return
         when (navigationState) {
             NavigationState.Root -> {}
             is NavigationState.Session -> {
@@ -264,7 +267,7 @@ class DefaultNotificationDrawerManager(
  * Used to check if a notifiableEvent should be ignored based on the current application navigation state.
  */
 private fun AppNavigationState.shouldIgnoreEvent(event: NotifiableEvent): Boolean {
-    if (!isInForeground) return false
+    if (!isInForeground || navigationState.isConversationHidden()) return false
     return navigationState.currentSessionId() == event.sessionId &&
         when (event) {
             is NotifiableRingingCallEvent -> {
