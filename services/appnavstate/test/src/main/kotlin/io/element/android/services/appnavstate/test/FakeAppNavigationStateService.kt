@@ -22,6 +22,7 @@ class FakeAppNavigationStateService(
         navigationState = NavigationState.Root,
         isInForeground = true,
     ),
+    private val onConversationHiddenResult: (Boolean) -> Unit = {},
 ) : AppNavigationStateService {
     private val _appNavigationState: MutableStateFlow<AppNavigationState> = MutableStateFlow(initialAppNavigationState)
     override val appNavigationState = _appNavigationState.asStateFlow()
@@ -35,6 +36,7 @@ class FakeAppNavigationStateService(
 
     override fun onNavigateToRoom(owner: String, roomId: RoomId) = Unit
     override fun onLeavingRoom(owner: String) = Unit
+    override fun onConversationHidden(owner: String, isHidden: Boolean) = onConversationHiddenResult(isHidden)
 
     override fun onNavigateToThread(owner: String, threadId: ThreadId) = Unit
     override fun onLeavingThread(owner: String) = Unit

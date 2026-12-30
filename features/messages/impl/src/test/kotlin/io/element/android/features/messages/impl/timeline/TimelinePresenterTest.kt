@@ -264,6 +264,10 @@ class TimelinePresenterTest {
         )
         presenter.test {
             val initialState = awaitFirstItem()
+            // Leveragers: while something covers the conversation, nothing is read
+            initialState.eventSink.invoke(TimelineEvent.OnScrollFinished(0, isSeen = false))
+            runCurrent()
+            assert(markAsReadResult).isNeverCalled()
             initialState.eventSink.invoke(TimelineEvent.OnScrollFinished(0))
             runCurrent()
             assert(markAsReadResult)
