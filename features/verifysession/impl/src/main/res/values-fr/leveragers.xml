@@ -18,5 +18,7 @@
     <string name="screen_session_verification_leveragers_compare_title">"Les symboles sont-ils les mêmes ?"</string>
     <string name="screen_session_verification_leveragers_compare_subtitle">"Comparez avec ceux affichés sur votre autre appareil, dans le même ordre."</string>
     <string name="screen_session_verification_leveragers_match">"Oui, ce sont les mêmes"</string>
+    <string name="screen_session_verification_leveragers_late_title">"Gardez Agents ouvert sur votre autre appareil"</string>
+    <string name="screen_session_verification_leveragers_late_subtitle">"Déverrouillez-le s'il s'est mis en veille, puis confirmez-y ces mêmes symboles."</string>
     <string name="screen_session_verification_leveragers_no_match">"Non, ils sont différents"</string>
 </resources>

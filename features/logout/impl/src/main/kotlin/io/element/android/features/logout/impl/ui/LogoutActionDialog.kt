@@ -34,14 +34,14 @@ fun LogoutActionDialog(
             )
         is AsyncAction.Loading -> {
             if (showProgressDialog) {
-                ProgressDialog(text = stringResource(id = R.string.screen_signout_in_progress_dialog_content))
+                ProgressDialog(text = stringResource(id = R.string.screen_signout_leveragers_in_progress))
             }
         }
         is AsyncAction.Failure ->
             RetryDialog(
                 title = stringResource(id = CommonStrings.dialog_title_error),
                 content = stringResource(id = CommonStrings.error_unknown),
-                retryText = stringResource(id = CommonStrings.action_signout_anyway),
+                retryText = stringResource(id = R.string.screen_signout_leveragers_submit_anyway),
                 onRetry = onForceLogoutClick,
                 onDismiss = onDismissDialog,
             )

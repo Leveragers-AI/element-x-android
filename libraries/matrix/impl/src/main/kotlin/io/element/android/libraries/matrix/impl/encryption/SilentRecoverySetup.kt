@@ -17,6 +17,7 @@ import io.element.android.libraries.di.SessionScope
 import io.element.android.libraries.di.annotations.SessionCoroutineScope
 import io.element.android.libraries.matrix.api.MatrixClient
 import io.element.android.libraries.matrix.api.encryption.BackupState
+import io.element.android.libraries.matrix.api.encryption.BackupUploadState
 import io.element.android.libraries.matrix.api.encryption.EncryptionService
 import io.element.android.libraries.matrix.api.encryption.LeveragersRecoverySetup
 import io.element.android.libraries.matrix.api.encryption.RecoveryState
@@ -30,6 +31,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
@@ -71,6 +73,8 @@ class SilentRecoverySetup(
     private val hasDevicesToVerifyAgainst: suspend () -> Result<Boolean>,
     /** Sends the copy of a key that an earlier start couldn't send. */
     private val resumeKeyCopy: () -> Unit,
+    /** Sends at once the key copies still waiting, and returns when none is left to send. */
+    private val flushKeyCopies: suspend () -> Unit,
     private val isInForeground: Flow<Boolean>,
     private val sessionCoroutineScope: CoroutineScope,
     private val backupWaitMillis: Long = BACKUP_WAIT_MILLIS,
@@ -114,6 +118,31 @@ class SilentRecoverySetup(
         }
     }
 
+    override suspend fun finishBeforeSignOut() {
+        if (!isEnabled) return
+        val isFinished = withTimeoutOrNull(SIGN_OUT_WAIT_MILLIS) {
+            flushKeyCopies()
+            // In the session's scope: a key being created when the time is up is not abandoned half way by this wait.
+            sessionCoroutineScope.launch { setUpBeforeSignOut() }.join()
+            flushKeyCopies()
+            if (encryptionService.backupStateStateFlow.value == BackupState.ENABLED) {
+                encryptionService.waitForBackupUploadSteadyState().firstOrNull {
+                    it == BackupUploadState.Done || it == BackupUploadState.Error || it is BackupUploadState.SteadyException
+                }
+            }
+            true
+        }
+        if (isFinished == null) Timber.tag(SETUP_LOG_TAG).w("Signing out before the setup is finished")
+    }
+
+    private suspend fun setUpBeforeSignOut() {
+        if (sessionVerificationService.sessionVerifiedStatus.value != SessionVerifiedStatus.Verified) return
+        val hold = BannerHold().apply { take() }
+        releasing(hold) {
+            if (canSetUp()) setUpIfUnfinished()
+        }
+    }
+
     private suspend fun releasing(hold: BannerHold, block: suspend () -> Unit) {
         try {
             block()
@@ -134,16 +163,23 @@ class SilentRecoverySetup(
             .first { it == SessionVerifiedStatus.Verified }
         hold.take()
 
-        if (knownRecoveryState() != RecoveryState.DISABLED) return
-        if (!isIdentityCreatedHere()) {
-            Timber.tag(SETUP_LOG_TAG).w("No recovery, and the account has other devices: left alone")
-            return
-        }
+        if (!canSetUp()) return
         // The SDK creates the key backup right after the identity: let it finish, so that recovery uses that backup
         // instead of creating a second one.
         withTimeoutOrNull(backupWaitMillis) {
             encryptionService.backupStateStateFlow.first { it == BackupState.ENABLED }
         }
+        setUpIfUnfinished()
+    }
+
+    private suspend fun canSetUp(): Boolean {
+        if (knownRecoveryState() != RecoveryState.DISABLED) return false
+        val isCreatedHere = isIdentityCreatedHere()
+        if (!isCreatedHere) Timber.tag(SETUP_LOG_TAG).w("No recovery, and the account has other devices: left alone")
+        return isCreatedHere
+    }
+
+    private suspend fun setUpIfUnfinished() {
         setUpMutex.withLock {
             if (!server.isWithoutRecoveryByAccident()) {
                 Timber.tag(SETUP_LOG_TAG).i("Recovery has a key, or was turned off: nothing to set up")
@@ -210,6 +246,9 @@ class SilentRecoverySetup(
     companion object {
         /** How long to wait for the key backup the SDK creates with a new identity. */
         const val BACKUP_WAIT_MILLIS = 60_000L
+
+        /** The longest a sign-out waits for [finishBeforeSignOut]. */
+        const val SIGN_OUT_WAIT_MILLIS = 5_000L
     }
 }
 
@@ -255,6 +294,7 @@ private fun aSilentRecoverySetup(
     identityOrigin = FileIdentityOrigin(File(matrixClient.sessionPaths.fileDirectory, "leveragers_identity_created_here")),
     hasDevicesToVerifyAgainst = { encryptionService.hasDevicesToVerifyAgainst() },
     resumeKeyCopy = encryptionService.recoveryKeyEscrow::resume,
+    flushKeyCopies = encryptionService.recoveryKeyEscrow::flush,
     isInForeground = processLifecycleOwner.lifecycle.currentStateFlow.map { it.isAtLeast(Lifecycle.State.STARTED) },
     sessionCoroutineScope = sessionCoroutineScope,
 )

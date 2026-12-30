@@ -40,6 +40,7 @@ import com.bumble.appyx.navmodel.backstack.operation.singleTop
 import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedInject
 import io.element.android.annotations.ContributesNode
+import io.element.android.appconfig.LeveragersConfig
 import io.element.android.appnav.loggedin.LoggedInNode
 import io.element.android.appnav.loggedin.MediaPreviewConfigMigration
 import io.element.android.appnav.loggedin.SendQueues
@@ -479,7 +480,7 @@ class LoggedInFlowNode(
                     }
 
                     override fun navigateToSecureBackup() {
-                        backstack.push(NavTarget.SecureBackup())
+                        if (LeveragersConfig.MENTIONS_RECOVERY_KEY) backstack.push(NavTarget.SecureBackup())
                     }
 
                     override fun navigateToRoomNotificationSettings(roomId: RoomId) {

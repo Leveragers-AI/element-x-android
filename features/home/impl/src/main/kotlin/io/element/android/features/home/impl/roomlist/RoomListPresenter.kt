@@ -86,6 +86,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.launch
+import timber.log.Timber
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
@@ -251,6 +252,10 @@ class RoomListPresenter(
         val currentSecurityBannerDismissed by rememberUpdatedState(securityBannerDismissed)
         val recoveryState by encryptionService.recoveryStateStateFlow.collectAsState()
         val holdsBackRecoveryBanner by leveragersRecoverySetup.holdsBackRecoveryBanner.collectAsState()
+        LaunchedEffect(recoveryState) {
+            // Leveragers: the person is not told, only the log is (LeveragersConfig.MENTIONS_RECOVERY_KEY).
+            if (recoveryState == RecoveryState.INCOMPLETE) Timber.w("Recovery incomplete: some of the account's keys are missing on this device")
+        }
         return remember {
             derivedStateOf {
                 calculateBannerState(
@@ -267,7 +272,7 @@ class RoomListPresenter(
         recoveryState: RecoveryState,
         holdsBackRecoveryBanner: Boolean,
     ): SecurityBannerState {
-        if (securityBannerDismissed) {
+        if (securityBannerDismissed || !LeveragersConfig.MENTIONS_RECOVERY_KEY) {
             return SecurityBannerState.None
         }
 

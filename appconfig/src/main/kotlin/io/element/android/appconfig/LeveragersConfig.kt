@@ -275,6 +275,14 @@ object LeveragersConfig {
     const val OFFERS_IDENTITY_RESET = false
 
     /**
+     * Whether the app tells people about their recovery key and the backup of their keys once signed in: the banners of the
+     * home screen, "Encryption" in the settings with its badge and the dot on the avatar, and the questions before signing
+     * out. False: nobody ever received that key, the app sets everything up without asking (SilentRecoverySetup.kt) and
+     * finishes it before signing out. Signing in with a recovery key is not concerned.
+     */
+    const val MENTIONS_RECOVERY_KEY = false
+
+    /**
      * Whether the confirmation of a new device looks like on Element Web, as in the iOS app
      * (`LeveragersTheme.hasBrandedIdentityConfirmation`): the brand on top and one centred column for the choice, the
      * confirmation with another device (the request is sent at once, "Send the request again" after 45 s without an

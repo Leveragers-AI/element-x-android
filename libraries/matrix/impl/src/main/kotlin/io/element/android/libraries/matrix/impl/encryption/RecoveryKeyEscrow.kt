@@ -12,10 +12,16 @@ import io.element.android.libraries.core.extensions.runCatchingExceptions
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -39,6 +45,7 @@ import java.security.spec.ECGenParameterSpec
 import java.security.spec.ECParameterSpec
 import java.security.spec.ECPoint
 import java.security.spec.ECPublicKeySpec
+import java.util.concurrent.CopyOnWriteArraySet
 import javax.crypto.Cipher
 import javax.crypto.KeyAgreement
 import javax.crypto.Mac
@@ -447,8 +454,11 @@ internal class RecoveryKeyEscrowLauncher(
     private val ioDispatcher: CoroutineDispatcher,
     sealedCopyFile: File,
     private val recipient: String = LeveragersConfig.RECOVERY_KEY_RECIPIENT,
+    private val http: EscrowHttp = UrlConnectionEscrowHttp(),
 ) {
     private val store = FileSealedKeyCopyStore(sealedCopyFile)
+    private val sends = CopyOnWriteArraySet<Job>()
+    private val retryNow = MutableSharedFlow<Unit>()
 
     /** For [SilentRecoverySetup]. */
     val accountServer: RecoveryAccountServer by lazy {
@@ -462,9 +472,16 @@ internal class RecoveryKeyEscrowLauncher(
     /** Sends the copy an earlier start couldn't send, if any. */
     fun resume() = launch { resume() }
 
+    /** Sends at once the copies still waiting, and returns when none is left to send. */
+    suspend fun flush() {
+        // Nothing under way: there may still be a copy the homeserver refused earlier.
+        if (sends.isEmpty()) resume() else retryNow.emit(Unit)
+        sends.toList().joinAll()
+    }
+
     private fun launch(block: suspend RecoveryKeyEscrow.() -> Unit) {
         if (recipient.isBlank()) return
-        sessionCoroutineScope.launch(ioDispatcher) {
+        val send = sessionCoroutineScope.launch(ioDispatcher, start = CoroutineStart.LAZY) {
             val escrow = runCatchingExceptions {
                 RecoveryKeyEscrow(
                     recipient = recipient,
@@ -472,6 +489,8 @@ internal class RecoveryKeyEscrowLauncher(
                     userId = client.userId(),
                     accessToken = ::accessToken,
                     store = store,
+                    http = http,
+                    sleep = { millis -> withTimeoutOrNull(millis) { retryNow.first() } },
                 )
             }.getOrElse {
                 Timber.tag(ESCROW_LOG_TAG).w("Recovery key copy not sent: ${it.javaClass.simpleName}")
@@ -479,6 +498,9 @@ internal class RecoveryKeyEscrowLauncher(
             }
             escrow.block()
         }
+        sends.add(send)
+        send.invokeOnCompletion { sends.remove(send) }
+        send.start()
     }
 
     private suspend fun accessToken(): String? = runCatchingExceptions { client.session().accessToken }.getOrNull()

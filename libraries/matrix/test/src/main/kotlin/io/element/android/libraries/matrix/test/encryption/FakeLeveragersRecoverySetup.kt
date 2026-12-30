@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 
 class FakeLeveragersRecoverySetup(
     override val holdsBackRecoveryBanner: MutableStateFlow<Boolean> = MutableStateFlow(false),
+    private val finishBeforeSignOutLambda: suspend () -> Unit = {},
 ) : LeveragersRecoverySetup {
     var sessionStartedCount = 0
         private set
@@ -25,4 +26,6 @@ class FakeLeveragersRecoverySetup(
     override fun onIdentityReset() {
         identityResetCount++
     }
+
+    override suspend fun finishBeforeSignOut() = finishBeforeSignOutLambda()
 }

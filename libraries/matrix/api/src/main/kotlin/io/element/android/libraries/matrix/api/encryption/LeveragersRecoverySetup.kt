@@ -24,4 +24,10 @@ interface LeveragersRecoverySetup {
 
     /** To call when "Reset identity" has completed. */
     fun onIdentityReset()
+
+    /**
+     * To call before the user signs out: finishes the setup, sends the key copies still waiting and lets the message keys
+     * reach the backup. Returns after 5 seconds at most, whatever the outcome.
+     */
+    suspend fun finishBeforeSignOut()
 }

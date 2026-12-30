@@ -11,14 +11,19 @@ package io.element.android.libraries.matrix.impl.encryption
 
 import com.google.common.truth.Truth.assertThat
 import io.element.android.libraries.matrix.api.encryption.BackupState
+import io.element.android.libraries.matrix.api.encryption.BackupUploadState
 import io.element.android.libraries.matrix.api.encryption.RecoveryState
 import io.element.android.libraries.matrix.api.verification.SessionVerifiedStatus
 import io.element.android.libraries.matrix.test.encryption.FakeEncryptionService
 import io.element.android.libraries.matrix.test.verification.FakeSessionVerificationService
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
@@ -41,6 +46,7 @@ class SilentRecoverySetupTest {
     private val isInForeground = MutableStateFlow(true)
     private var hasDevices: Result<Boolean> = Result.success(false)
     private var resumedCopies = 0
+    private var flushKeyCopies: suspend () -> Unit = {}
 
     @Test
     fun `a new account gets its recovery once it is verified and its backup is made`() = runTest {
@@ -280,6 +286,56 @@ class SilentRecoverySetupTest {
         encryptionService.emitRecoveryState(RecoveryState.DISABLED)
     }
 
+    @Test
+    fun `signing out finishes the setup, then waits for the copy of the key and for the backup`() = runTest {
+        val steps = mutableListOf<String>()
+        flushKeyCopies = { steps += "copies, key created: ${server.hasKey}" }
+        encryptionService.givenWaitForBackupUploadSteadyStateFlow(
+            flow {
+                emit(BackupUploadState.Waiting)
+                delay(1_000)
+                steps += "message keys"
+                emit(BackupUploadState.Done)
+            }
+        )
+        givenUnfinishedSetup()
+
+        aSilentRecoverySetup().finishBeforeSignOut()
+
+        assertThat(enableRecoveryCalls).isEqualTo(1)
+        assertThat(steps).containsExactly("copies, key created: false", "copies, key created: true", "message keys").inOrder()
+        assertThat(currentTime).isLessThan(SilentRecoverySetup.SIGN_OUT_WAIT_MILLIS)
+    }
+
+    @Test
+    fun `signing out never waits more than 5 seconds`() = runTest {
+        givenUnfinishedSetup()
+        flushKeyCopies = { awaitCancellation() }
+        aSilentRecoverySetup().finishBeforeSignOut()
+        assertThat(currentTime).isEqualTo(5_000)
+
+        // Nor when the state of the recovery never comes.
+        flushKeyCopies = {}
+        encryptionService.emitRecoveryState(RecoveryState.UNKNOWN)
+        aSilentRecoverySetup().finishBeforeSignOut()
+        assertThat(currentTime).isEqualTo(10_000)
+        assertThat(enableRecoveryCalls).isEqualTo(0)
+    }
+
+    @Test
+    fun `signing out before the device is confirmed, or with a refusal, does not wait`() = runTest {
+        givenUnfinishedSetup()
+        verificationService.emitVerifiedStatus(SessionVerifiedStatus.NotVerified)
+        aSilentRecoverySetup().finishBeforeSignOut()
+        assertThat(enableRecoveryCalls).isEqualTo(0)
+
+        verificationService.emitVerifiedStatus(SessionVerifiedStatus.Verified)
+        refusal = IllegalStateException("refused")
+        aSilentRecoverySetup().finishBeforeSignOut()
+        assertThat(enableRecoveryCalls).isEqualTo(1)
+        assertThat(currentTime).isLessThan(100)
+    }
+
     private fun TestScope.settle() {
         advanceTimeBy(10)
         runCurrent()
@@ -299,6 +355,7 @@ class SilentRecoverySetupTest {
         identityOrigin = identityOrigin,
         hasDevicesToVerifyAgainst = { hasDevices },
         resumeKeyCopy = { resumedCopies++ },
+        flushKeyCopies = { flushKeyCopies() },
         isInForeground = isInForeground,
         sessionCoroutineScope = backgroundScope,
     )

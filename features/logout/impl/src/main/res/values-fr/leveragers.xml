@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Leveragers: texts of the sign-out (see LEVERAGERS.md).
+  -->
+<resources>
+    <string name="screen_signout_leveragers_question">"Se déconnecter de cet appareil ?"</string>
+    <string name="screen_signout_leveragers_submit">"Se déconnecter"</string>
+    <string name="screen_signout_leveragers_submit_anyway">"Se déconnecter quand même"</string>
+    <string name="screen_signout_leveragers_in_progress">"Déconnexion…"</string>
+</resources>
