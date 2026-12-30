@@ -89,6 +89,8 @@ import io.element.android.libraries.sessionstorage.test.aSessionData
 import io.element.android.services.analytics.api.AnalyticsService
 import io.element.android.services.analytics.test.FakeAnalyticsService
 import io.element.android.services.analytics.test.watchers.FakeAnalyticsColdStartWatcher
+import io.element.android.services.toolbox.api.systemclock.SystemClock
+import io.element.android.services.toolbox.test.systemclock.FakeSystemClock
 import io.element.android.tests.testutils.EventsRecorder
 import io.element.android.tests.testutils.WarmUpRule
 import io.element.android.tests.testutils.consumeItemsUntilPredicate
@@ -330,6 +332,39 @@ class RoomListPresenterTest {
             assertThat(loads[1].first).containsExactly(A_ROOM_ID, A_ROOM_ID_2)
             assertThat(loads[1].second).isEqualTo(firstSections)
             assertThat(loads[1].third).isTrue()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `present - Leveragers - showing the home screen reads every section again, once a minute at most`() = runTest {
+        val loads = mutableListOf<Boolean>()
+        val clock = FakeSystemClock()
+        val roomList = FakeDynamicRoomList()
+        val presenter = createRoomListPresenter(
+            client = FakeMatrixClient(roomListService = FakeRoomListService(createRoomListLambda = { roomList })),
+            webRoomListSectionsLoader = FakeWebRoomListSectionsLoader(
+                loadResult = { _, _, newRoomsOnly ->
+                    loads.add(newRoomsOnly)
+                    WebRoomListSections.EMPTY
+                }
+            ),
+            systemClock = clock,
+        )
+        presenter.test {
+            roomList.loadingState.emit(RoomList.LoadingState.Loaded(1))
+            roomList.summaries.emit(listOf(aRoomSummary(roomId = A_ROOM_ID)))
+            advanceTimeBy(2.seconds)
+            val state = expectMostRecentItem()
+            assertThat(loads).containsExactly(false)
+            clock.epochMillisResult += 59_000
+            state.eventSink(RoomListEvent.HomeShown)
+            advanceTimeBy(2.seconds)
+            assertThat(loads).containsExactly(false)
+            clock.epochMillisResult += 2_000
+            state.eventSink(RoomListEvent.HomeShown)
+            advanceTimeBy(2.seconds)
+            assertThat(loads).containsExactly(false, false)
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -893,6 +928,7 @@ class RoomListPresenterTest {
         sessionStore: SessionStore = InMemorySessionStore(),
         webRoomListSectionsLoader: WebRoomListSectionsLoader = FakeWebRoomListSectionsLoader(),
         collapsedRoomListSectionsStore: CollapsedRoomListSectionsStore = FakeCollapsedRoomListSectionsStore(),
+        systemClock: SystemClock = FakeSystemClock(),
         leveragersRecoverySetup: LeveragersRecoverySetup = FakeLeveragersRecoverySetup(),
         workingAgentsService: WorkingAgentsService = FakeWorkingAgentsService(),
     ) = RoomListPresenter(
@@ -930,6 +966,7 @@ class RoomListPresenterTest {
         sessionStore = sessionStore,
         webRoomListSectionsLoader = webRoomListSectionsLoader,
         collapsedRoomListSectionsStore = collapsedRoomListSectionsStore,
+        systemClock = systemClock,
         leveragersRecoverySetup = leveragersRecoverySetup,
         workingAgentsService = workingAgentsService,
     )

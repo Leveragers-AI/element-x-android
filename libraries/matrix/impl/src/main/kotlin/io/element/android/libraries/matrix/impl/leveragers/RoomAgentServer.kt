@@ -13,6 +13,7 @@ import dev.zacsweers.metro.ContributesBinding
 import io.element.android.libraries.core.coroutine.CoroutineDispatchers
 import io.element.android.libraries.di.SessionScope
 import io.element.android.libraries.matrix.api.MatrixClient
+import io.element.android.libraries.matrix.api.core.EventId
 import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.sessionstorage.api.SessionStore
 import kotlinx.coroutines.withContext
@@ -24,6 +25,9 @@ import java.net.URL
 interface RoomAgentServer {
     /** A state event with its sender and date, `null` if there is none. Throws an [IOException] when it can't be read. */
     suspend fun getStateEvent(roomId: RoomId, type: String, stateKey: String): String?
+
+    /** An event of a room, encrypted if it is. Throws an [IOException] when it can't be read. */
+    suspend fun getEvent(roomId: RoomId, eventId: EventId): String
 
     /** The members of a room with their pictures. Throws an [IOException] when they can't be read. */
     suspend fun getJoinedMembers(roomId: RoomId): String
@@ -49,6 +53,9 @@ class DefaultRoomAgentServer(
         val response = request("GET", statePath(roomId, type, stateKey) + "?format=event")
         return if (response.status == HttpURLConnection.HTTP_NOT_FOUND) null else response.bodyOrThrow()
     }
+
+    override suspend fun getEvent(roomId: RoomId, eventId: EventId): String =
+        request("GET", "rooms/${Uri.encode(roomId.value)}/event/${Uri.encode(eventId.value)}").bodyOrThrow()
 
     override suspend fun getJoinedMembers(roomId: RoomId): String =
         request("GET", "rooms/${Uri.encode(roomId.value)}/joined_members").bodyOrThrow()

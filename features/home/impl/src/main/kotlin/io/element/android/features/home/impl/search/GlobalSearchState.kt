@@ -30,6 +30,8 @@ data class GlobalSearchState(
     val results: AsyncData<GlobalSearchResults>,
     val history: AsyncData<ImmutableList<SearchHistoryListItem>>,
     val showLearnMoreBottomSheet: Boolean,
+    /** Leveragers: nothing found while the history loads doesn't mean that there is nothing. */
+    val isLoadingHistory: Boolean,
     val eventSink: (GlobalSearchEvent) -> Unit
 )
 

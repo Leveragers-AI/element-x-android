@@ -271,7 +271,8 @@ fun TextComposer(
                     )
                 },
             )
-            !canSendTextMessage ->
+            // Leveragers: the text being written waits behind the voice message.
+            !canSendTextMessage || voiceMessageState !is VoiceMessageState.Idle ->
                 when (voiceMessageState) {
                     VoiceMessageState.Idle -> EndButtonParams(
                         endButtonContentDescriptionResId = CommonStrings.a11y_voice_message_record,
@@ -416,6 +417,9 @@ fun TextComposer(
         val endButtonParams = rememberEndButtonParams()
         StandardLayout(
             composerMode = composerMode,
+            // A copy: the editor changes its text in place, which wouldn't be seen as a change.
+            text = markdown.toString(),
+            canSendTextMessage = canSendTextMessage,
             voiceMessageState = voiceMessageState,
             isRoomEncrypted = state.isRoomEncrypted,
             modifier = layoutModifier,
@@ -467,6 +471,8 @@ private data class EndButtonParams(
 @Composable
 private fun StandardLayout(
     composerMode: MessageComposerMode,
+    text: String,
+    canSendTextMessage: Boolean,
     voiceMessageState: VoiceMessageState,
     isRoomEncrypted: Boolean?,
     textInput: @Composable () -> Unit,
@@ -482,6 +488,16 @@ private fun StandardLayout(
     val isFloating = LeveragersConfig.HAS_FLOATING_COMPOSER
     val buttonSize = if (isFloating) FLOATING_COMPOSER_BUTTON_SIZE else 48.dp
     val buttonVerticalPadding = if (isFloating) 2.dp else 5.dp
+    // Leveragers: the voice message button stays next to the send button, except while editing: recording drops the edit.
+    val showsVoiceMessageButton = isFloating &&
+        canSendTextMessage &&
+        voiceMessageState is VoiceMessageState.Idle &&
+        (composerMode is MessageComposerMode.Normal || composerMode is MessageComposerMode.Reply)
+    val textPlacement = when {
+        !isFloating || voiceMessageState !is VoiceMessageState.Idle || composerMode is MessageComposerMode.Attachment -> TextPlacement.BetweenButtons
+        composerMode is MessageComposerMode.Special -> TextPlacement.AboveButtons
+        else -> TextPlacement.AboveButtonsWhenSeveralLines
+    }
     Column(modifier = modifier) {
         if (isRoomEncrypted == false) {
             Spacer(Modifier.height(16.dp))
@@ -501,7 +517,7 @@ private fun StandardLayout(
         // Leveragers: in the floating capsule, the reply preview (or the editing header) spans its whole width, above
         // the attachment button, the text field and the send button.
         if (isFloating && composerMode is MessageComposerMode.Special) {
-            ComposerModeView(
+            FloatingComposerModeView(
                 composerMode = composerMode,
                 onResetComposerMode = onResetComposerMode,
                 modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp),
@@ -564,8 +580,15 @@ private fun StandardLayout(
             }
             Box(
                 modifier = Modifier
-                    .padding(bottom = if (isFloating) 2.dp else 8.dp, top = if (isFloating) 2.dp else 8.dp)
                     .weight(1f)
+                    .aboveButtons(
+                        text = text,
+                        mode = textPlacement,
+                        startButtonsWidth = if (composerMode is MessageComposerMode.EditCaption) 19.dp else 3.dp + buttonSize,
+                        endButtonsWidth = 10.dp + if (showsVoiceMessageButton) buttonSize * 2 else buttonSize,
+                        buttonsHeight = buttonSize + buttonVerticalPadding * 2,
+                    )
+                    .padding(bottom = if (isFloating) 2.dp else 8.dp, top = if (isFloating) 2.dp else 8.dp)
             ) {
                 val movableVoiceRecording = remember { movableContentOf { voiceRecording() } }
                 if (voiceMessageState is VoiceMessageState.Idle) {
@@ -581,6 +604,25 @@ private fun StandardLayout(
                     }
                 } else {
                     movableVoiceRecording()
+                }
+            }
+            if (showsVoiceMessageButton) {
+                val hapticFeedback = LocalHapticFeedback.current
+                val voiceButtonContentDescription = stringResource(CommonStrings.a11y_voice_message_record)
+                IconButton(
+                    modifier = Modifier
+                        .padding(vertical = buttonVerticalPadding)
+                        .size(buttonSize)
+                        .clearAndSetSemantics {
+                            contentDescription = voiceButtonContentDescription
+                            onClick(null, null)
+                        },
+                    onClick = {
+                        hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onVoiceRecorderEvent(VoiceMessageRecorderEvent.Start)
+                    },
+                ) {
+                    VoiceMessageRecorderButtonIcon(isRecording = false)
                 }
             }
             // To avoid loosing keyboard focus, the IconButton has to be defined here and has to be always enabled.

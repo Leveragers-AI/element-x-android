@@ -158,6 +158,25 @@ class RoomSearchPresenterTest {
     }
 
     @Test
+    fun `present - nothing found while the history loads isn't the end, and searches again from the start`() = runTest {
+        var isLoadingHistory = true
+        val search = FakeMessageSearch()
+        search.emitPaginationState(END_REACHED)
+        val presenter = createPresenter(
+            messageSearchService = FakeMessageSearchService(search),
+            memory = RoomSearchMemory().apply { query = "quote" },
+            isSearchBackfillRunning = { isLoadingHistory },
+        )
+        presenter.test {
+            val pausedState = consumeItemsUntilPredicate { it.status == RoomSearchStatus.Paused }.last()
+            isLoadingHistory = false
+            pausedState.eventSink(RoomSearchEvent.SearchFurther)
+            consumeItemsUntilPredicate { it.status == RoomSearchStatus.Finished }
+            assertThat(search.setQueryCallCount).isEqualTo(2)
+        }
+    }
+
+    @Test
     fun `present - the search is picked up again in the same room`() = runTest {
         val memory = RoomSearchMemory()
         val search = FakeMessageSearch()
@@ -182,6 +201,7 @@ class RoomSearchPresenterTest {
     private fun TestScope.createPresenter(
         messageSearchService: FakeMessageSearchService,
         memory: RoomSearchMemory = RoomSearchMemory(),
+        isSearchBackfillRunning: () -> Boolean = { false },
     ) = RoomSearchPresenter(
         room = FakeJoinedRoom(baseRoom = FakeBaseRoom(roomId = A_ROOM_ID)),
         matrixClient = FakeMatrixClient(
@@ -189,6 +209,7 @@ class RoomSearchPresenterTest {
             messageSearchService = messageSearchService,
             searchBackfillService = FakeSearchBackfillService(
                 startSearchBackfillLambda = { Result.success(FakeSdkPendingTask(closeLambda = {})) },
+                isSearchBackfillRunningLambda = isSearchBackfillRunning,
             ),
         ),
         memory = memory,

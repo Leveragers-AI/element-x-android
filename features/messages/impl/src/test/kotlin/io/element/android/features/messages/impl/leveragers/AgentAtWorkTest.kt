@@ -149,6 +149,61 @@ class AgentAtWorkTest {
     }
 
     @Test
+    fun `an older message of the agent, loaded again, leaves its sentence`() = runTest {
+        stepLines.state.value = aStepLineState(agentId = agentId, line = "Je relis le devis")
+        val agentAtWork = createAgentAtWork()
+        agentAtWork.presenter().test {
+            awaitItem()
+            val last = aMessage(sentMillis = 3000)
+            agentAtWork.onTimelineItems(listOf(last, aMessage(sentMillis = 1000)))
+            // To an old message, with the ones after it as they load, then back to the end.
+            agentAtWork.onTimelineItems(listOf(aMessage(sentMillis = 1000)))
+            agentAtWork.onTimelineItems(listOf(aMessage(sentMillis = 2000), aMessage(sentMillis = 1000)))
+            agentAtWork.onTimelineItems(listOf(aTypingItem()))
+            agentAtWork.onTimelineItems(listOf(last))
+            assertThat(stepLines.answersCount).isEqualTo(0)
+            agentAtWork.onTimelineItems(listOf(aMessage(sentMillis = 4000), last))
+            assertThat(stepLines.answersCount).isEqualTo(1)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `the first message is a new one only when it was just written`() = runTest {
+        stepLines.state.value = aStepLineState(agentId = agentId, line = "Je relis le devis")
+        for ((sentMillis, answersCount) in listOf(NOW - 60_000 to 0, NOW - 1000 to 1)) {
+            val agentAtWork = createAgentAtWork()
+            agentAtWork.presenter().test {
+                awaitItem()
+                // Nothing but this until the messages are loaded.
+                agentAtWork.onTimelineItems(listOf(aTypingItem()))
+                agentAtWork.onTimelineItems(listOf(aMessage(sentMillis = sentMillis)))
+                assertThat(stepLines.answersCount).isEqualTo(answersCount)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+    }
+
+    @Test
+    fun `a phone ahead of the server doesn't hide the answer of the agent`() = runTest {
+        stepLines.state.value = aStepLineState(agentId = agentId, line = "Je relis le devis")
+        val agentAtWork = createAgentAtWork()
+        agentAtWork.presenter().test {
+            awaitItem()
+            val first = aMessage(sentMillis = 1000)
+            val me = UserId("@camille:example.org")
+            agentAtWork.onTimelineItems(listOf(first))
+            // Dated by the phone until it is sent, then by the server.
+            agentAtWork.onTimelineItems(listOf(aMessage(sentMillis = 300_000, senderId = me).copy(eventId = null), first))
+            val question = aMessage(sentMillis = 2000, senderId = me)
+            agentAtWork.onTimelineItems(listOf(question, first))
+            agentAtWork.onTimelineItems(listOf(aMessage(sentMillis = 3000), question, first))
+            assertThat(stepLines.answersCount).isEqualTo(1)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun `the room is followed while it is on screen, and the typing signal is passed on`() = runTest {
         createAgentAtWork().presenter().test {
             awaitItem()

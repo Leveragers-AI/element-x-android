@@ -10,6 +10,7 @@
 package io.element.android.libraries.matrix.impl.leveragers
 
 import com.google.common.truth.Truth.assertThat
+import io.element.android.libraries.matrix.api.core.EventId
 import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.core.UserId
 import io.element.android.libraries.matrix.api.room.CurrentUserMembership
@@ -169,6 +170,8 @@ class DefaultWorkingAgentsServiceTest {
         val server = object : RoomAgentServer {
             override suspend fun getStateEvent(roomId: RoomId, type: String, stateKey: String) =
                 """{"sender":"@camille.main:example.org","content":{"v":1,"users":["$me"],"steps":$isOn}}"""
+
+            override suspend fun getEvent(roomId: RoomId, eventId: EventId): String = error("Not to be read")
 
             override suspend fun getJoinedMembers(roomId: RoomId): String = error("Not to be read")
 

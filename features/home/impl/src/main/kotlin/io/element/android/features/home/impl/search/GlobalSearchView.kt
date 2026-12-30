@@ -67,6 +67,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.unit.dp
@@ -212,10 +213,14 @@ private fun GlobalSearchContent(
                         val query = state.queryState.text.toString()
                         when (state.currentTarget) {
                             GlobalSearchTarget.ROOMS -> emptyRoomsSearchResults(query)
-                            GlobalSearchTarget.MESSAGES -> emptyMessagesSearchResults(
-                                query = query,
-                                onClickLearnMore = onClickLearnMore,
-                            )
+                            GlobalSearchTarget.MESSAGES -> if (state.isLoadingHistory) {
+                                noMessageYet()
+                            } else {
+                                emptyMessagesSearchResults(
+                                    query = query,
+                                    onClickLearnMore = onClickLearnMore,
+                                )
+                            }
                         }
                     }
                     else -> searchResultItems(
@@ -556,6 +561,21 @@ private fun LazyListScope.emptyRoomsSearchResults(query: String) {
             title = stringResource(CommonStrings.common_no_results),
             subTitle = stringResource(R.string.screen_search_no_results_message, query),
             iconStyle = BigIcon.Style.Default(CompoundIcons.Search()),
+        )
+    }
+}
+
+/** Leveragers: the first search comes before the history is there. */
+private fun LazyListScope.noMessageYet() {
+    item {
+        Text(
+            text = stringResource(R.string.leveragers_search_nothing_yet),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(40.dp),
+            textAlign = TextAlign.Center,
+            style = ElementTheme.typography.fontBodyMdRegular,
+            color = ElementTheme.colors.textSecondary,
         )
     }
 }

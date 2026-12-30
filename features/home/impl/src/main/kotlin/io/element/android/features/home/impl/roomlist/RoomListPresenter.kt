@@ -15,6 +15,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -69,6 +70,7 @@ import io.element.android.libraries.sessionstorage.api.SessionStore
 import io.element.android.services.analytics.api.AnalyticsService
 import io.element.android.services.analytics.api.watchers.AnalyticsColdStartWatcher
 import io.element.android.services.analyticsproviders.api.trackers.captureInteraction
+import io.element.android.services.toolbox.api.systemclock.SystemClock
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.ImmutableSet
 import kotlinx.collections.immutable.toImmutableList
@@ -89,7 +91,6 @@ import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
-import kotlin.time.TimeSource
 
 @Inject
 class RoomListPresenter(
@@ -114,8 +115,12 @@ class RoomListPresenter(
     private val collapsedRoomListSectionsStore: CollapsedRoomListSectionsStore,
     private val leveragersRecoverySetup: LeveragersRecoverySetup,
     private val workingAgentsService: WorkingAgentsService,
+    private val systemClock: SystemClock,
 ) : Presenter<RoomListState> {
     private val encryptionService = client.encryptionService
+
+    /** Leveragers: a change made on the web doesn't change the rooms, so the sections are also read when the home screen is shown. */
+    private val timesHomeShown = mutableIntStateOf(0)
 
     @Composable
     override fun present(): RoomListState {
@@ -177,6 +182,7 @@ class RoomListPresenter(
                     announcementService.onAnnouncementDismissed(Announcement.SwipeAvatarToSwitchAccount)
                 }
                 RoomListEvent.ToggleSearchResults -> searchState.eventSink(RoomListSearchEvent.ToggleSearchVisibility)
+                RoomListEvent.HomeShown -> timesHomeShown.intValue++
                 is RoomListEvent.ToggleSection -> coroutineScope.launch {
                     collapsedRoomListSectionsStore.toggle(CollapsedRoomListSectionsStore.collapseKey(homeSpaceId, event.kind))
                 }
@@ -367,24 +373,27 @@ class RoomListPresenter(
         }
         LaunchedEffect(Unit) {
             var lastLoadedRoomIds: Set<RoomId>? = null
-            var lastFullLoadTime: TimeSource.Monotonic.ValueTimeMark? = null
-            snapshotFlow { currentRoomSummaries.dataOrNull() }
+            var lastFullLoadMillis: Long? = null
+            snapshotFlow { currentRoomSummaries.dataOrNull()?.let { it to timesHomeShown.intValue } }
                 .filterNotNull()
-                .map { summaries -> summaries.filter { it.displayType == RoomSummaryDisplayType.ROOM }.map { it.roomId }.toSet() }
+                .map { (summaries, _) -> summaries.filter { it.displayType == RoomSummaryDisplayType.ROOM }.map { it.roomId }.toSet() }
                 .debounce(SECTIONS_RELOAD_DEBOUNCE)
                 .collect { joinedRoomIds ->
-                    val loadsEveryRoom = lastFullLoadTime.let { it == null || it.elapsedNow() > SECTIONS_RELOAD_INTERVAL }
+                    val loadsEveryRoom = lastFullLoadMillis.let {
+                        // Also when the clock of the phone was moved back.
+                        it == null || systemClock.epochMillis() - it !in 0..SECTIONS_RELOAD_INTERVAL.inWholeMilliseconds
+                    }
                     if (loadsEveryRoom || joinedRoomIds != lastLoadedRoomIds) {
                         lastLoadedRoomIds = joinedRoomIds
                         if (loadsEveryRoom) {
-                            lastFullLoadTime = TimeSource.Monotonic.markNow()
+                            lastFullLoadMillis = systemClock.epochMillis()
                         }
                         val loaded = webRoomListSectionsLoader.load(joinedRoomIds, previous = webSections, newRoomsOnly = !loadsEveryRoom)
                         if (loaded != null) {
                             webSections = loaded
                         } else if (loadsEveryRoom) {
                             // Try every room again at the next change.
-                            lastFullLoadTime = null
+                            lastFullLoadMillis = null
                         }
                     }
                 }
