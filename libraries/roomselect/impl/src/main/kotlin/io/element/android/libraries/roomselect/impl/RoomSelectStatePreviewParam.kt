@@ -22,7 +22,9 @@ import io.element.android.libraries.matrix.ui.components.switchaccount.anOtherAc
 import io.element.android.libraries.matrix.ui.model.SelectRoomInfo
 import io.element.android.libraries.roomselect.api.RoomSelectMode
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.ImmutableMap
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toImmutableList
 
 open class RoomSelectStatePreviewParam : PreviewParameterProvider<RoomSelectState> {
@@ -73,6 +75,10 @@ open class RoomSelectStatePreviewParam : PreviewParameterProvider<RoomSelectStat
                 resultState = SearchBarResultState.Results(aRoomSelectRoomList().subList(2, 4).toImmutableList()),
                 suggestions = aRoomSelectRoomList().subList(0, 2).toImmutableList(),
             ),
+            aRoomSelectState(
+                resultState = SearchBarResultState.Results(aRoomSelectRoomList()),
+                arrivingAgents = persistentMapOf(RoomId("!room1:domain") to "Hibiki"),
+            ),
         )
 }
 
@@ -83,6 +89,7 @@ internal fun aRoomSelectState(
     suggestions: ImmutableList<SelectRoomInfo> = persistentListOf(),
     searchQuery: String = "",
     selectedRooms: ImmutableList<SelectRoomInfo> = persistentListOf(),
+    arrivingAgents: ImmutableMap<RoomId, String> = persistentMapOf(),
     selectedAccount: MatrixUser = MatrixUser(UserId("@alice:example.org")),
     hasRoomListError: Boolean = false,
     otherAccounts: ImmutableList<OtherAccount> = persistentListOf(),
@@ -96,6 +103,7 @@ internal fun aRoomSelectState(
     searchQuery = TextFieldState(initialText = searchQuery),
     displayedSearchQuery = searchQuery,
     selectedRooms = selectedRooms,
+    arrivingAgents = arrivingAgents,
     selectedAccount = selectedAccount,
     hasRoomListError = hasRoomListError,
     otherAccounts = otherAccounts,

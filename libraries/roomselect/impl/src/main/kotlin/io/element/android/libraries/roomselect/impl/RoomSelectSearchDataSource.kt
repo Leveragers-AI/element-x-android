@@ -13,6 +13,7 @@ import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
 import io.element.android.libraries.core.coroutine.CoroutineDispatchers
 import io.element.android.libraries.matrix.api.MatrixClient
+import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.room.CurrentUserMembership
 import io.element.android.libraries.matrix.api.room.RoomInfo
 import io.element.android.libraries.matrix.api.room.recent.getRecentlyVisitedRoomInfoFlow
@@ -22,7 +23,9 @@ import io.element.android.libraries.matrix.api.roomlist.updateVisibleRange
 import io.element.android.libraries.matrix.ui.model.SelectRoomInfo
 import io.element.android.libraries.matrix.ui.model.toSelectRoomInfo
 import io.element.android.libraries.roomselect.api.RoomSelectMode
+import io.element.android.libraries.roomselect.impl.leveragers.arrivingAgents
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.ImmutableMap
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineScope
@@ -84,21 +87,19 @@ class RoomSelectSearchDataSource(
     /**
      * The most recently visited rooms. They are only loaded once, and kept for as long as this data source lives.
      */
-    private val loadedSuggestions: Flow<ImmutableList<SelectRoomInfo>> = if (mode is RoomSelectMode.Forward) {
+    private val loadedSuggestions: Flow<List<RoomInfo>> = if (mode is RoomSelectMode.Forward) {
         flow {
             emit(
                 client.getRecentlyVisitedRoomInfoFlow(filterRoomPredicate)
                     .take(MAX_SUGGESTIONS_COUNT)
                     .toList()
-                    .map { it.toSelectRoomInfo() }
-                    .toImmutableList()
             )
         }
             .flowOn(coroutineDispatchers.computation)
-            .stateIn(coroutineScope, SharingStarted.Lazily, persistentListOf())
+            .stateIn(coroutineScope, SharingStarted.Lazily, emptyList())
     } else {
         // Rooms are only suggested when forwarding
-        flowOf(persistentListOf())
+        flowOf(emptyList())
     }
 
     /**
@@ -114,13 +115,21 @@ class RoomSelectSearchDataSource(
             .distinctBy { it.roomId } // This should be removed once we're sure no duplicate Rooms can be received
             .map { roomSummary -> roomSummary.toSelectRoomInfo() }
             .toImmutableList()
-        val suggestedRoomIds = suggestions.mapTo(mutableSetOf()) { it.roomId }
+        val suggestedRoomIds = suggestions.mapTo(mutableSetOf()) { it.id }
         RoomSelectRooms(
-            suggestions = suggestions,
+            suggestions = suggestions.map { it.toSelectRoomInfo() }.toImmutableList(),
             allRooms = allRooms,
             roomsWithoutSuggestions = allRooms.filterNot { it.roomId in suggestedRoomIds }.toImmutableList(),
         )
     }.flowOn(coroutineDispatchers.computation)
+
+    /** Leveragers: the rooms which can't be selected until their agent is there, with its name. */
+    val arrivingAgents: Flow<ImmutableMap<RoomId, String>> = combine(
+        roomList.summaries,
+        loadedSuggestions,
+    ) { roomSummaries, suggestions -> roomSummaries.map { it.info }.filter(filterRoomPredicate) + suggestions }
+        .arrivingAgents(client)
+        .flowOn(coroutineDispatchers.computation)
 
     suspend fun updateVisibleRange(visibleRange: IntRange) {
         roomList.updateVisibleRange(visibleRange)
