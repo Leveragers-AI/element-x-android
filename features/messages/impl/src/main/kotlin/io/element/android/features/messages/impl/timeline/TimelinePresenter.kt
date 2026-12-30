@@ -32,6 +32,7 @@ import io.element.android.features.messages.impl.R
 import io.element.android.features.messages.impl.crypto.sendfailure.resolve.ResolveVerifiedUserSendFailureEvent
 import io.element.android.features.messages.impl.crypto.sendfailure.resolve.ResolveVerifiedUserSendFailureState
 import io.element.android.features.messages.impl.leveragers.AgentAtWork
+import io.element.android.features.messages.impl.leveragers.DisplayedMessages
 import io.element.android.features.messages.impl.leveragers.ReadReceiptLoader
 import io.element.android.features.messages.impl.leveragers.UnreadFromHere
 import io.element.android.features.messages.impl.leveragers.withNewMessagesLineAbove
@@ -138,6 +139,7 @@ class TimelinePresenter(
     private val unreadFromHere: UnreadFromHere,
     private val agentAtWork: AgentAtWork,
     private val editedEventService: EditedEventService,
+    private val displayedMessages: DisplayedMessages,
 ) : Presenter<TimelineState> {
     private val tag = "TimelinePresenter"
 
@@ -257,6 +259,7 @@ class TimelinePresenter(
                         sessionCoroutineScope.launch {
                             // Leveragers: a receipt would clear the unread mark.
                             if (!unreadFromHere.canSendReceipt()) return@launch
+                            if (timelineMode is Timeline.Mode.Live) displayedMessages.onDisplayed(event.firstIndex, timelineItems)
                             val sendPublicReadReceipts = sessionPreferencesStore.isSendPublicReadReceiptsEnabled().first()
                             sendReadReceiptIfNeeded(
                                 firstVisibleIndex = event.firstIndex,

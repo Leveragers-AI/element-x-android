@@ -35,6 +35,7 @@ import io.element.android.features.messages.impl.actionlist.ActionListState
 import io.element.android.features.messages.impl.actionlist.model.TimelineItemAction
 import io.element.android.features.messages.impl.copy.MessageCopy
 import io.element.android.features.messages.impl.crypto.identity.IdentityChangeState
+import io.element.android.features.messages.impl.leveragers.DisplayedMessages
 import io.element.android.features.messages.impl.leveragers.UnreadFromHere
 import io.element.android.features.messages.impl.link.LinkState
 import io.element.android.features.messages.impl.messagecomposer.MessageComposerEvent
@@ -89,6 +90,7 @@ import io.element.android.libraries.di.annotations.SessionCoroutineScope
 import io.element.android.libraries.emoji.api.recentemojis.AddRecentEmoji
 import io.element.android.libraries.featureflag.api.FeatureFlagService
 import io.element.android.libraries.featureflag.api.FeatureFlags
+import io.element.android.libraries.matrix.api.core.EventId
 import io.element.android.libraries.matrix.api.core.toThreadId
 import io.element.android.libraries.matrix.api.encryption.EncryptionService
 import io.element.android.libraries.matrix.api.encryption.identity.IdentityState
@@ -152,6 +154,7 @@ class MessagesPresenter(
     private val liveLocationShareManager: ActiveLiveLocationShareManager,
     @SessionCoroutineScope private val sessionCoroutineScope: CoroutineScope,
     private val unreadFromHere: UnreadFromHere,
+    private val displayedMessages: DisplayedMessages,
 ) : Presenter<MessagesState> {
     @AssistedFactory
     interface Factory {
@@ -324,16 +327,7 @@ class MessagesPresenter(
                 }
                 is MessagesEvent.MarkAsFullyReadAndExit -> if (!markingAsReadAndExiting.getAndSet(true)) {
                     coroutineScope.launch {
-                        // Leveragers: a receipt would clear the unread mark.
-                        val latestEventId = if (unreadFromHere.leave()) {
-                            room.liveTimeline.getLatestEventId().getOrElse {
-                                Timber.w(it, "Failed to get latest event id to mark as fully read")
-                                null
-                            }
-                        } else {
-                            null
-                        }
-                        latestEventId?.let { eventId ->
+                        eventToMarkAsReadOnLeaving()?.let { eventId ->
                             sessionCoroutineScope.launch {
                                 markAsFullyRead(room.roomId, eventId)
                             }
@@ -386,6 +380,9 @@ class MessagesPresenter(
             eventSink = ::handleEvent,
         )
     }
+
+    // Leveragers: a receipt would clear the unread mark, and what was never displayed stays unread.
+    private suspend fun eventToMarkAsReadOnLeaving(): EventId? = if (unreadFromHere.leave()) displayedMessages.eventToMarkAsRead() else null
 
     private fun RoomInfo.sharedHistoryIcon(): SharedHistoryIcon {
         if (isEncrypted == true) {
