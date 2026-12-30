@@ -46,6 +46,7 @@ import org.matrix.rustcomponents.sdk.Encryption
 import org.matrix.rustcomponents.sdk.SecretStorageKey
 import org.matrix.rustcomponents.sdk.UserIdentity
 import timber.log.Timber
+import java.io.File
 import org.matrix.rustcomponents.sdk.BackupUploadState as RustBackupUploadState
 import org.matrix.rustcomponents.sdk.EnableRecoveryProgress as RustEnableRecoveryProgress
 import org.matrix.rustcomponents.sdk.RecoveryException as RustRecoveryException
@@ -56,6 +57,7 @@ class RustEncryptionService(
     syncService: RustSyncService,
     sessionCoroutineScope: CoroutineScope,
     private val dispatchers: CoroutineDispatchers,
+    sessionDirectory: File,
 ) : EncryptionService {
     private val service: Encryption = client.encryption()
     private val sessionId = SessionId(client.session().userId)
@@ -65,7 +67,12 @@ class RustEncryptionService(
     private val steadyStateExceptionMapper = SteadyStateExceptionMapper()
 
     // Leveragers: a sealed copy of each new recovery key goes to the homeserver (RecoveryKeyEscrow.kt).
-    private val recoveryKeyEscrow = RecoveryKeyEscrowLauncher(client, sessionCoroutineScope, dispatchers.io)
+    internal val recoveryKeyEscrow = RecoveryKeyEscrowLauncher(
+        client = client,
+        sessionCoroutineScope = sessionCoroutineScope,
+        ioDispatcher = dispatchers.io,
+        sealedCopyFile = File(sessionDirectory, "leveragers_sealed_recovery_key.json"),
+    )
 
     private val pendingRecoveryKeyLock = Any()
     private var pendingRecoveryKey: SecretStorageKey? = null
@@ -163,6 +170,10 @@ class RustEncryptionService(
             enableRecoveryProgressStateFlow.value = EnableRecoveryProgress.Done(if (passphrase != null) "" else key)
             if (passphrase == null) recoveryKeyEscrow.send(key)
             key
+        }.onFailure {
+            // Leveragers: the SDK may fail right after the key is in place. Its copy is then all that is left of it.
+            val createdKey = (enableRecoveryProgressStateFlow.value as? EnableRecoveryProgress.Done)?.recoveryKey
+            if (passphrase == null && createdKey != null) recoveryKeyEscrow.send(createdKey)
         }.mapFailure {
             it.mapRecoveryException()
         }

@@ -225,6 +225,7 @@ class RustMatrixClient(
         syncService = syncService,
         sessionCoroutineScope = sessionCoroutineScope,
         dispatchers = dispatchers,
+        sessionDirectory = sessionPaths.fileDirectory,
     )
 
     override val roomDirectoryService = RustRoomDirectoryService(

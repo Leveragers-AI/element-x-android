@@ -24,11 +24,11 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.matrix.rustcomponents.sdk.Client
 import timber.log.Timber
+import java.io.File
 import java.io.IOException
 import java.math.BigInteger
 import java.net.HttpURLConnection
 import java.net.URL
-import java.net.URLEncoder
 import java.security.KeyFactory
 import java.security.KeyPair
 import java.security.KeyPairGenerator
@@ -49,7 +49,8 @@ import kotlin.io.encoding.Base64
 // Leveragers: a copy of every recovery key this app creates is sealed on the phone (Java's own crypto: one-time
 // P-256 key pair, ECDH, HKDF-SHA-256, AES-256-GCM) to a public key whose private half only Leveragers holds
 // (LeveragersConfig.RECOVERY_KEY_RECIPIENT), and sent to the homeserver, so that Leveragers can give it back to its
-// owner. Same format (v1) and same route as our Element Web (recoveryKeyEscrow.ts).
+// owner. Same format (v1) and same route as our Element Web (recoveryKeyEscrow.ts). The sealed copy is kept on the phone
+// until it is sent (SealedKeyCopyStore.kt).
 //
 // Never log the recovery key, the sealed copy nor the access token: HTTP statuses only.
 
@@ -187,16 +188,19 @@ object RecoveryKeySealer {
     }
 }
 
-/** An answer of the homeserver: its status and, for a 200, its body. */
+/** An answer of the homeserver: its status and its body, if any. */
 data class EscrowHttpResponse(val status: Int, val body: String?)
 
-/** The two requests the copy needs, behind an interface so that tests use a fake server. */
+/** The requests the recovery needs, behind an interface so that tests use a fake server. */
 interface EscrowHttp {
     /** GET with the access token. Throws an [IOException] on network errors and timeouts. */
     suspend fun get(url: String, accessToken: String): EscrowHttpResponse
 
     /** POST of a JSON body with the access token, returns the status. Throws an [IOException] on network errors and timeouts. */
     suspend fun post(url: String, accessToken: String, jsonBody: String): Int
+
+    /** DELETE with the access token, returns the status. Throws an [IOException] on network errors and timeouts. */
+    suspend fun delete(url: String, accessToken: String): Int
 }
 
 /** [EscrowHttp] with [HttpURLConnection], not the app's HTTP client, whose logs could show the access token. */
@@ -207,8 +211,8 @@ class UrlConnectionEscrowHttp(
         val connection = open(url, accessToken)
         try {
             val status = connection.responseCode
-            val body = if (status == HttpURLConnection.HTTP_OK) connection.inputStream.bufferedReader().use { it.readText() } else null
-            EscrowHttpResponse(status, body)
+            val stream = if (status == HttpURLConnection.HTTP_OK) connection.inputStream else connection.errorStream
+            EscrowHttpResponse(status, stream?.bufferedReader()?.use { it.readText() })
         } finally {
             connection.disconnect()
         }
@@ -229,6 +233,16 @@ class UrlConnectionEscrowHttp(
         }
     }
 
+    override suspend fun delete(url: String, accessToken: String): Int = withContext(Dispatchers.IO) {
+        val connection = open(url, accessToken)
+        try {
+            connection.requestMethod = "DELETE"
+            connection.responseCode
+        } finally {
+            connection.disconnect()
+        }
+    }
+
     private fun open(url: String, accessToken: String): HttpURLConnection =
         (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = timeoutMillis
@@ -243,14 +257,15 @@ class UrlConnectionEscrowHttp(
  * with the id of the account's default secret storage key read from the homeserver (the SDK has written it before
  * returning the key; the homeserver checks it is the current one). Retries on network errors, timeouts, 429 and 5xx
  * after 2 s, 5 s, 15 s, 30 s, then every 60 s, for as long as the session runs; gives up on any other answer.
- *
- * @param accessToken read before each attempt: the SDK may have refreshed the token in the meantime.
+ * The sealed copy stays in [store] until it is sent, for [resume] at the next start.
  */
 class RecoveryKeyEscrow(
     private val recipient: String,
     homeserverUrl: String,
     private val userId: String,
+    /** Read before each attempt: the SDK may have refreshed the token in the meantime. */
     private val accessToken: suspend () -> String?,
+    private val store: SealedKeyCopyStore,
     private val http: EscrowHttp = UrlConnectionEscrowHttp(),
     private val sleep: suspend (Long) -> Unit = { delay(it) },
 ) {
@@ -268,8 +283,53 @@ class RecoveryKeyEscrow(
      */
     suspend fun escrow(recoveryKey: String) {
         if (recipient.isBlank() || recoveryKey.isEmpty()) return
+        withoutThrowing {
+            // Sealed once, with the key id read once: a later attempt never ties this key to a newer key id.
+            var body: String? = null
+            retrying { token ->
+                val requestBody = body ?: when (val answer = readKeyId(token)) {
+                    is KeyIdAnswer.Found -> requestBody(recoveryKey, answer.keyId).also {
+                        body = it
+                        runCatchingExceptions { store.write(it) }
+                            .onFailure { e -> Timber.tag(ESCROW_LOG_TAG).w("Recovery key copy not kept: ${e.javaClass.simpleName}") }
+                    }
+                    is KeyIdAnswer.Failed -> return@retrying answer.outcome
+                }
+                post(token, requestBody)
+            }
+        }
+    }
+
+    /**
+     * Sends the copy an earlier start couldn't send, if any and if its key is still the one of the account: the homeserver
+     * refuses any other. Never throws, except to cancel with the session.
+     */
+    suspend fun resume() {
+        if (recipient.isBlank()) return
+        withoutThrowing {
+            val body = store.read() ?: return@withoutThrowing
+            val keyId = Json.decodeFromString(RecoveryKeyEscrowRequest.serializer(), body).keyId
+            retrying { token ->
+                when (val answer = readKeyId(token)) {
+                    is KeyIdAnswer.Failed -> answer.outcome
+                    is KeyIdAnswer.Found -> when {
+                        // A newer key was created in the meantime, whose copy may have taken the place of this one.
+                        store.read() != body -> Outcome.GaveUp
+                        answer.keyId != keyId -> {
+                            Timber.tag(ESCROW_LOG_TAG).i("Recovery key replaced since: old copy dropped")
+                            store.clear()
+                            Outcome.GaveUp
+                        }
+                        else -> post(token, body)
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun withoutThrowing(block: suspend () -> Unit) {
         try {
-            send(recoveryKey)
+            block()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -283,18 +343,7 @@ class RecoveryKeyEscrow(
         data class Retry(val reason: String) : Outcome
     }
 
-    private suspend fun send(recoveryKey: String) {
-        // Sealed once, with the key id read once: a later attempt never ties this key to a newer key id.
-        var body: String? = null
-
-        suspend fun attemptWith(token: String): Outcome {
-            val requestBody = body ?: when (val answer = readKeyId(token)) {
-                is KeyIdAnswer.Found -> requestBody(recoveryKey, answer.keyId).also { body = it }
-                is KeyIdAnswer.Failed -> return answer.outcome
-            }
-            return outcomeOfPost(http.post(escrowUrl, token, requestBody))
-        }
-
+    private suspend fun retrying(attemptWith: suspend (token: String) -> Outcome) {
         var attempt = 0
         while (true) {
             val token = accessToken()
@@ -336,7 +385,9 @@ class RecoveryKeyEscrow(
                     KeyIdAnswer.Found(keyId)
                 }
             }
-            isRetryable(response.status) -> KeyIdAnswer.Failed(Outcome.Retry("HTTP ${response.status} reading the key id"))
+            // Refused with an expired token: without the key id nothing can be sealed, so nothing kept. The SDK renews the token.
+            isRetryable(response.status) || response.status == HttpURLConnection.HTTP_UNAUTHORIZED ->
+                KeyIdAnswer.Failed(Outcome.Retry("HTTP ${response.status} reading the key id"))
             else -> {
                 Timber.tag(ESCROW_LOG_TAG).w("Key id not readable (HTTP ${response.status}): recovery key copy not sent")
                 KeyIdAnswer.Failed(Outcome.GaveUp)
@@ -349,10 +400,21 @@ class RecoveryKeyEscrow(
         return Json.encodeToString(RecoveryKeyEscrowRequest.serializer(), RecoveryKeyEscrowRequest(keyId = keyId, sealed = sealed))
     }
 
-    private fun outcomeOfPost(status: Int): Outcome = when {
-        status in 200..299 -> Outcome.Stored.also { Timber.tag(ESCROW_LOG_TAG).i("Recovery key copy stored (HTTP $status)") }
-        isRetryable(status) -> Outcome.Retry("HTTP $status")
-        else -> Outcome.GaveUp.also { Timber.tag(ESCROW_LOG_TAG).w("Recovery key copy refused (HTTP $status): giving up") }
+    private suspend fun post(token: String, requestBody: String): Outcome {
+        val status = http.post(escrowUrl, token, requestBody)
+        return when {
+            status in 200..299 -> {
+                Timber.tag(ESCROW_LOG_TAG).i("Recovery key copy stored (HTTP $status)")
+                // Not the copy of a newer key.
+                if (store.read() == requestBody) store.clear()
+                Outcome.Stored
+            }
+            isRetryable(status) -> Outcome.Retry("HTTP $status")
+            else -> {
+                Timber.tag(ESCROW_LOG_TAG).w("Recovery key copy refused (HTTP $status): giving up until the next start")
+                Outcome.GaveUp
+            }
+        }
     }
 
     private fun isRetryable(status: Int) = status == HTTP_TOO_MANY_REQUESTS || status >= HttpURLConnection.HTTP_INTERNAL_ERROR
@@ -372,8 +434,6 @@ class RecoveryKeyEscrow(
         fun keyIdFrom(body: String?): String? = runCatchingExceptions {
             Json.parseToJsonElement(body.orEmpty()).jsonObject["key"]?.jsonPrimitive?.contentOrNull
         }.getOrNull()?.takeIf { it.isNotEmpty() }
-
-        private fun encodePathSegment(value: String): String = URLEncoder.encode(value, "UTF-8").replace("+", "%20")
     }
 }
 
@@ -385,23 +445,41 @@ internal class RecoveryKeyEscrowLauncher(
     private val client: Client,
     private val sessionCoroutineScope: CoroutineScope,
     private val ioDispatcher: CoroutineDispatcher,
+    sealedCopyFile: File,
     private val recipient: String = LeveragersConfig.RECOVERY_KEY_RECIPIENT,
 ) {
+    private val store = FileSealedKeyCopyStore(sealedCopyFile)
+
+    /** For [SilentRecoverySetup]. */
+    val accountServer: RecoveryAccountServer by lazy {
+        HttpRecoveryAccountServer(homeserverUrl = client.homeserver(), userId = client.userId(), accessToken = ::accessToken)
+    }
+
     fun send(recoveryKey: String) {
-        if (recipient.isBlank() || recoveryKey.isEmpty()) return
+        if (recoveryKey.isNotEmpty()) launch { escrow(recoveryKey) }
+    }
+
+    /** Sends the copy an earlier start couldn't send, if any. */
+    fun resume() = launch { resume() }
+
+    private fun launch(block: suspend RecoveryKeyEscrow.() -> Unit) {
+        if (recipient.isBlank()) return
         sessionCoroutineScope.launch(ioDispatcher) {
             val escrow = runCatchingExceptions {
                 RecoveryKeyEscrow(
                     recipient = recipient,
                     homeserverUrl = client.homeserver(),
                     userId = client.userId(),
-                    accessToken = { runCatchingExceptions { client.session().accessToken }.getOrNull() },
+                    accessToken = ::accessToken,
+                    store = store,
                 )
             }.getOrElse {
                 Timber.tag(ESCROW_LOG_TAG).w("Recovery key copy not sent: ${it.javaClass.simpleName}")
                 return@launch
             }
-            escrow.escrow(recoveryKey)
+            escrow.block()
         }
     }
+
+    private suspend fun accessToken(): String? = runCatchingExceptions { client.session().accessToken }.getOrNull()
 }
