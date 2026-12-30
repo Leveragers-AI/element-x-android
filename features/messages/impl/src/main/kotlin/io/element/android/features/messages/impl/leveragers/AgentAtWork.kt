@@ -92,15 +92,15 @@ class AgentAtWork(
         }
         // Asked again with each sentence: a message isn't recent for long.
         val joinsLastMessage = remember(state, lastMessage) { lastMessage?.isJoinedBy(agentId, at = systemClock.epochMillis()) == true }
-        // The dots alone, not below what the agent has just written: it types until the end of its turn, and they would come and
-        // go under its answer.
-        val isBubbleShown = state.line != null || state.isWithAgentOnly && state.isAgentWorking && !joinsLastMessage
+        // The dots alone, not just after the agent has written: it types a moment more after its last message, and they would flash
+        // below.
+        val isStepShown = state.line != null || state.isWithAgentOnly && state.isAgentWorking && !state.mayBeDone
         return typing.copy(
-            typingMembers = if (isBubbleShown || state.isWithAgentOnly) persistentListOf() else typing.typingMembers,
-            // The message of the agent comes in the place of the bubble.
+            typingMembers = if (isStepShown || state.isWithAgentOnly) persistentListOf() else typing.typingMembers,
+            // The message of the agent comes in the place of what it is doing.
             reserveSpace = false,
-            agentBubble = if (isBubbleShown) {
-                AgentBubbleState(
+            agentStep = if (isStepShown) {
+                AgentStepState(
                     agentId = agentId,
                     agentProfile = agentProfile,
                     agentAvatar = AvatarData(

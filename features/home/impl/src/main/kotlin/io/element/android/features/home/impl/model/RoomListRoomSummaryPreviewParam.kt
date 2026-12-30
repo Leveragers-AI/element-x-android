@@ -171,7 +171,10 @@ open class RoomListRoomSummaryPreviewParam : PreviewParameterProvider<RoomListRo
                     latestEvent = LatestEvent.Synced("Manually marked as unread"),
                     isMarkedUnread = true,
                 ),
-            )
+            ),
+            listOf(
+                aRoomListRoomSummary(name = "Agent at work", workingAgentName = "Kimi"),
+            ),
         ).flatten()
 }
 
@@ -210,6 +213,7 @@ internal fun aRoomListRoomSummary(
     isSpace: Boolean = false,
     dmUserStatus: DisplayedStatus? = null,
     isLowPriority: Boolean = false,
+    workingAgentName: String? = null,
 ) = RoomListRoomSummary(
     id = id,
     roomId = RoomId(id),
@@ -235,4 +239,5 @@ internal fun aRoomListRoomSummary(
     isSpace = isSpace,
     dmUserStatus = dmUserStatus,
     isLowPriority = isLowPriority,
+    workingAgentName = workingAgentName,
 )

@@ -22,7 +22,7 @@ import io.element.android.libraries.matrix.api.timeline.item.event.ProfileDetail
  * @property joinsLastMessage the agent wrote the last message: the next one joins it, without avatar nor name.
  */
 @Immutable
-data class AgentBubbleState(
+data class AgentStepState(
     val agentId: UserId,
     val agentProfile: ProfileDetails,
     val agentAvatar: AvatarData,

@@ -43,6 +43,18 @@ internal object StepLineContract {
     /** Without news for that long, each side forgets the other. */
     val LEASE = 90.seconds
 
+    /** A short job shows nothing in the room list: its answer is already there. */
+    val LIST_INTERVAL = 3.seconds
+
+    /**
+     * After a message of the agent, how long before its dots come back. Our server stops the typing signal a few seconds after
+     * the last message of a job: sooner, the dots would flash below each answer.
+     */
+    val BACK_INTERVAL = 5.seconds
+
+    /** Our server never types longer: past that, the end of the signal was missed. */
+    val TYPING_INTERVAL = 600.seconds
+
     private const val VERSION = 1L
     private const val IV_SIZE = 12
     private const val TAG_BITS = 128

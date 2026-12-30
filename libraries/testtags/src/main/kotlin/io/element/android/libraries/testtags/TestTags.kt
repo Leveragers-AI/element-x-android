@@ -89,6 +89,11 @@ object TestTags {
     val messageBubble = TestTag("message_bubble")
 
     /**
+     * Leveragers: what the agent of the room is doing, where its next message will come.
+     */
+    val agentStep = TestTag("agent_step")
+
+    /**
      * Message Read Receipts.
      */
     val messageReadReceipts = TestTag("message_read_receipts")

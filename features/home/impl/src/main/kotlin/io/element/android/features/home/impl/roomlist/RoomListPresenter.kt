@@ -61,6 +61,7 @@ import io.element.android.libraries.matrix.api.MatrixClient
 import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.encryption.LeveragersRecoverySetup
 import io.element.android.libraries.matrix.api.encryption.RecoveryState
+import io.element.android.libraries.matrix.api.leveragers.WorkingAgentsService
 import io.element.android.libraries.matrix.api.roomlist.RoomList
 import io.element.android.libraries.matrix.api.roomlist.RoomListFilter
 import io.element.android.libraries.matrix.ui.safety.rememberHideInvitesAvatar
@@ -113,6 +114,7 @@ class RoomListPresenter(
     private val webRoomListSectionsLoader: WebRoomListSectionsLoader,
     private val collapsedRoomListSectionsStore: CollapsedRoomListSectionsStore,
     private val leveragersRecoverySetup: LeveragersRecoverySetup,
+    private val workingAgentsService: WorkingAgentsService,
     private val systemClock: SystemClock,
 ) : Presenter<RoomListState> {
     private val encryptionService = client.encryptionService
@@ -300,7 +302,10 @@ class RoomListPresenter(
         homeSpaceId: String?,
     ): RoomListContentState {
         val roomSummaries by produceState(initialValue = AsyncData.Loading()) {
-            roomListDataSource.roomSummariesFlow.collect { value = AsyncData.Success(it) }
+            // Leveragers: with the agents that are working.
+            combine(roomListDataSource.roomSummariesFlow, workingAgentsService.names()) { summaries, names ->
+                if (names.isEmpty()) summaries else summaries.map { it.copy(workingAgentName = names[it.roomId]) }.toImmutableList()
+            }.collect { value = AsyncData.Success(it) }
         }
         val loadingState by roomListDataSource.loadingState.collectAsState()
         val showEmpty by remember {

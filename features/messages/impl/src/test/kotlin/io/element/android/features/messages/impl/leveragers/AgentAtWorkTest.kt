@@ -70,7 +70,7 @@ class AgentAtWorkTest {
             val state = awaitItem()
             assertThat(state.typingMembers).isEmpty()
             assertThat(state.reserveSpace).isFalse()
-            with(state.agentBubble!!) {
+            with(state.agentStep!!) {
                 assertThat(line).isEqualTo("Je relis le devis")
                 assertThat(agentAvatar.name).isEqualTo("Coach")
                 assertThat(agentAvatar.url).isEqualTo("mxc://example.org/coach")
@@ -90,7 +90,7 @@ class AgentAtWorkTest {
             stepLines.state.value = aStepLineState(agentId = agentId, isAgentWorking = true, isWithAgentOnly = true)
             val state = awaitItem()
             assertThat(state.typingMembers).isEmpty()
-            assertThat(state.agentBubble!!.line).isNull()
+            assertThat(state.agentStep!!.line).isNull()
             // No other dots once the work is over, even if the typing signal lasts.
             stepLines.state.value = aStepLineState(agentId = agentId, isWithAgentOnly = true)
             assertThat(awaitItem()).isEqualTo(aTypingNotificationState())
@@ -98,18 +98,24 @@ class AgentAtWorkTest {
     }
 
     @Test
-    fun `below what the agent has just written, no dots alone, and a sentence that joins it`() = runTest {
-        stepLines.state.value = aStepLineState(agentId = agentId, isAgentWorking = true, isWithAgentOnly = true)
+    fun `just after the agent has written, no dots alone, and a sentence that joins its message`() = runTest {
+        stepLines.state.value = aStepLineState(agentId = agentId, isAgentWorking = true, isWithAgentOnly = true, mayBeDone = true)
         val agentAtWork = createAgentAtWork()
         agentAtWork.onTimelineItems(listOf(aTypingItem(), aMessage(sentMillis = NOW - 1000)))
         agentAtWork.presenter().test {
-            assertThat(awaitItem().agentBubble).isNull()
+            assertThat(awaitItem().agentStep).isNull()
+            // It goes on: its dots join its message.
+            stepLines.state.value = stepLines.state.value.copy(mayBeDone = false)
+            with(awaitItem().agentStep!!) {
+                assertThat(line).isNull()
+                assertThat(joinsLastMessage).isTrue()
+            }
             stepLines.state.value = stepLines.state.value.copy(line = "Je relis le devis")
-            assertThat(awaitItem().agentBubble!!.joinsLastMessage).isTrue()
+            assertThat(awaitItem().agentStep!!.joinsLastMessage).isTrue()
             // Its last message is no longer recent: the next one will have the avatar.
             clock.epochMillisResult = NOW + 300_000
             stepLines.state.value = stepLines.state.value.copy(line = "Je compare les prix")
-            assertThat(awaitItem().agentBubble!!.joinsLastMessage).isFalse()
+            assertThat(awaitItem().agentStep!!.joinsLastMessage).isFalse()
         }
     }
 
@@ -127,7 +133,7 @@ class AgentAtWorkTest {
             val answer = aMessage(sentMillis = 3000)
             agentAtWork.onTimelineItems(listOf(aTypingItem(), answer, first))
             assertThat(stepLines.answersCount).isEqualTo(1)
-            assertThat(consumeItemsUntilPredicate { it.agentBubble == null }.last().agentBubble).isNull()
+            assertThat(consumeItemsUntilPredicate { it.agentStep == null }.last().agentStep).isNull()
             // The same one again, corrected for instance.
             agentAtWork.onTimelineItems(listOf(aTypingItem(), answer, first))
             assertThat(stepLines.answersCount).isEqualTo(1)

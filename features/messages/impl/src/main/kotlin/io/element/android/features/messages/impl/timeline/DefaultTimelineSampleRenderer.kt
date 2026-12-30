@@ -140,7 +140,7 @@ private fun aSampleRoomInfo() = TimelineRoomInfo(
         renderTypingNotifications = false,
         typingMembers = persistentListOf(),
         reserveSpace = false,
-        agentBubble = null,
+        agentStep = null,
     ),
     predecessorRoom = null,
 )

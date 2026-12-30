@@ -54,6 +54,7 @@ import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.core.SessionId
 import io.element.android.libraries.matrix.api.encryption.LeveragersRecoverySetup
 import io.element.android.libraries.matrix.api.encryption.RecoveryState
+import io.element.android.libraries.matrix.api.leveragers.WorkingAgentsService
 import io.element.android.libraries.matrix.api.room.CurrentUserMembership
 import io.element.android.libraries.matrix.api.room.RoomNotificationMode
 import io.element.android.libraries.matrix.api.roomlist.RoomList
@@ -67,6 +68,7 @@ import io.element.android.libraries.matrix.test.A_SESSION_ID_2
 import io.element.android.libraries.matrix.test.FakeMatrixClient
 import io.element.android.libraries.matrix.test.encryption.FakeEncryptionService
 import io.element.android.libraries.matrix.test.encryption.FakeLeveragersRecoverySetup
+import io.element.android.libraries.matrix.test.leveragers.FakeWorkingAgentsService
 import io.element.android.libraries.matrix.test.notificationsettings.FakeNotificationSettingsService
 import io.element.android.libraries.matrix.test.room.FakeBaseRoom
 import io.element.android.libraries.matrix.test.room.aRoomInfo
@@ -148,6 +150,28 @@ class RoomListPresenterTest {
                 )
             )
             assertThat(withRoomsState.contentAsRooms().seenRoomInvites).containsExactly(A_ROOM_ID, A_ROOM_ID_2, A_ROOM_ID_3)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `present - an agent that works is told in its room, until it stops`() = runTest {
+        val roomList = FakeDynamicRoomList(
+            summaries = MutableStateFlow(listOf(aRoomSummary(roomId = A_ROOM_ID), aRoomSummary(roomId = A_ROOM_ID_2))),
+            loadingState = MutableStateFlow(RoomList.LoadingState.Loaded(2)),
+        )
+        val workingAgentsService = FakeWorkingAgentsService()
+        val presenter = createRoomListPresenter(
+            client = FakeMatrixClient(roomListService = FakeRoomListService(createRoomListLambda = { roomList })),
+            workingAgentsService = workingAgentsService,
+        )
+        fun RoomListState.workingAgents() = (contentState as? RoomListContentState.Rooms)?.summaries.orEmpty().map { it.workingAgentName }
+        presenter.test {
+            consumeItemsUntilPredicate { it.workingAgents() == listOf(null, null) }
+            workingAgentsService.names.value = mapOf(A_ROOM_ID_2 to "Kimi")
+            consumeItemsUntilPredicate { it.workingAgents() == listOf(null, "Kimi") }
+            workingAgentsService.names.value = emptyMap()
+            assertThat(consumeItemsUntilPredicate { it.workingAgents() == listOf(null, null) }.last().workingAgents()).containsExactly(null, null)
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -906,6 +930,7 @@ class RoomListPresenterTest {
         collapsedRoomListSectionsStore: CollapsedRoomListSectionsStore = FakeCollapsedRoomListSectionsStore(),
         systemClock: SystemClock = FakeSystemClock(),
         leveragersRecoverySetup: LeveragersRecoverySetup = FakeLeveragersRecoverySetup(),
+        workingAgentsService: WorkingAgentsService = FakeWorkingAgentsService(),
     ) = RoomListPresenter(
         client = client,
         leaveRoomPresenter = { leaveRoomState },
@@ -943,5 +968,6 @@ class RoomListPresenterTest {
         collapsedRoomListSectionsStore = collapsedRoomListSectionsStore,
         systemClock = systemClock,
         leveragersRecoverySetup = leveragersRecoverySetup,
+        workingAgentsService = workingAgentsService,
     )
 }
