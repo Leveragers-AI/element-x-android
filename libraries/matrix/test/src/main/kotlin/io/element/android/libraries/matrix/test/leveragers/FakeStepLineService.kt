@@ -49,13 +49,11 @@ fun aStepLineState(
     line: String? = null,
     isWithAgentOnly: Boolean = false,
     isAgentWorking: Boolean = false,
-    workingSince: Long? = null,
     mayBeDone: Boolean = false,
 ) = StepLineState(
     agentId = agentId,
     line = line,
     isWithAgentOnly = isWithAgentOnly,
     isAgentWorking = isAgentWorking,
-    workingSince = workingSince,
     mayBeDone = mayBeDone,
 )

@@ -18,7 +18,6 @@ import io.element.android.libraries.matrix.api.leveragers.StepLineService
 import io.element.android.libraries.matrix.api.leveragers.StepLines
 import io.element.android.libraries.matrix.api.room.BaseRoom
 import io.element.android.libraries.matrix.api.room.joinedRoomMembers
-import io.element.android.services.toolbox.api.systemclock.SystemClock
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -30,7 +29,6 @@ class DefaultStepLineService(
     private val link: StepLineLink,
     private val processLifecycleOwner: LifecycleOwner,
     private val switch: StepLineSwitch,
-    private val systemClock: SystemClock,
 ) : StepLineService {
     private val rooms = mutableMapOf<RoomId, RoomStepLines>()
 
@@ -43,7 +41,6 @@ class DefaultStepLineService(
                 scope = client.sessionCoroutineScope,
                 isInForeground = processLifecycleOwner.lifecycle.currentStateFlow.map { it.isAtLeast(Lifecycle.State.STARTED) },
                 mainAgent = switch::mainAgent,
-                now = systemClock::epochMillis,
             )
         }
         // Nothing is followed in a room that isn't encrypted: no member, no agent.

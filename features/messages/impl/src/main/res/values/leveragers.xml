@@ -76,9 +76,6 @@
     <string name="leveragers_room_agent_missing_composer">"Choose who answers you"</string>
     <string name="leveragers_room_agent_missing_composer_main">"Try again to be able to write"</string>
 
-    <!-- Next to what an agent is doing: how long it has been working. -->
-    <string name="leveragers_agent_working_minutes">"%1$d min"</string>
-
     <!-- Menu of a message: marks the room as unread, this message being the first unread one. -->
     <string name="screen_room_mark_as_unread_from_here">"Mark as unread from here"</string>
 </resources>

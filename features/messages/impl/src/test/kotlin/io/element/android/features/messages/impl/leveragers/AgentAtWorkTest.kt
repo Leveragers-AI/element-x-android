@@ -120,19 +120,6 @@ class AgentAtWorkTest {
     }
 
     @Test
-    fun `how long the agent has been working is told with its sentence`() = runTest {
-        stepLines.state.value = aStepLineState(agentId = agentId, isAgentWorking = true, isWithAgentOnly = true, workingSince = NOW - 125_000)
-        createAgentAtWork().presenter().test {
-            assertThat(awaitItem().agentStep!!.workingMinutes).isEqualTo(0)
-            stepLines.state.value = stepLines.state.value.copy(line = "Je relis le devis")
-            assertThat(consumeItemsUntilPredicate { it.agentStep?.workingMinutes == 2 }.last().agentStep!!.line).isEqualTo("Je relis le devis")
-            clock.epochMillisResult = NOW + 60_000
-            assertThat(consumeItemsUntilPredicate { it.agentStep?.workingMinutes == 3 }).isNotEmpty()
-            cancelAndIgnoreRemainingEvents()
-        }
-    }
-
-    @Test
     fun `the message of the agent takes the place of its sentence`() = runTest {
         stepLines.state.value = aStepLineState(agentId = agentId, line = "Je relis le devis")
         val agentAtWork = createAgentAtWork()

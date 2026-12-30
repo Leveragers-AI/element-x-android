@@ -20,22 +20,18 @@ class AgentStepStatePreviewParam : PreviewParameterProvider<AgentStepState> {
             anAgentStepState(),
             anAgentStepState(line = "I'm comparing the prices of the three suppliers with last year's"),
             anAgentStepState(joinsLastMessage = true),
-            anAgentStepState(workingMinutes = 2),
-            anAgentStepState(line = "I'm comparing the prices of the three suppliers with last year's", workingMinutes = 12),
         )
 }
 
 internal fun anAgentStepState(
     line: String? = "I'm reading the quote again",
     joinsLastMessage: Boolean = false,
-    workingMinutes: Int = 0,
 ) = UserId("@camille.hibiki:example.org").let { agentId ->
     AgentStepState(
         agentId = agentId,
         agentProfile = ProfileDetails.Ready(displayName = "Hibiki", displayNameAmbiguous = false, avatarUrl = null, displayedStatus = null),
         agentAvatar = AvatarData(id = agentId.value, name = "Hibiki", url = null, size = AvatarSize.TimelineSender),
         line = line,
-        workingMinutes = workingMinutes,
         joinsLastMessage = joinsLastMessage,
     )
 }

@@ -85,12 +85,10 @@ class AgentStepViewTest : RobolectricTest() {
         assertThat(sentence.height).isEqualTo(dots.height)
         assertThat(sentence.width).isGreaterThan(dots.width)
 
-        step = anAgentStepState(line = "$A_LINE, then the one of last year, then the one of the other supplier", workingMinutes = 2)
+        step = anAgentStepState(line = "$A_LINE, then the one of last year, then the one of the other supplier")
         waitForIdle()
         val tall = bounds(TestTags.agentStep)
         assertThat(tall.height).isGreaterThan(dots.height)
-        // The time it has taken is not read each minute.
-        onNodeWithContentDescription("2 min", substring = true).assertDoesNotExist()
         step = anAgentStepState(line = A_LINE)
         waitForIdle()
         assertThat(bounds(TestTags.agentStep).height).isEqualTo(tall.height)

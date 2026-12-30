@@ -47,7 +47,6 @@ interface StepLines {
  * @property line the sentence to show now.
  * @property isWithAgentOnly nobody else is in the room: there, the dots of the agent take the place of the sentence to come.
  * @property isAgentWorking kept for a reader who comes back, who knows nobody who types until the next typing signal.
- * @property workingSince when the agent began the work of the moment, in milliseconds since the epoch, null once it is over.
  * @property mayBeDone the agent has just written: nothing says yet if it goes on.
  */
 @Immutable
@@ -56,7 +55,6 @@ data class StepLineState(
     val line: String?,
     val isWithAgentOnly: Boolean,
     val isAgentWorking: Boolean,
-    val workingSince: Long?,
     val mayBeDone: Boolean,
 ) {
     companion object {
@@ -66,7 +64,6 @@ data class StepLineState(
             line = null,
             isWithAgentOnly = false,
             isAgentWorking = false,
-            workingSince = null,
             mayBeDone = false,
         )
     }

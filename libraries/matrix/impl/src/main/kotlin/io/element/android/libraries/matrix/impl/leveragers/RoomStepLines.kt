@@ -41,7 +41,6 @@ import kotlin.time.Duration.Companion.minutes
  * @param scope the scope of the session, on the main thread.
  * @param isInForeground whether the app is on screen.
  * @param mainAgent the main agent of the person, when it says that they see what their agents are doing.
- * @param now the time of the device, in milliseconds.
  */
 internal class RoomStepLines(
     private val roomId: RoomId,
@@ -50,7 +49,6 @@ internal class RoomStepLines(
     private val scope: CoroutineScope,
     isInForeground: Flow<Boolean>,
     private val mainAgent: suspend () -> UserId?,
-    private val now: () -> Long,
 ) : StepLines {
     private val mutableState = MutableStateFlow(StepLineState.Unknown)
     override val state: StateFlow<StepLineState> = mutableState.asStateFlow()
@@ -131,15 +129,15 @@ internal class RoomStepLines(
         workingLease?.cancel()
         mutableState.update {
             if (isWorking && !it.isAgentWorking) {
-                it.copy(isAgentWorking = true, mayBeDone = false, workingSince = it.workingSince ?: now())
+                it.copy(isAgentWorking = true, mayBeDone = false)
             } else {
-                it.copy(isAgentWorking = isWorking).withoutFinishedJob()
+                it.copy(isAgentWorking = isWorking)
             }
         }
         if (isWorking) {
             workingLease = scope.launch {
                 delay(StepLineContract.LEASE)
-                mutableState.update { it.copy(isAgentWorking = false).withoutFinishedJob() }
+                mutableState.update { it.copy(isAgentWorking = false) }
             }
         }
     }
@@ -203,7 +201,7 @@ internal class RoomStepLines(
             // Not when it was unknown until now: it may already be typing.
             setAgentWorking(false)
             comingBack?.cancel()
-            mutableState.update { it.copy(workingSince = null, mayBeDone = false) }
+            mutableState.update { it.copy(mayBeDone = false) }
         }
         mutableState.update { it.copy(agentId = newAgentId, isWithAgentOnly = isWithAgentOnly(newAgentId)) }
         if (newAgentId != null) {
@@ -236,7 +234,7 @@ internal class RoomStepLines(
         lineLease?.cancel()
         if (text == null) {
             reading?.cancel()
-            mutableState.update { it.copy(line = null).withoutFinishedJob() }
+            mutableState.update { it.copy(line = null) }
             return
         }
         lineLease = scope.launch {
@@ -254,12 +252,9 @@ internal class RoomStepLines(
     }
 
     private fun show(text: String) {
-        mutableState.update { it.copy(line = text, workingSince = it.workingSince ?: now()) }
+        mutableState.update { it.copy(line = text) }
         reading = scope.launch { delay(readingTime(text)) }
     }
-
-    /** The typing signal may stop before the end of a long job: with a sentence on screen, it is still the same one. */
-    private fun StepLineState.withoutFinishedJob() = if (isAgentWorking || line != null) this else copy(workingSince = null)
 
     companion object {
         /** Off the screen, the agent is still followed for that long. */

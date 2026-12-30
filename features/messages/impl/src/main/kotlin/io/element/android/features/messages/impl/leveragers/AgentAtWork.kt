@@ -11,7 +11,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -34,11 +33,8 @@ import io.element.android.libraries.preferences.api.store.SessionPreferencesStor
 import io.element.android.services.toolbox.api.systemclock.SystemClock
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
-import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.minutes
 
 /**
  * Leveragers: while the agent of the room works, what it is doing takes the place of the people typing. Nothing changes for
@@ -93,7 +89,6 @@ class AgentAtWork(
         // The dots alone, not just after the agent has written: it types a moment more after its last message, and they would flash
         // below.
         val isStepShown = state.line != null || state.isWithAgentOnly && state.isAgentWorking && !state.mayBeDone
-        val workingMinutes = workingMinutes(since = state.workingSince.takeIf { state.line != null })
         return typing.copy(
             typingMembers = if (isStepShown || state.isWithAgentOnly) persistentListOf() else typing.typingMembers,
             // The message of the agent comes in the place of what it is doing.
@@ -109,26 +104,12 @@ class AgentAtWork(
                         size = AvatarSize.TimelineSender,
                     ),
                     line = state.line,
-                    workingMinutes = workingMinutes,
                     joinsLastMessage = joinsLastMessage,
                 )
             } else {
                 null
             },
         )
-    }
-
-    @Composable
-    private fun workingMinutes(since: Long?): Int {
-        var minutes by remember(since) { mutableIntStateOf(0) }
-        LaunchedEffect(since) {
-            while (since != null) {
-                val elapsed = (systemClock.epochMillis() - since).coerceAtLeast(0).milliseconds
-                minutes = elapsed.inWholeMinutes.toInt()
-                delay((minutes + 1).minutes - elapsed)
-            }
-        }
-        return minutes
     }
 
     /** For as long as the room is on screen. */

@@ -44,7 +44,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -158,17 +157,6 @@ private fun AgentStepLine(state: AgentStepState, modifier: Modifier = Modifier) 
                     .weight(1f, fill = false)
                     .alignByBaseline(),
             )
-            // After a minute: a step that lasts never looks frozen.
-            if (state.workingMinutes >= 1) {
-                Text(
-                    modifier = Modifier.alignByBaseline(),
-                    text = stringResource(R.string.leveragers_agent_working_minutes, state.workingMinutes),
-                    style = ElementTheme.typography.fontBodySmRegular,
-                    color = sentenceColor(lit = 0f),
-                    maxLines = 1,
-                    softWrap = false,
-                )
-            }
         }
     }
 }

@@ -16,7 +16,6 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
-import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
@@ -326,78 +325,6 @@ class RoomStepLinesTest {
         assertThat(lines.state.value.mayBeDone).isFalse()
     }
 
-    @Test
-    fun `a job counts from its start, even when the typing signal stops before its end`() = runTest {
-        val lines = createWatchedLines()
-        assertThat(lines.state.value.workingSince).isNull()
-        advanceTimeBy(1.seconds)
-        lines.setAgentWorking(true)
-        assertThat(lines.state.value.workingSince).isEqualTo(1000)
-        advanceTimeBy(1.seconds)
-        say(1, "Je relis le devis")
-        lines.setAgentWorking(false)
-        lines.setAgentWorking(true)
-        assertThat(lines.state.value.workingSince).isEqualTo(1000)
-
-        advanceTimeBy(1.seconds)
-        lines.agentHasWritten()
-        lines.setAgentWorking(false)
-        lines.setAgentWorking(true)
-        assertThat(lines.state.value.workingSince).isEqualTo(3000)
-    }
-
-    @Test
-    fun `a job whose sentence comes before the typing signal doesn't count from the former one`() = runTest {
-        val lines = createWatchedLines()
-        advanceTimeBy(1.seconds)
-        lines.setAgentWorking(true)
-        say(1, "Je relis le devis")
-        lines.agentHasWritten()
-        // Still typing: it may go on.
-        assertThat(lines.state.value.workingSince).isEqualTo(1000)
-        lines.setAgentWorking(false)
-        assertThat(lines.state.value.workingSince).isNull()
-
-        advanceTimeBy(1.minutes)
-        say(2, "Je compare les prix")
-        assertThat(lines.state.value.workingSince).isEqualTo(61_000)
-        lines.setAgentWorking(true)
-        assertThat(lines.state.value.workingSince).isEqualTo(61_000)
-    }
-
-    @Test
-    fun `a job is over once the agent neither works nor says anything, whichever stops last`() = runTest {
-        val lines = createWatchedLines()
-        advanceTimeBy(1.seconds)
-        // The sentence last, said to be over.
-        lines.setAgentWorking(true)
-        say(1, "Je relis le devis")
-        lines.setAgentWorking(false)
-        assertThat(lines.state.value.workingSince).isEqualTo(1000)
-        say(2)
-        assertThat(lines.state.value.workingSince).isNull()
-        // The sentence last, without news for 90 s.
-        say(3, "Je compare les prix")
-        assertThat(lines.state.value.workingSince).isEqualTo(1000)
-        advanceTimeBy(91.seconds)
-        assertThat(lines.line).isNull()
-        assertThat(lines.state.value.workingSince).isNull()
-        // The typing signal last, without news for 90 s either.
-        lines.setAgentWorking(true)
-        assertThat(lines.state.value.workingSince).isEqualTo(92_000)
-        advanceTimeBy(91.seconds)
-        assertThat(lines.state.value.isAgentWorking).isFalse()
-        assertThat(lines.state.value.workingSince).isNull()
-    }
-
-    @Test
-    fun `a sentence without any typing signal counts from its first word`() = runTest {
-        val lines = createWatchedLines()
-        advanceTimeBy(2.seconds)
-        say(1, "Je relis le devis")
-        assertThat(lines.state.value.workingSince).isEqualTo(2000)
-    }
-
     private val RoomStepLines.line get() = state.value.line
 
     private fun TestScope.say(n: Long, text: String? = null, isWorking: Boolean? = null) = say(n) { link.say(it, text, isWorking) }
@@ -415,7 +342,6 @@ class RoomStepLinesTest {
         scope = backgroundScope,
         isInForeground = isInForeground,
         mainAgent = { mainAgent },
-        now = { currentTime },
     ).also {
         it.observeMembers(members)
         runCurrent()

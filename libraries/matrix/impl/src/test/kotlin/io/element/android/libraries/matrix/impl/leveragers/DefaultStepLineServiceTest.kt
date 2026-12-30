@@ -21,7 +21,6 @@ import io.element.android.libraries.matrix.test.room.aRoomInfo
 import io.element.android.libraries.matrix.test.room.aRoomMember
 import io.element.android.libraries.matrix.test.spaces.FakeSpaceService
 import io.element.android.libraries.previewutils.room.aSpaceRoom
-import io.element.android.services.toolbox.test.systemclock.FakeSystemClock
 import io.element.android.tests.testutils.FakeLifecycleOwner
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -134,7 +133,6 @@ class DefaultStepLineServiceTest {
             link = link,
             processLifecycleOwner = lifecycleOwner,
             switch = StepLineSwitch(client, createServer()),
-            systemClock = FakeSystemClock(),
         )
     }
 
