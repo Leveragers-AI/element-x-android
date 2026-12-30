@@ -11,7 +11,6 @@ package io.element.android.libraries.voicerecorder.impl
 import android.Manifest
 import androidx.annotation.RequiresPermission
 import dev.zacsweers.metro.ContributesBinding
-import dev.zacsweers.metro.SingleIn
 import io.element.android.appconfig.VoiceMessageConfig
 import io.element.android.libraries.core.coroutine.CoroutineDispatchers
 import io.element.android.libraries.core.coroutine.childScope
@@ -41,7 +40,6 @@ import java.util.UUID
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.TimeSource
 
-@SingleIn(RoomScope::class)
 @ContributesBinding(RoomScope::class)
 class DefaultVoiceRecorder(
     private val dispatchers: CoroutineDispatchers,
@@ -125,6 +123,7 @@ class DefaultVoiceRecorder(
     override suspend fun stopRecord(
         cancelled: Boolean
     ) {
+        val wasRecording = recordingJob != null
         recordingJob?.cancel()?.also {
             Timber.i("Voice recorder stopped recording")
         }
@@ -133,6 +132,9 @@ class DefaultVoiceRecorder(
         audioReader?.stop()
         audioReader = null
         encoder.release()
+
+        // Already stopped: keep the recording as it is, its duration included.
+        if (!wasRecording && !cancelled) return
 
         lock.withLock {
             if (cancelled) {

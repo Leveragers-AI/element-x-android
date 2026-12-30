@@ -4,4 +4,8 @@
   -->
 <resources>
     <string name="leveragers_server_unreachable_on_wifi">"Serveur inaccessible, essayez de couper le Wi-Fi"</string>
+    <string name="leveragers_voice_message_not_sent_title">"Votre message vocal n’est pas parti"</string>
+    <string name="leveragers_voice_message_not_sent_message">"Il est gardé dans « %1$s ». Ouvrez la conversation pour le renvoyer."</string>
+    <string name="leveragers_voice_message_not_sent_open">"Ouvrir"</string>
+    <string name="leveragers_voice_message_not_sent_later">"Plus tard"</string>
 </resources>

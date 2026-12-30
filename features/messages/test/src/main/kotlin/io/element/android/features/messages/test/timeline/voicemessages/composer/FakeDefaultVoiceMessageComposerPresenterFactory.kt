@@ -8,11 +8,13 @@
 
 package io.element.android.features.messages.test.timeline.voicemessages.composer
 
+import io.element.android.features.messages.impl.leveragers.DefaultVoiceMessagesInProgress
 import io.element.android.features.messages.impl.voicemessages.composer.DefaultVoiceMessageComposerPresenter
 import io.element.android.features.messages.impl.voicemessages.composer.VoiceMessageComposerPlayer
 import io.element.android.features.messages.test.FakeMessageComposerContext
 import io.element.android.libraries.audio.test.FakeAudioFocus
 import io.element.android.libraries.matrix.api.timeline.Timeline
+import io.element.android.libraries.matrix.test.room.FakeJoinedRoom
 import io.element.android.libraries.mediaplayer.test.FakeMediaPlayer
 import io.element.android.libraries.mediaupload.api.MediaSender
 import io.element.android.libraries.mediaupload.test.FakeMediaSender
@@ -29,7 +31,9 @@ class FakeDefaultVoiceMessageComposerPresenterFactory(
         return DefaultVoiceMessageComposerPresenter(
             sessionCoroutineScope = sessionCoroutineScope,
             timelineMode = timelineMode,
-            voiceRecorder = FakeVoiceRecorder(),
+            room = FakeJoinedRoom(),
+            voiceMessagesInProgress = DefaultVoiceMessagesInProgress(sessionCoroutineScope),
+            voiceRecorderProvider = { FakeVoiceRecorder(stopRecordResult = { }, deleteRecordingResult = { }) },
             analyticsService = FakeAnalyticsService(),
             audioFocus = FakeAudioFocus(
                 requestAudioFocusResult = { _, _ -> },
