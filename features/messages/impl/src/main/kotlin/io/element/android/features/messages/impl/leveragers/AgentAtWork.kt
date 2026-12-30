@@ -54,14 +54,20 @@ class AgentAtWork(
     /** Whether the timeline has shown items since it is on screen: the first ones bring no news. */
     private var hasItems = false
 
+    /** When the most recent message ever shown was sent: an older one, loaded again after a jump in the history, isn't a new one. */
+    private var newestSentMillis: Long? = null
+
     /** To be called right before the timeline shows these items: the message of the agent and its sentence are never both there. */
     fun onTimelineItems(items: List<TimelineItem>) {
-        val previous = lastMessage
-        val newest = LastMessage.of(items)
-        lastMessage = newest
+        val last = LastMessage.of(items)
+        lastMessage = last
+        // Until it is sent, a message has the time of the phone, which may be ahead of the server.
+        val sentMillis = last?.takeIf { it.isSent }?.sentMillis
+        val previousSentMillis = newestSentMillis ?: systemClock.epochMillis() - FIRST_MESSAGE_MAX_AGE_MILLIS
+        val isNew = sentMillis != null && sentMillis > previousSentMillis
+        if (sentMillis != null && (isNew || newestSentMillis == null)) newestSentMillis = sentMillis
         if (!isOnScreen) return
-        val isNew = hasItems && newest != null && (previous == null || newest.sentMillis > previous.sentMillis)
-        if (isNew && newest.senderId == stepLines.state.value.agentId) stepLines.agentHasWritten()
+        if (isNew && hasItems && last?.senderId == stepLines.state.value.agentId) stepLines.agentHasWritten()
         hasItems = items.isNotEmpty()
     }
 
@@ -129,10 +135,14 @@ class AgentAtWork(
     }
 }
 
+/** The first message shown may be an old one that took time to load: only one written just now is new. */
+private const val FIRST_MESSAGE_MAX_AGE_MILLIS = 60_000
+
 /** Leveragers: who wrote the last message of the timeline, and when, to know whether the next one joins it. */
 internal data class LastMessage(
     val senderId: UserId,
     val sentMillis: Long,
+    val isSent: Boolean,
     private val canBeJoined: Boolean,
 ) {
     /** The rule of `TimelineItemEventFactory.computeGroupPosition`. */
@@ -142,7 +152,7 @@ internal data class LastMessage(
         /** [items]: the newest first. */
         fun of(items: List<TimelineItem>): LastMessage? {
             val newest = items.firstOrNull { (it as? TimelineItem.Virtual)?.model !is TimelineItemTypingNotificationModel }
-            return (newest as? TimelineItem.Event)?.let { LastMessage(it.senderId, it.sentTimeMillis, canBeJoined = !it.canBeGrouped()) }
+            return (newest as? TimelineItem.Event)?.let { LastMessage(it.senderId, it.sentTimeMillis, isSent = it.isRemote, canBeJoined = !it.canBeGrouped()) }
         }
     }
 }
