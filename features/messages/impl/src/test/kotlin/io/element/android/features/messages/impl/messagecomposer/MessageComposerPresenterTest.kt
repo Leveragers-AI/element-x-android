@@ -116,6 +116,7 @@ import io.element.android.libraries.textcomposer.model.TextEditorState
 import io.element.android.services.analytics.test.FakeAnalyticsService
 import io.element.android.tests.testutils.WarmUpRule
 import io.element.android.tests.testutils.awaitLastSequentialItem
+import io.element.android.tests.testutils.consumeItemsUntilPredicate
 import io.element.android.tests.testutils.lambda.any
 import io.element.android.tests.testutils.lambda.assert
 import io.element.android.tests.testutils.lambda.lambdaRecorder
@@ -385,6 +386,22 @@ class MessageComposerPresenterTest : RobolectricTest() {
             assertThat(state.mode).isEqualTo(mode)
             assertThat(state.textEditorState.messageHtml()).isEqualTo("")
             backToNormalMode(state)
+        }
+    }
+
+    @Test
+    fun `present - the text being written stays once a voice message is sent as a reply`() = runTest {
+        val presenter = createPresenter(isRichTextEditorEnabled = false)
+        val mentionLinkBuilder = FakeMentionLinkBuilder(forUserLambda = { Result.success("") })
+        presenter.test {
+            val initialState = awaitFirstItem()
+            (initialState.textEditorState as TextEditorState.Markdown).state.text.update(A_MESSAGE, true)
+            initialState.eventSink(MessageComposerEvent.SetMode(aReplyMode()))
+            val replyState = consumeItemsUntilPredicate { it.mode is MessageComposerMode.Reply }.last()
+            // What the voice message does once sent.
+            replyState.eventSink(MessageComposerEvent.CloseSpecialMode)
+            val normalState = consumeItemsUntilPredicate { it.mode is MessageComposerMode.Normal }.last()
+            assertThat(normalState.textEditorState.messageMarkdown(mentionLinkBuilder)).isEqualTo(A_MESSAGE)
         }
     }
 
