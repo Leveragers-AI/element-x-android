@@ -9,6 +9,7 @@ package io.element.android.libraries.matrix.impl.leveragers
 
 import androidx.lifecycle.Lifecycle
 import com.google.common.truth.Truth.assertThat
+import io.element.android.libraries.matrix.api.core.EventId
 import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.core.UserId
 import io.element.android.libraries.matrix.api.room.RoomMembersState
@@ -136,6 +137,8 @@ class DefaultStepLineServiceTest {
                 readsCount++
                 return features()
             }
+
+            override suspend fun getEvent(roomId: RoomId, eventId: EventId): String = error("Not to be read")
 
             override suspend fun getJoinedMembers(roomId: RoomId): String = error("Not to be read")
 

@@ -11,6 +11,7 @@ import com.google.common.truth.Truth.assertThat
 import io.element.android.libraries.core.extensions.runCatchingExceptions
 import io.element.android.libraries.matrix.api.MatrixClient
 import io.element.android.libraries.matrix.api.user.MatrixUser
+import io.element.android.libraries.matrix.test.AN_EVENT_ID
 import io.element.android.libraries.matrix.test.A_ROOM_ID
 import io.element.android.libraries.matrix.test.A_SESSION_ID
 import io.element.android.libraries.matrix.test.A_SPACE_ID
@@ -65,6 +66,15 @@ class DefaultRoomAgentServerTest : RobolectricTest() {
         webServer.enqueue(MockResponse().setResponseCode(500))
         assertThat(runCatchingExceptions { createServer().getStateEvent(A_SPACE_ID, "com.leveragers.agents", "") }.exceptionOrNull())
             .isInstanceOf(IOException::class.java)
+    }
+
+    @Test
+    fun `an event is read by its identifier`() = runTest {
+        webServer.enqueue(MockResponse().setBody("anEvent"))
+        assertThat(createServer().getEvent(A_ROOM_ID, AN_EVENT_ID)).isEqualTo("anEvent")
+        assertThat(webServer.takeRequest().requestUrl!!.pathSegments)
+            .containsExactly("_matrix", "client", "v3", "rooms", A_ROOM_ID.value, "event", AN_EVENT_ID.value)
+            .inOrder()
     }
 
     @Test

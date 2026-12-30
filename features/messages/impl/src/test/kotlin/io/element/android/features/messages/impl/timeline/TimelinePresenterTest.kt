@@ -53,6 +53,7 @@ import io.element.android.libraries.matrix.api.core.ThreadId
 import io.element.android.libraries.matrix.api.core.UniqueId
 import io.element.android.libraries.matrix.api.core.asEventId
 import io.element.android.libraries.matrix.api.leveragers.AgentChoice
+import io.element.android.libraries.matrix.api.leveragers.EditedEventService
 import io.element.android.libraries.matrix.api.leveragers.RoomAgent
 import io.element.android.libraries.matrix.api.leveragers.RoomAgentService
 import io.element.android.libraries.matrix.api.room.MessageEventType
@@ -73,6 +74,7 @@ import io.element.android.libraries.matrix.test.A_THREAD_ID_2
 import io.element.android.libraries.matrix.test.A_UNIQUE_ID
 import io.element.android.libraries.matrix.test.A_UNIQUE_ID_2
 import io.element.android.libraries.matrix.test.A_USER_ID
+import io.element.android.libraries.matrix.test.leveragers.FakeEditedEventService
 import io.element.android.libraries.matrix.test.leveragers.FakeRoomAgentService
 import io.element.android.libraries.matrix.test.leveragers.FakeStepLineService
 import io.element.android.libraries.matrix.test.leveragers.aMainAgent
@@ -1382,6 +1384,37 @@ class TimelinePresenterTest {
     }
 
     @Test
+    fun `present - focus on an edit shows the message it replaces`() = runTest {
+        val timelineItemIndexer = TimelineItemIndexer()
+        val room = FakeJoinedRoom(
+            liveTimeline = FakeTimeline(timelineItems = flowOf(emptyList())),
+            createTimelineResult = {
+                val item = MatrixTimelineItem.Event(uniqueId = A_UNIQUE_ID, event = anEventTimelineItem(eventId = AN_EVENT_ID_2))
+                Result.success(FakeTimeline(timelineItems = flowOf(listOf(item))))
+            },
+            baseRoom = FakeBaseRoom(
+                roomPermissions = roomPermissions(),
+                threadRootIdForEventResult = { Result.success(null) },
+            ),
+            roomCoroutineScope = backgroundScope,
+        )
+        val presenter = createTimelinePresenter(
+            room = room,
+            timelineItemIndexer = timelineItemIndexer,
+            editedEventService = FakeEditedEventService { roomId, eventId ->
+                assertThat(roomId).isEqualTo(room.roomId)
+                AN_EVENT_ID_2.takeIf { eventId == AN_EVENT_ID }
+            },
+        )
+        presenter.test {
+            awaitFirstItem().eventSink(TimelineEvent.FocusOnEvent(AN_EVENT_ID))
+            val state = consumeItemsUntilPredicate { (it.focusRequestState as? FocusRequestState.Success)?.isIndexed == true }.last()
+            assertThat(state.focusedEventId).isEqualTo(AN_EVENT_ID_2)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun `present - focus on known event retrieves the event from cache`() = runTest {
         val timelineItemIndexer = TimelineItemIndexer()
         val presenter = createTimelinePresenter(
@@ -2188,6 +2221,7 @@ class TimelinePresenterTest {
         readReceiptLoader: ReadReceiptLoader = ReadReceiptLoader { null },
         roomAgentService: RoomAgentService = FakeRoomAgentService(),
         unreadFromHere: UnreadFromHere = anUnreadFromHere(room),
+        editedEventService: EditedEventService = FakeEditedEventService(),
     ): TimelinePresenter {
         return TimelinePresenter(
             timelineItemsFactoryCreator = aTimelineItemsFactoryCreator(),
@@ -2227,6 +2261,7 @@ class TimelinePresenterTest {
                 sessionPreferencesStore = sessionPreferencesStore,
                 systemClock = FakeSystemClock(),
             ),
+            editedEventService = editedEventService,
         )
     }
 }

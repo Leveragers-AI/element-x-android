@@ -91,6 +91,8 @@ class GlobalSearchPresenter(
         var searchResults: AsyncData<GlobalSearchResults> by remember { mutableStateOf(AsyncData.Uninitialized) }
         var currentTarget: GlobalSearchTarget by remember { mutableStateOf(GlobalSearchTarget.ROOMS) }
         val currentMessageSearch: MessageSearch = remember { messageSearchService.createMessageSearch(scope = coroutineScope) }
+        // Leveragers: whether the history was still loading when the messages were last searched.
+        var isLoadingHistory by remember { mutableStateOf(false) }
         var showLearnMoreBottomSheet by rememberSaveable { mutableStateOf(false) }
 
         StartSearchBackfillWhenVisible(isEnabled = isEnabled, isSearchActive = isSearchActive)
@@ -130,7 +132,8 @@ class GlobalSearchPresenter(
             // Apply the query to the message search too
             launch {
                 currentMessageSearch.setQuery(queryState.text.toString())
-                    .onFailure { Timber.e(it, "Could not set query for message search") }
+                    // Leveragers: without the error, it can hold what was searched for.
+                    .onFailure { Timber.e("Could not set query for message search") }
             }
         }
 
@@ -189,6 +192,7 @@ class GlobalSearchPresenter(
                             .awaitAll()
                             .mapNotNull { it }
 
+                        isLoadingHistory = matrixClient.searchBackfillService.isSearchBackfillRunning()
                         searchResults = when {
                             queryState.text.isEmpty() -> AsyncData.Uninitialized
                             mappedResults.isNotEmpty() -> {
@@ -289,6 +293,7 @@ class GlobalSearchPresenter(
             results = searchResults,
             history = searchHistory,
             showLearnMoreBottomSheet = showLearnMoreBottomSheet,
+            isLoadingHistory = isLoadingHistory,
             eventSink = ::handleEvent,
         )
     }
