@@ -41,6 +41,12 @@ data class PlatformNotice(
         data class MessageHeld(val reason: HeldReason, val url: String?) : Kind
         data object MessageUnread : Kind
         data object MessageFailed : Kind
+
+        /** A secret an agent shows for a while, its [value] kept exactly as it was sent. */
+        data class Secret(val title: String, val value: String, val expiresAt: Long) : Kind {
+            /** The value stays out of the logs. */
+            override fun toString(): String = "Secret(title=$title, value=***, expiresAt=$expiresAt)"
+        }
     }
 
     enum class HeldReason {
@@ -57,6 +63,9 @@ data class PlatformNotice(
 
         /** The last millisecond of the year 9999, a later date isn't one. */
         private const val MAX_TIMESTAMP = 253_402_300_799_999.0
+
+        private const val MAX_SECRET_TITLE_LENGTH = 120
+        private const val MAX_SECRET_VALUE_LENGTH = 4096
 
         /** The facts in an event's JSON, or `null` when it has none, or not all of them: the message then shows as its text. */
         fun fromEventJson(eventJson: String?): PlatformNotice? {
@@ -112,6 +121,12 @@ data class PlatformNotice(
                 )
                 "message_unread" -> Kind.MessageUnread
                 "message_failed" -> Kind.MessageFailed
+                "secret" -> Kind.Secret(
+                    title = title?.takeIf { it.length <= MAX_SECRET_TITLE_LENGTH } ?: return null,
+                    // Not trimmed like the other texts: its spaces and line breaks are part of it.
+                    value = get("value").string()?.takeIf { it.length in 1..MAX_SECRET_VALUE_LENGTH } ?: return null,
+                    expiresAt = get("expires_at").positiveNumber()?.takeIf { it <= MAX_TIMESTAMP && it % 1 == 0.0 }?.toLong() ?: return null,
+                )
                 else -> null
             }
         }

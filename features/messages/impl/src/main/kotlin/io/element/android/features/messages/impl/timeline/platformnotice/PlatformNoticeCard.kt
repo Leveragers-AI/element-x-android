@@ -54,7 +54,7 @@ private val cardShape = RoundedCornerShape(21.dp)
 private val buttonShape = RoundedCornerShape(24.dp)
 
 /** From this text size on, there is no room left beside the icon. */
-private const val STACKED_FONT_SCALE = 1.5f
+internal const val STACKED_FONT_SCALE = 1.5f
 
 /** Leveragers: a message of the platform, as a card in place of the bubble. */
 @Composable
@@ -64,13 +64,38 @@ fun PlatformNoticeCard(
     onLongClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
+    val secret = content.notice.kind as? PlatformNotice.Kind.Secret
+    if (secret != null) {
+        PlatformNoticeSecretCard(content = content, secret = secret, onLongClick = onLongClick, modifier = modifier)
+        return
+    }
     val wording = rememberWording(content)
     val action = wording.action
+    PlatformNoticeCardLayout(kind = content.notice.kind, wording = wording, isFullWidth = action != null, modifier = modifier) {
+        if (action != null) {
+            ActionButton(
+                label = action.label,
+                onClick = { onLinkClick(Link(url = action.url, text = action.label)) },
+                onLongClick = onLongClick,
+            )
+        }
+    }
+}
+
+/** The card and what its message is about, above its [actions]. */
+@Composable
+internal fun PlatformNoticeCardLayout(
+    kind: PlatformNotice.Kind,
+    wording: PlatformNoticeWording,
+    isFullWidth: Boolean,
+    modifier: Modifier = Modifier,
+    actions: @Composable () -> Unit,
+) {
     Column(
         modifier = modifier
             .widthIn(max = 450.dp)
             // Cards with a button share one width, so that several in a row line up.
-            .then(if (action != null) Modifier.fillMaxWidth() else Modifier)
+            .then(if (isFullWidth) Modifier.fillMaxWidth() else Modifier)
             .background(LeveragersNoticeStyle.cardBackground(), cardShape)
             .border(1.dp, LeveragersNoticeStyle.cardBorder(), cardShape)
             .padding(start = 14.dp, end = 14.dp, top = 13.dp, bottom = 14.dp),
@@ -82,20 +107,14 @@ fun PlatformNoticeCard(
             verticalArrangement = Arrangement.spacedBy(11.dp),
         ) {
             wording.context?.let { SecondaryText(it) }
-            Subject(kind = content.notice.kind, wording = wording)
+            Subject(kind = kind, wording = wording)
         }
-        if (action != null) {
-            ActionButton(
-                label = action.label,
-                onClick = { onLinkClick(Link(url = action.url, text = action.label)) },
-                onLongClick = onLongClick,
-            )
-        }
+        actions()
     }
 }
 
 @Composable
-private fun rememberWording(content: PlatformNoticeContent): PlatformNoticeWording {
+internal fun rememberWording(content: PlatformNoticeContent): PlatformNoticeWording {
     val personId = content.notice.personId
     // The members may load after the messages, the name then shows up.
     val member = if (personId != null && MatrixPatterns.isUserId(personId)) rememberRoomMember(UserId(personId)) else null
@@ -139,9 +158,10 @@ private fun Subject(kind: PlatformNotice.Kind, wording: PlatformNoticeWording) {
 }
 
 @Composable
-private fun SecondaryText(text: AnnotatedString) {
+internal fun SecondaryText(text: AnnotatedString, modifier: Modifier = Modifier) {
     Text(
         text = text,
+        modifier = modifier,
         style = ElementTheme.typography.fontBodyMdRegular,
         color = ElementTheme.colors.textPrimary.copy(alpha = 0.68f),
     )
@@ -166,13 +186,25 @@ private fun PlatformNoticeIcon(kind: PlatformNotice.Kind, size: Dp) {
 }
 
 @Composable
-private fun ActionButton(label: String, onClick: () -> Unit, onLongClick: (() -> Unit)?) {
+internal fun ActionButton(
+    label: String,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    isPrimary: Boolean = true,
+) {
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .clip(buttonShape)
-            .background(ElementTheme.colors.bgActionPrimaryRest)
+            .then(
+                if (isPrimary) {
+                    Modifier.background(ElementTheme.colors.bgActionPrimaryRest)
+                } else {
+                    Modifier.border(1.dp, ElementTheme.colors.borderInteractiveSecondary, buttonShape)
+                }
+            )
             // A long press opens the menu of the message, as on the rest of the card.
             .combinedClickable(role = Role.Button, onLongClick = onLongClick, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 8.dp),
@@ -181,7 +213,7 @@ private fun ActionButton(label: String, onClick: () -> Unit, onLongClick: (() ->
         Text(
             text = label,
             style = ElementTheme.typography.fontBodyMdMedium,
-            color = ElementTheme.colors.textOnSolidPrimary,
+            color = if (isPrimary) ElementTheme.colors.textOnSolidPrimary else ElementTheme.colors.textPrimary,
             textAlign = TextAlign.Center,
         )
     }

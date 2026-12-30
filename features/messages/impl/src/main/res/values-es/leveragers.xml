@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Leveragers: texts of the card of a secret, the same as in the iOS app and on Element Web (see LEVERAGERS.md).
+  -->
+<resources>
+    <string name="platform_notice_secret_copied">"Copiado"</string>
+    <string name="platform_notice_secret_copy">"Copiar"</string>
+    <string name="platform_notice_secret_expired">"Este secreto ya no se muestra."</string>
+    <string name="platform_notice_secret_expires_at">"Desaparece a las %1$s"</string>
+    <string name="platform_notice_secret_hide">"Ocultar"</string>
+    <string name="platform_notice_secret_show">"Mostrar"</string>
+</resources>
