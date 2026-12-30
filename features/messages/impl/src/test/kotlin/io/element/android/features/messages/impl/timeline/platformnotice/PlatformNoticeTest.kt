@@ -146,8 +146,8 @@ class PlatformNoticeTest {
 
     @Test
     fun `the value of a secret is kept as it is, its title is trimmed`() {
-        assertThat(notice(""""kind":"secret","v":1,"title":" Clé de Renaud ","value":"  a b\n\tc \n","expires_at":1798550640000"""))
-            .isEqualTo(PlatformNotice(Kind.Secret(title = "Clé de Renaud", value = "  a b\n\tc \n", expiresAt = 1_798_550_640_000)))
+        assertThat(notice(""""kind":"secret","v":1,"title":" Clé du compte ","value":"  a b\n\tc \n","expires_at":1798550640000"""))
+            .isEqualTo(PlatformNotice(Kind.Secret(title = "Clé du compte", value = "  a b\n\tc \n", expiresAt = 1_798_550_640_000)))
         assertThat(secret(value = "\" \"")?.value).isEqualTo(" ")
         assertThat(secret(value = "\"${"x".repeat(4096)}\"")?.value).hasLength(4096)
         assertThat(secret(title = "\"${"x".repeat(120)}\"")?.title).hasLength(120)
@@ -163,10 +163,10 @@ class PlatformNoticeTest {
 
     @Test
     fun `the value of a secret is never printed`() {
-        val kind = Kind.Secret(title = "Clé de Renaud", value = "not-to-be-logged", expiresAt = 1000)
+        val kind = Kind.Secret(title = "Clé du compte", value = "not-to-be-logged", expiresAt = 1000)
         val content = aPlatformNoticeContent(kind)
         listOf(kind, content.notice, content, aTimelineItemNoticeContent().copy(platformNotice = content)).forEach {
-            assertThat(it.toString()).contains("Clé de Renaud")
+            assertThat(it.toString()).contains("Clé du compte")
             assertThat(it.toString()).doesNotContain("not-to-be-logged")
         }
     }

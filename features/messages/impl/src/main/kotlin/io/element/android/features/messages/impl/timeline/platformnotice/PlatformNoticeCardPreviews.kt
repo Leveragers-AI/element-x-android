@@ -75,7 +75,7 @@ internal fun aPlatformNoticeKindList(): List<Kind> = listOf(
 internal fun aPlatformNoticeSecret(
     value: String = "EsTx ABcd 1234 efGH 5678 ijKL 9012 mnOP 3456 qrST 7890 uvWX",
     expiresAt: Long = PREVIEW_SENT_AT + 900_000,
-) = Kind.Secret(title = "Clé de récupération de Renaud", value = value, expiresAt = expiresAt)
+) = Kind.Secret(title = "Clé de récupération du compte", value = value, expiresAt = expiresAt)
 
 internal fun aPlatformNoticeContent(
     kind: Kind,

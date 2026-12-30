@@ -50,7 +50,7 @@ class PlatformNoticeSecretCardTest : RobolectricTest() {
     @Test
     fun `a masked secret is in no description, its value shows as it is and hides again`() = runAndroidComposeUiTest<ComponentActivity> {
         setCard()
-        onNodeWithContentDescription("Clé de récupération de Renaud").assertExists()
+        onNodeWithContentDescription("Clé de récupération du compte").assertExists()
         onNodeWithContentDescription("Disappears at 13:24").assertExists()
         assertThat(semantics()).doesNotContain("line")
         onNodeWithText("Show").performClick()
@@ -116,7 +116,7 @@ class PlatformNoticeSecretCardTest : RobolectricTest() {
     }
 
     private fun AndroidComposeUiTest<ComponentActivity>.assertExpired() {
-        onNodeWithContentDescription("Clé de récupération de Renaud. This secret is no longer shown").assertExists()
+        onNodeWithContentDescription("Clé de récupération du compte. This secret is no longer shown").assertExists()
         onNodeWithContentDescription("Disappears", substring = true).assertDoesNotExist()
         onNode(hasClickAction() and !isBubble).assertDoesNotExist()
         assertThat(semantics()).doesNotContain("line")
