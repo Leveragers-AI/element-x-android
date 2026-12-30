@@ -340,6 +340,37 @@ internal fun BlockNode.containsHorizontalRule(): Boolean = when (this) {
     is ParagraphNode, is HeaderNode, is CodeBlockNode, is TableNode -> false
 }
 
+/** Leveragers: what is drawn of a table, and what is left out of a very big one, counted below it as for a table file. */
+@Composable
+internal fun LeveragersTable(
+    table: LeveragersShownTable,
+    modifier: Modifier = Modifier,
+    cell: @Composable (TableCellNode, TextStyle, Color) -> Unit,
+) {
+    if (table.hiddenRowCount == 0 && table.hiddenColumnCount == 0) {
+        TableCard(node = table.node, modifier = modifier, cell = cell)
+        return
+    }
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        TableCard(node = table.node, cell = cell)
+        if (table.hiddenRowCount > 0) {
+            TableNote(stringResource(R.string.leveragers_table_rows_not_shown, table.hiddenRowCount))
+        }
+        if (table.hiddenColumnCount > 0) {
+            TableNote(stringResource(R.string.leveragers_table_columns_not_shown, table.hiddenColumnCount))
+        }
+    }
+}
+
+@Composable
+private fun TableNote(text: String) {
+    Text(
+        text = text,
+        style = ElementTheme.typography.fontBodySmRegular,
+        color = ElementTheme.colors.textSecondary,
+    )
+}
+
 /**
  * Leveragers: a table on a white card as on Element Web, its header greyed in small semibold letters and its rows
  * separated by a light line, always within the bubble's width as in the iOS app: the columns share the width when
@@ -348,12 +379,12 @@ internal fun BlockNode.containsHorizontalRule(): Boolean = when (this) {
  * given style and colour. Accessibility services read the table one row per line, as its cells aren't laid out in order.
  */
 @Composable
-internal fun LeveragersTable(
+private fun TableCard(
     node: TableNode,
     modifier: Modifier = Modifier,
     cell: @Composable (TableCellNode, TextStyle, Color) -> Unit,
 ) {
-    val columnCount = (listOfNotNull(node.header) + node.rows).maxOfOrNull { it.size } ?: 0
+    val columnCount = node.columnCount()
     if (columnCount == 0) return
     val bodyStyle = ElementTheme.typography.fontBodyMdRegular
     val headerStyle = ElementTheme.typography.fontBodySmMedium.copy(fontWeight = FontWeight.SemiBold)
