@@ -207,6 +207,8 @@ class DefaultVoiceMessageComposerPresenter(
                         null
                     }
                 )
+            }.invokeOnCompletion {
+                voiceMessage.onSendingStopped()
             }
         }
 

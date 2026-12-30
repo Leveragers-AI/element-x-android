@@ -47,6 +47,7 @@ import io.element.android.libraries.voicerecorder.test.FakeVoiceRecorder
 import io.element.android.services.analytics.test.FakeAnalyticsService
 import io.element.android.tests.testutils.WarmUpRule
 import io.element.android.tests.testutils.test
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -100,6 +101,18 @@ class DefaultVoiceMessagesInProgressTest {
             assertThat(mediaSender.sendCount).isEqualTo(1)
             mediaSender.result.complete(Result.success(Unit))
             assertThat(lastState().voiceMessageState).isEqualTo(VoiceMessageState.Idle)
+        }
+    }
+
+    @Test
+    fun `a sending cancelled along the way can be tried again`() = runTest {
+        createVoiceMessageComposerPresenter().visit {
+            recordAndSend()
+            mediaSender.result.completeExceptionally(CancellationException("The timeline is gone"))
+            assertThat(lastState().preview().isSending).isFalse()
+            latest.eventSink(VoiceMessageComposerEvent.SendVoiceMessage)
+            advanceUntilIdle()
+            assertThat(mediaSender.sendCount).isEqualTo(2)
         }
     }
 

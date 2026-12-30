@@ -102,6 +102,9 @@ class VoiceMessageInProgress(val recorder: VoiceRecorder) {
 
     fun onSendingFinished(failure: FailedVoiceMessage?) = _status.update { it.copy(isSending = false, failure = failure) }
 
+    /** Whatever the outcome, even cancelled along the way: the voice message, if still there, can be sent again. */
+    fun onSendingStopped() = _status.update { it.copy(isSending = false) }
+
     fun onFailureReported() = _status.update { it.copy(failure = null) }
 
     fun onDisplayed() = displayCount.update { it + 1 }
