@@ -31,6 +31,8 @@ import io.element.android.libraries.preferences.api.store.VideoCompressionPreset
 import io.element.android.tests.testutils.lambda.lambdaRecorder
 import io.element.android.tests.testutils.robolectric.RobolectricTest
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -164,6 +166,39 @@ class DefaultMediaSenderTest : RobolectricTest() {
         // Assert the file is not being uploaded anymore
         assertThat(sender.hasOngoingMediaUploads).isFalse()
         sendFileResult.assertions().isCalledOnce()
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `cancelling the coroutine cancels the upload of a media and of a gallery`() = runTest(StandardTestDispatcher()) {
+        var cancelCount = 0
+        val endlessUpload = object : MediaUploadHandler {
+            override suspend fun await(): Result<Unit> = awaitCancellation()
+            override fun cancel() {
+                cancelCount++
+            }
+        }
+        val sender = createDefaultMediaSender(
+            room = FakeJoinedRoom(
+                liveTimeline = FakeTimeline().apply {
+                    sendFileLambda = { _, _, _, _, _ -> Result.success(endlessUpload) }
+                    sendGalleryLambda = { _, _, _, _ -> Result.success(endlessUpload) }
+                },
+            ),
+        )
+        val media = MediaUploadInfo.AnyFile(
+            file = File("image.jpg"),
+            fileInfo = FileInfo(mimetype = MimeTypes.Jpeg, size = 0, thumbnailInfo = null, thumbnailSource = null),
+        )
+        val mediaJob = launch { sender.sendPreProcessedMedia(media, caption = null, formattedCaption = null, inReplyToEventId = null) }
+        advanceTimeBy(3L)
+        mediaJob.cancelAndJoin()
+        assertThat(cancelCount).isEqualTo(1)
+
+        val galleryJob = launch { sender.sendGallery(listOf(media, media), caption = null, formattedCaption = null, inReplyToEventId = null) }
+        advanceTimeBy(3L)
+        galleryJob.cancelAndJoin()
+        assertThat(cancelCount).isEqualTo(2)
     }
 
     @Test
