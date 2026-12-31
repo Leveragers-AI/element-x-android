@@ -7,14 +7,39 @@
 
 package io.element.android.libraries.matrix.impl.room
 
+import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import io.element.android.libraries.matrix.api.room.SendQueueUpdate
+import io.element.android.libraries.matrix.impl.fixtures.fakes.FakeFfiRoom
+import io.element.android.libraries.matrix.impl.fixtures.fakes.FakeFfiTaskHandle
 import io.element.android.libraries.matrix.test.A_TRANSACTION_ID
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import org.matrix.rustcomponents.sdk.QueueWedgeError
 import org.matrix.rustcomponents.sdk.RoomSendQueueUpdate
+import org.matrix.rustcomponents.sdk.SendQueueListener
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class SendQueueUpdatesExtTest {
+    @Test
+    fun `the events which were already waiting to be sent aren't given as new ones`() = runTest {
+        var listener: SendQueueListener? = null
+        val room = FakeFfiRoom(
+            subscribeToSendQueueUpdatesLambda = {
+                listener = it
+                it.onUpdate(RoomSendQueueUpdate.NewLocalEvent("waiting"))
+                FakeFfiTaskHandle()
+            }
+        )
+        room.sendQueueUpdates().test {
+            runCurrent()
+            listener!!.onUpdate(RoomSendQueueUpdate.NewLocalEvent(A_TRANSACTION_ID.value))
+            assertThat(awaitItem()).isEqualTo(SendQueueUpdate.NewLocalEvent(A_TRANSACTION_ID))
+        }
+    }
+
     @Test
     fun `map SendError keeps isRecoverable`() {
         listOf(true, false).forEach { isRecoverable ->

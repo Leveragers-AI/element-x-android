@@ -16,9 +16,11 @@ import kotlinx.coroutines.test.TestScope
 class FakeUnreadFromStore(
     private val readResult: suspend (RoomId) -> EventId? = { lambdaError() },
     private val writeResult: suspend (RoomId, EventId) -> Result<Unit> = { _, _ -> lambdaError() },
+    private val clearResult: suspend (RoomId) -> Result<Unit> = { lambdaError() },
 ) : UnreadFromStore {
     override suspend fun read(roomId: RoomId): EventId? = readResult(roomId)
     override suspend fun write(roomId: RoomId, eventId: EventId): Result<Unit> = writeResult(roomId, eventId)
+    override suspend fun clear(roomId: RoomId): Result<Unit> = clearResult(roomId)
 }
 
 fun TestScope.anUnreadFromHere(

@@ -20,6 +20,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 import kotlin.time.Duration.Companion.seconds
@@ -29,7 +31,7 @@ import kotlin.time.Duration.Companion.seconds
  * forgotten when the room is left, so coming back from another screen (room details, media, thread) changes nothing.
  *
  * The SDK clears the unread mark along with each read receipt. So once the user has marked the room, no receipt is sent
- * until the room is left.
+ * until the room is left, or the user writes in it.
  */
 @SingleIn(RoomScope::class)
 @Inject
@@ -57,6 +59,17 @@ class UnreadFromHere(
             roomCoroutineScope.async { readFirstUnreadEvent() }
         } else {
             CompletableDeferred(value = null)
+        }
+    }
+
+    init {
+        roomCoroutineScope.launch {
+            _firstUnreadEventId.collectLatest { eventId ->
+                if (eventId != null) {
+                    room.awaitSentMessage()
+                    onMessageSent()
+                }
+            }
         }
     }
 
@@ -116,6 +129,15 @@ class UnreadFromHere(
         keepsMark = false
         isOpeningOutdated = true
         _firstUnreadEventId.value = null
+    }
+
+    /** The user wrote in the room, so they are done with the mark. */
+    private fun onMessageSent() {
+        val isMarked = keepsMark
+        forget()
+        if (isMarked) {
+            roomCoroutineScope.launch { store.clear(room.roomId) }
+        }
     }
 
     /**
