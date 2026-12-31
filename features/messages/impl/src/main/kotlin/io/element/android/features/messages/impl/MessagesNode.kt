@@ -85,6 +85,7 @@ import io.element.android.services.analytics.api.AnalyticsService
 import io.element.android.services.analytics.api.finishLongRunningTransaction
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -290,7 +291,8 @@ class MessagesNode(
         ) {
             val state = presenter.present()
 
-            BackHandler {
+            // Leveragers: the side panel closes first. Coming back from another screen, this handler would be before the one of the panel.
+            BackHandler(enabled = LocalSidePanel.current?.isOpen != true) {
                 state.eventSink(MessagesEvent.MarkAsFullyReadAndExit)
             }
 
@@ -386,7 +388,11 @@ class MessagesNode(
             if (sidePanel != null) {
                 val eventSink by rememberUpdatedState(state.eventSink)
                 DisposableEffect(sidePanel) {
-                    val onLeave = { eventSink(MessagesEvent.LeaveFromSidePanel) }
+                    val onLeave: suspend () -> Unit = {
+                        val canLeave = CompletableDeferred<Unit>()
+                        eventSink(MessagesEvent.LeaveFromSidePanel(onReady = { canLeave.complete(Unit) }))
+                        canLeave.await()
+                    }
                     sidePanel.onLeaveConversation = onLeave
                     onDispose {
                         if (sidePanel.onLeaveConversation === onLeave) sidePanel.onLeaveConversation = null

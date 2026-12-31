@@ -342,6 +342,7 @@ class LoggedInFlowNode(
                     override fun navigateToRoom(roomId: RoomId, eventId: EventId?, joinedRoom: JoinedRoom?) {
                         // Leveragers: the conversation is already there, next to the panel.
                         if (sidePanel.isOpen && eventId == null && sidePanel.currentRoomId == roomId.value) {
+                            joinedRoom?.destroy()
                             sidePanel.close()
                             return
                         }

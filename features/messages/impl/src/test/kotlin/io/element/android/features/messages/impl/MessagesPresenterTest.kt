@@ -1583,6 +1583,7 @@ class MessagesPresenterTest {
     @Test
     fun `present - leaving the room marks it as read up to the last message displayed`() = runTest {
         val markAsFullyRead = lambdaRecorder<RoomId, EventId, Unit> { _, _ -> }
+        var isRoomDestroyed = false
         val timeline = FakeTimeline(
             timelineItems = flowOf(
                 listOf(AN_EVENT_ID, AN_EVENT_ID_2).map {
@@ -1595,7 +1596,9 @@ class MessagesPresenterTest {
             baseRoom = FakeBaseRoom(
                 roomPermissions = roomPermissions(),
                 initialRoomInfo = aRoomInfo(numUnreadMessages = 1),
-                loadOwnReadReceiptResult = { Result.success(OwnReadReceipt(null, 0L)) },
+                loadOwnReadReceiptResult = {
+                    if (isRoomDestroyed) Result.failure(IllegalStateException("The room is destroyed")) else Result.success(OwnReadReceipt(null, 0L))
+                },
             ),
             liveTimeline = timeline,
             typingNoticeResult = { Result.success(Unit) },
@@ -1613,9 +1616,11 @@ class MessagesPresenterTest {
             val initialState = awaitItem()
             initialState.eventSink(MessagesEvent.MarkAsFullyReadAndExit)
             advanceTimeBy(10.milliseconds)
-            // Another room is chosen in the side panel
-            initialState.eventSink(MessagesEvent.LeaveFromSidePanel)
+            // Another room is chosen in the side panel, which destroys this one as soon as it can
+            initialState.eventSink(MessagesEvent.LeaveFromSidePanel(onReady = { isRoomDestroyed = true }))
+            assertThat(isRoomDestroyed).isFalse()
             advanceTimeBy(10.milliseconds)
+            assertThat(isRoomDestroyed).isTrue()
             markAsFullyRead.assertions().isCalledExactly(2).withSequence(
                 listOf(any(), value(AN_EVENT_ID)),
                 listOf(any(), value(AN_EVENT_ID)),

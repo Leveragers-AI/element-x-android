@@ -43,8 +43,8 @@ class SidePanel {
     /** Where a swipe opens the panel, in the coordinates of the window: the messages. */
     var swipeArea: Rect? = null
 
-    /** Called when the conversation is about to be replaced by the one of a room chosen in the panel. */
-    var onLeaveConversation: (() -> Unit)? = null
+    /** Waited for before the conversation is replaced by the one of a room chosen in the panel: its room can't be read afterwards. */
+    var onLeaveConversation: (suspend () -> Unit)? = null
 
     fun open() {
         dragTranslation = null

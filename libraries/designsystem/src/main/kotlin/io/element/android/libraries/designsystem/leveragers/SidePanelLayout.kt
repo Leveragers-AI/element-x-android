@@ -55,15 +55,19 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.hideFromAccessibility
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import io.element.android.compound.theme.ElementTheme
 import io.element.android.libraries.androidutils.ui.hideKeyboard
+import io.element.android.libraries.ui.strings.CommonStrings
 import kotlinx.coroutines.flow.collectLatest
 import kotlin.math.abs
 import kotlin.math.min
@@ -134,10 +138,8 @@ class SidePanelScope internal constructor(
                 .background(ElementTheme.colors.bgCanvasDefault)
                 .then(
                     if (sidePanel.isOpen) {
-                        Modifier
-                            // The keyboard of the panel doesn't push the conversation.
-                            .consumeWindowInsets(WindowInsets.ime)
-                            .semantics { hideFromAccessibility() }
+                        // The keyboard of the panel doesn't push the conversation.
+                        Modifier.consumeWindowInsets(WindowInsets.ime)
                     } else {
                         Modifier
                     }
@@ -150,10 +152,11 @@ class SidePanelScope internal constructor(
         }
     }
 
-    /** Fades the conversation while the panel is open, a tap on it closes the panel. */
+    /** Fades the conversation while the panel is open, a tap on it closes the panel. For TalkBack, it is a button hiding what it covers. */
     @Composable
     private fun BoxScope.Veil(modifier: Modifier = Modifier) {
         val color = ElementTheme.colors.bgCanvasDefault
+        val closeLabel = stringResource(CommonStrings.action_close)
         Box(
             modifier = modifier
                 .matchParentSize()
@@ -169,7 +172,16 @@ class SidePanelScope internal constructor(
                         sidePanel.close()
                     }
                 }
-                .clearAndSetSemantics {}
+                .clearAndSetSemantics {
+                    if (sidePanel.isOpen) {
+                        contentDescription = closeLabel
+                        role = Role.Button
+                        onClick {
+                            sidePanel.close()
+                            true
+                        }
+                    }
+                }
         )
     }
 }
@@ -211,7 +223,8 @@ fun SidePanelLayout(
         // The panel doesn't open over the keyboard of the conversation, and takes its own away when closing.
         val view = LocalView.current
         val focusManager = LocalFocusManager.current
-        val isMoving = sidePanel.isOpen || sidePanel.dragTranslation != null
+        // Derived, for the screen not to be composed again each time the finger moves.
+        val isMoving by remember(sidePanel) { derivedStateOf { sidePanel.isOpen || sidePanel.dragTranslation != null } }
         LaunchedEffect(isMoving) {
             if (isMoving || scope.isPanelVisible) {
                 view.hideKeyboard()
@@ -273,6 +286,9 @@ private fun Modifier.sidePanelGesture(
                     if (change.changedToUp()) {
                         sidePanel.endDrag(velocityTracker.calculateVelocity().x * direction / density)
                         hasEnded = true
+                    } else if (!change.pressed) {
+                        // Taken over by the system, for going back or changing apps: there is no other event.
+                        break
                     } else {
                         translation += change.positionChange().x * direction
                         sidePanel.drag(translation / density)

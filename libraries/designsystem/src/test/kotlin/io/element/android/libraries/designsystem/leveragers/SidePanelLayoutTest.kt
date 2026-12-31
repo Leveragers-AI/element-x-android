@@ -26,14 +26,19 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.AndroidComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.v2.runAndroidComposeUiTest
@@ -41,9 +46,11 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
+import io.element.android.libraries.ui.strings.CommonStrings
 import io.element.android.tests.testutils.robolectric.RobolectricTest
 import org.junit.Test
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 private const val PANEL = "panel"
 private const val CARD = "card"
@@ -125,6 +132,51 @@ class SidePanelLayoutTest : RobolectricTest() {
     }
 
     @Test
+    fun `going back closes the panel first after another screen covered everything too`() = runAndroidComposeUiTest<ComponentActivity> {
+        var areSettingsShown by mutableStateOf(false)
+        setContent { if (!areSettingsShown) TestedLayout() }
+        sidePanel.open()
+        waitForIdle()
+        areSettingsShown = true
+        waitForIdle()
+        areSettingsShown = false
+        waitForIdle()
+        runOnUiThread { activity!!.onBackPressedDispatcher.onBackPressed() }
+        waitForIdle()
+        assertThat(sidePanel.isOpen).isFalse()
+        assertThat(conversationBacks).isEqualTo(0)
+    }
+
+    @Test
+    fun `a drag taken over by the system puts the conversation back`() = runAndroidComposeUiTest<ComponentActivity> {
+        setLayout()
+        onNodeWithTag(MESSAGES).performTouchInput {
+            down(centerLeft.copy(x = 100f))
+            moveBy(Offset(100f, 0f))
+            moveBy(Offset(150f, 0f))
+            cancel()
+        }
+        waitForIdle()
+        assertThat(sidePanel.isOpen).isFalse()
+        assertThat(sidePanel.dragTranslation).isNull()
+        assertThat(cardLeft()).isEqualTo(0.dp)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE) // The other one doesn't compute what is covered
+    fun `for TalkBack, the open panel hides the conversation behind a button closing it`() = runAndroidComposeUiTest<ComponentActivity> {
+        setLayout()
+        assertThat(isComposerVisibleToTalkBack()).isTrue()
+        sidePanel.open()
+        waitForIdle()
+        assertThat(isComposerVisibleToTalkBack()).isFalse()
+        onNodeWithContentDescription(activity!!.getString(CommonStrings.action_close)).performSemanticsAction(SemanticsActions.OnClick)
+        waitForIdle()
+        assertThat(sidePanel.isOpen).isFalse()
+        assertThat(isComposerVisibleToTalkBack()).isTrue()
+    }
+
+    @Test
     fun `from right to left, the panel is on the right and the gestures follow it`() = runAndroidComposeUiTest<ComponentActivity> {
         setLayout(LayoutDirection.Rtl)
         swipeOn(MESSAGES, dx = 600f)
@@ -170,6 +222,12 @@ class SidePanelLayoutTest : RobolectricTest() {
         with(onNodeWithTag(CARD, useUnmergedTree = true).getBoundsInRoot()) { assertThat((right - left).value).isWithin(0.5f).of(800f) }
     }
 
+    private fun AndroidComposeUiTest<ComponentActivity>.isComposerVisibleToTalkBack(): Boolean {
+        val node = onNodeWithTag(COMPOSER, useUnmergedTree = true).fetchSemanticsNode()
+        val view = (node.root as ViewRootForTest).view
+        return view.accessibilityNodeProvider.createAccessibilityNodeInfo(node.id)?.isVisibleToUser == true
+    }
+
     private fun AndroidComposeUiTest<ComponentActivity>.cardLeft() = onNodeWithTag(CARD, useUnmergedTree = true).getBoundsInRoot().left
 
     private fun AndroidComposeUiTest<ComponentActivity>.swipeOn(tag: String, dx: Float, dy: Float = 0f) {
@@ -201,7 +259,8 @@ class SidePanelLayoutTest : RobolectricTest() {
                 }
             }
             Card {
-                BackHandler { conversationBacks++ }
+                // As in the conversation.
+                BackHandler(enabled = !sidePanel.isOpen) { conversationBacks++ }
                 Column(Modifier.fillMaxSize().testTag(CARD)) {
                     Box(Modifier.weight(1f).opensSidePanelOnSwipe(sidePanel)) {
                         LazyColumn(Modifier.fillMaxSize().testTag(MESSAGES), state = messagesState) {
