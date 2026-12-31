@@ -49,6 +49,7 @@ import io.element.android.libraries.matrix.api.room.JoinedRoom
 import io.element.android.libraries.matrix.api.room.draft.ComposerDraft
 import io.element.android.libraries.matrix.api.room.draft.ComposerDraftType
 import io.element.android.libraries.matrix.api.timeline.Timeline
+import io.element.android.libraries.matrix.test.AN_EXCEPTION
 import io.element.android.libraries.matrix.test.A_CAPTION
 import io.element.android.libraries.matrix.test.A_THREAD_ID
 import io.element.android.libraries.matrix.test.media.FakeMediaUploadHandler
@@ -656,6 +657,38 @@ class AttachmentsPreviewPresenterTest : RobolectricTest() {
             assertThat(uploads.count { it.isSent }).isEqualTo(1)
             assertThat(expectMostRecentItem().sendActionState).isEqualTo(SendActionState.Done)
             onDoneListener.assertions().isCalledOnce()
+        }
+    }
+
+    @Test
+    fun `present - retry after a failed preparation sends a single file, each time it is needed`() = runTest {
+        val uploads = mutableListOf<ControlledUpload>()
+        val mediaPreProcessor = FakeMediaPreProcessor().apply { givenResult(Result.failure(AN_EXCEPTION)) }
+        val presenter = createAttachmentsPreviewPresenter(
+            room = FakeJoinedRoom(
+                liveTimeline = FakeTimeline().apply {
+                    sendFileLambda = { _, _, _, _, _ -> Result.success(ControlledUpload().also { uploads += it }) }
+                }
+            ),
+            mediaPreProcessor = mediaPreProcessor,
+            onDoneListener = { },
+        )
+        presenter.test {
+            val state = awaitItem()
+            // The preparation fails before the sending, then at each attempt.
+            repeat(3) {
+                state.eventSink(AttachmentsPreviewEvent.SendAttachment)
+                advanceUntilIdle()
+                assertThat(expectMostRecentItem().sendActionState).isInstanceOf(SendActionState.Failure::class.java)
+            }
+            mediaPreProcessor.givenResult(Result.success(mediaUploadInfo))
+            state.eventSink(AttachmentsPreviewEvent.SendAttachment)
+            state.eventSink(AttachmentsPreviewEvent.SendAttachment)
+            advanceUntilIdle()
+            uploads.single().finish.complete(Unit)
+            advanceUntilIdle()
+            assertThat(uploads.single().isSent).isTrue()
+            assertThat(expectMostRecentItem().sendActionState).isEqualTo(SendActionState.Done)
         }
     }
 

@@ -261,8 +261,11 @@ class AttachmentsPreviewPresenter(
         fun handleEvent(event: AttachmentsPreviewEvent) {
             when (event) {
                 is AttachmentsPreviewEvent.SendAttachment -> {
-                    val isSending = ongoingSendAttachmentJob.value?.isActive == true || uploadJob?.isActive == true
+                    val hasFailed = sendActionState.value is SendActionState.Failure
+                    val isSending = !hasFailed && (ongoingSendAttachmentJob.value?.isActive == true || uploadJob?.isActive == true)
                     if (isSending || isDismissing || sendActionState.value is SendActionState.Done) return
+                    // After a failed preparation, it would still be waiting for the media.
+                    ongoingSendAttachmentJob.value?.cancel()
                     ongoingSendAttachmentJob.value = coroutineScope.launch {
                         if (preprocessMediaJob?.isActive != true && sendActionState.value !is SendActionState.Sending.ReadyToUpload) {
                             val configs = mediaOptimizationSelectorStates.map {
