@@ -5,4 +5,6 @@
 <resources>
     <string name="screen_identity_confirmed_leveragers_title">"C'est confirmé"</string>
     <string name="screen_identity_confirmed_leveragers_subtitle">"Cet appareil a maintenant accès à toutes vos conversations."</string>
+    <!-- The button that opens the room list beside the conversation. -->
+    <string name="leveragers_side_panel_open">"Afficher les salons"</string>
 </resources>

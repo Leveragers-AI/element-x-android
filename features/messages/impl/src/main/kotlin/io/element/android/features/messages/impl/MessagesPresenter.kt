@@ -325,6 +325,14 @@ class MessagesPresenter(
                 MessagesEvent.ShowLiveLocationShare -> {
                     navigator.navigateToCurrentLiveLocation()
                 }
+                is MessagesEvent.LeaveFromSidePanel -> sessionCoroutineScope.launch {
+                    val eventId = try {
+                        eventToMarkAsReadOnLeaving()
+                    } finally {
+                        event.onReady()
+                    }
+                    if (eventId != null) markAsFullyRead(room.roomId, eventId)
+                }
                 is MessagesEvent.MarkAsFullyReadAndExit -> if (!markingAsReadAndExiting.getAndSet(true)) {
                     coroutineScope.launch {
                         eventToMarkAsReadOnLeaving()?.let { eventId ->

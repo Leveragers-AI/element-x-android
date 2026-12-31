@@ -23,6 +23,9 @@ sealed interface MessagesEvent {
     data object StopLiveLocationShare : MessagesEvent
     data object ShowLiveLocationShare : MessagesEvent
     data object MarkAsFullyReadAndExit : MessagesEvent
+
+    /** Leveragers: another room was chosen in the side panel. It waits for [onReady] before taking the place of this one, which is then destroyed. */
+    data class LeaveFromSidePanel(val onReady: () -> Unit) : MessagesEvent
     data object ConfirmSelectionAction : MessagesEvent
 }
 

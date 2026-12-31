@@ -11,6 +11,7 @@ package io.element.android.features.home.impl.components
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -27,11 +28,13 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
@@ -59,6 +62,7 @@ import io.element.android.libraries.designsystem.atomic.molecules.InviteButtonsR
 import io.element.android.libraries.designsystem.components.avatar.Avatar
 import io.element.android.libraries.designsystem.components.avatar.AvatarSize
 import io.element.android.libraries.designsystem.components.avatar.AvatarType
+import io.element.android.libraries.designsystem.leveragers.LocalSidePanel
 import io.element.android.libraries.designsystem.leveragers.SentenceTransition
 import io.element.android.libraries.designsystem.leveragers.TypingDots
 import io.element.android.libraries.designsystem.leveragers.sentenceVisibility
@@ -204,13 +208,26 @@ private fun RoomSummaryScaffoldRow(
             interactionSource = remember { MutableInteractionSource() }
         )
         .onKeyboardContextMenuAction { onLongClick(room) }
+    // Leveragers: next to the conversation, the row is inset as a whole, and the one of its room is highlighted.
+    val currentRoomId = LocalSidePanel.current?.currentRoomId
+    val panelInset = if (currentRoomId != null) 8.dp else 0.dp
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .then(
+                if (currentRoomId != null) {
+                    Modifier
+                        .padding(horizontal = panelInset)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(if (currentRoomId == room.roomId.value) ElementTheme.colors.bgSubtleSecondary else Color.Transparent)
+                } else {
+                    Modifier
+                }
+            )
             // Leveragers: the lighter rows have a one-line preview.
             .heightIn(min = if (LeveragersConfig.HAS_LIGHT_ROOM_ROWS) LIGHT_ROW_MIN_HEIGHT else minHeight)
             .then(clickModifier)
-            .padding(horizontal = 16.dp, vertical = if (LeveragersConfig.HAS_LIGHT_ROOM_ROWS) 12.dp else 11.dp)
+            .padding(horizontal = 16.dp - panelInset, vertical = if (LeveragersConfig.HAS_LIGHT_ROOM_ROWS) 12.dp else 11.dp)
             .height(IntrinsicSize.Min),
     ) {
         Avatar(

@@ -277,7 +277,8 @@ fun TimelineItemEventRow(
         } else {
             Spacer(modifier = Modifier.height(2.dp))
         }
-        if (canReply) {
+        // Leveragers: swiping opens the side panel of the rooms, "Reply" stays in the menu of the message.
+        if (canReply && !LeveragersConfig.HAS_ROOM_LIST_PANEL) {
             val state: SwipeableActionsState = rememberSwipeableActionsState()
             val swipeThresholdPx = 40.dp.toPx()
             SwipeSensitivity(3f) {

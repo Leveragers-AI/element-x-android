@@ -18,12 +18,13 @@ import com.bumble.appyx.navmodel.backstack.BackStack
 import com.bumble.appyx.navmodel.backstack.BackStackElements
 import io.element.android.features.messages.impl.MessagesFlowNode.NavTarget
 import io.element.android.libraries.architecture.overlay.Overlay
+import io.element.android.libraries.designsystem.leveragers.LocalSidePanel
 
 private val LocalIsUnderOverlay = compositionLocalOf { false }
 
-/** Leveragers: whether the conversation, though still composed, is hidden by a full screen media: nothing in it is read. */
+/** Leveragers: whether the conversation, though still composed, is hidden by a full screen media or by the side panel: nothing in it is read. */
 @Composable
-internal fun isConversationCovered(): Boolean = LocalIsUnderOverlay.current
+internal fun isConversationCovered(): Boolean = LocalIsUnderOverlay.current || LocalSidePanel.current?.isOpen == true
 
 /**
  * Leveragers: tells the [content] when the conversation is covered, see [isConversationCovered].
@@ -44,7 +45,7 @@ internal fun ConversationCover(
         is NavTarget.Thread -> true
         else -> false
     }
-    val isHidden = isUnderOverlay || !isConversationActive
+    val isHidden = isUnderOverlay || !isConversationActive || isConversationCovered()
     val latestOnHiddenChange by rememberUpdatedState(onHiddenChange)
     LaunchedEffect(isHidden) { latestOnHiddenChange(isHidden) }
     CompositionLocalProvider(LocalIsUnderOverlay provides isUnderOverlay, content = content)

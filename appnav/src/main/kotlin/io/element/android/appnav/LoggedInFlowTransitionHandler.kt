@@ -18,6 +18,7 @@ import com.bumble.appyx.core.navigation.transition.TransitionDescriptor
 import com.bumble.appyx.navmodel.backstack.BackStack
 import com.bumble.appyx.navmodel.backstack.transitionhandler.rememberBackstackFader
 import com.bumble.appyx.navmodel.backstack.transitionhandler.rememberBackstackSlider
+import io.element.android.libraries.designsystem.leveragers.SidePanel
 
 /**
  * A TransitionHandler that uses fade transition when Placeholder is being removed,
@@ -27,12 +28,18 @@ class LoggedInFlowTransitionHandler(
     private val backstack: BackStack<LoggedInFlowNode.NavTarget>,
     private val slider: ModifierTransitionHandler<LoggedInFlowNode.NavTarget, BackStack.State>,
     private val fader: ModifierTransitionHandler<LoggedInFlowNode.NavTarget, BackStack.State>,
+    private val sidePanel: SidePanel?,
 ) : ModifierTransitionHandler<LoggedInFlowNode.NavTarget, BackStack.State>() {
     override fun createModifier(
         modifier: Modifier,
         transition: Transition<BackStack.State>,
         descriptor: TransitionDescriptor<LoggedInFlowNode.NavTarget, BackStack.State>
     ): Modifier {
+        // Leveragers: with the panel open, the conversation only moves along with it.
+        val isMovedBySidePanel = sidePanel != null &&
+            descriptor.element is LoggedInFlowNode.NavTarget.Room &&
+            (sidePanel.isOpen || (descriptor.operation as? AttachRoomOperation)?.isFromSidePanel == true)
+        if (isMovedBySidePanel) return modifier
         val isPlaceholderBeingRemoved = backstack.elements.value.any { element ->
             element.key.navTarget == LoggedInFlowNode.NavTarget.Placeholder &&
                 element.targetState != BackStack.State.ACTIVE
@@ -45,6 +52,7 @@ class LoggedInFlowTransitionHandler(
 @Composable
 fun rememberLoggedInFlowTransitionHandler(
     backstack: BackStack<LoggedInFlowNode.NavTarget>,
+    sidePanel: SidePanel? = null,
 ): ModifierTransitionHandler<LoggedInFlowNode.NavTarget, BackStack.State> {
     val slider = rememberBackstackSlider<LoggedInFlowNode.NavTarget>(
         transitionSpec = { spring(stiffness = Spring.StiffnessMediumLow) },
@@ -52,7 +60,7 @@ fun rememberLoggedInFlowTransitionHandler(
     val fader = rememberBackstackFader<LoggedInFlowNode.NavTarget>(
         transitionSpec = { spring(stiffness = Spring.StiffnessMediumLow) },
     )
-    return remember(backstack, slider, fader) {
-        LoggedInFlowTransitionHandler(backstack, slider, fader)
+    return remember(backstack, slider, fader, sidePanel) {
+        LoggedInFlowTransitionHandler(backstack, slider, fader, sidePanel)
     }
 }

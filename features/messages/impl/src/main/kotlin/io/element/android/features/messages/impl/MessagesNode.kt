@@ -14,9 +14,11 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -54,6 +56,7 @@ import io.element.android.libraries.androidutils.system.toast
 import io.element.android.libraries.architecture.NodeInputs
 import io.element.android.libraries.architecture.callback
 import io.element.android.libraries.architecture.inputs
+import io.element.android.libraries.designsystem.leveragers.LocalSidePanel
 import io.element.android.libraries.designsystem.utils.OnLifecycleEvent
 import io.element.android.libraries.di.RoomScope
 import io.element.android.libraries.di.annotations.ApplicationContext
@@ -82,6 +85,7 @@ import io.element.android.services.analytics.api.AnalyticsService
 import io.element.android.services.analytics.api.finishLongRunningTransaction
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -287,7 +291,8 @@ class MessagesNode(
         ) {
             val state = presenter.present()
 
-            BackHandler {
+            // Leveragers: the side panel closes first. Coming back from another screen, this handler would be before the one of the panel.
+            BackHandler(enabled = LocalSidePanel.current?.isOpen != true) {
                 state.eventSink(MessagesEvent.MarkAsFullyReadAndExit)
             }
 
@@ -377,6 +382,23 @@ class MessagesNode(
                 },
                 modifier = Modifier,
             )
+
+            // Leveragers: the conversation is also left when another room is opened from the side panel.
+            val sidePanel = LocalSidePanel.current
+            if (sidePanel != null) {
+                val eventSink by rememberUpdatedState(state.eventSink)
+                DisposableEffect(sidePanel) {
+                    val onLeave: suspend () -> Unit = {
+                        val canLeave = CompletableDeferred<Unit>()
+                        eventSink(MessagesEvent.LeaveFromSidePanel(onReady = { canLeave.complete(Unit) }))
+                        canLeave.await()
+                    }
+                    sidePanel.onLeaveConversation = onLeave
+                    onDispose {
+                        if (sidePanel.onLeaveConversation === onLeave) sidePanel.onLeaveConversation = null
+                    }
+                }
+            }
 
             var focusedEventId by rememberSaveable {
                 mutableStateOf(inputs.focusedEventId)

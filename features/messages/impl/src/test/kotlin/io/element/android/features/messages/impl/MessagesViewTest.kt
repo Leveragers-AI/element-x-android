@@ -22,7 +22,6 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
-import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -70,6 +69,8 @@ import io.element.android.features.roomcall.api.aStandByCallState
 import io.element.android.libraries.architecture.overlay.Overlay
 import io.element.android.libraries.architecture.overlay.operation.hide
 import io.element.android.libraries.architecture.overlay.operation.show
+import io.element.android.libraries.designsystem.leveragers.LocalSidePanel
+import io.element.android.libraries.designsystem.leveragers.SidePanel
 import io.element.android.libraries.emoji.impl.picker.DefaultEmojiPickerRenderer
 import io.element.android.libraries.emoji.impl.picker.anEmojiPickerState
 import io.element.android.libraries.matrix.api.core.RoomId
@@ -311,13 +312,45 @@ class MessagesViewTest : RobolectricTest() {
     }
 
     @Test
-    fun `swiping on an Event emits the expected Event`() {
-        swipeTest(userHasPermissionToSendMessage = true)
+    fun `swiping on an Event no longer replies to it`() = runAndroidComposeUiTest {
+        val eventsRecorder = EventsRecorder<MessagesEvent>(expectEvents = false)
+        setMessagesView(
+            state = aMessagesState(
+                timelineState = aTimelineState(
+                    timelineItems = persistentListOf(aTimelineItemEvent(canBeRepliedTo = true)),
+                    timelineRoomInfo = aTimelineRoomInfo(userHasPermissionToSendMessage = true),
+                ),
+                eventSink = eventsRecorder,
+            ),
+        )
+        onNodeWithTag(TestTags.messageBubble.value).performTouchInput { swipeRight(endX = 200f) }
     }
 
     @Test
-    fun `swiping on an Event emits no Event if user does not have permission to send message`() {
-        swipeTest(userHasPermissionToSendMessage = false)
+    fun `the menu button takes the place of the back button and opens the side panel`() = runAndroidComposeUiTest {
+        val sidePanel = SidePanel()
+        setMessagesView(state = aMessagesState(), sidePanel = sidePanel)
+        onNodeWithContentDescription(activity!!.getString(CommonStrings.action_back)).assertDoesNotExist()
+        onNodeWithContentDescription("Show rooms").performClick()
+        assertThat(sidePanel.isOpen).isTrue()
+    }
+
+    @Test
+    fun `nothing is seen behind the side panel, until it closes`() = runAndroidComposeUiTest {
+        val eventsRecorder = EventsRecorder<TimelineEvent>()
+        val sidePanel = SidePanel().apply { open() }
+        setMessagesView(
+            state = aMessagesState(
+                timelineState = aTimelineState(timelineItems = persistentListOf(aTimelineItemEvent()), eventSink = eventsRecorder),
+            ),
+            sidePanel = sidePanel,
+        )
+        waitForIdle()
+        eventsRecorder.assertSingle(TimelineEvent.OnScrollFinished(firstIndex = 0, isSeen = false))
+        eventsRecorder.clear()
+        sidePanel.close()
+        waitForIdle()
+        eventsRecorder.assertSingle(TimelineEvent.OnScrollFinished(firstIndex = 0, isSeen = true))
     }
 
     @Test
@@ -381,33 +414,6 @@ class MessagesViewTest : RobolectricTest() {
             )
         )
         onNodeWithContentDescription(activity!!.getString(TextComposerR.string.rich_text_editor_a11y_add_attachment)).assertExists()
-    }
-
-    private fun swipeTest(userHasPermissionToSendMessage: Boolean) = runAndroidComposeUiTest {
-        val eventsRecorder = EventsRecorder<MessagesEvent>()
-        val canBeRepliedEvent = aTimelineItemEvent(canBeRepliedTo = true)
-        val cannotBeRepliedEvent = aTimelineItemEvent(canBeRepliedTo = false)
-        val state = aMessagesState(
-            timelineState = aTimelineState(
-                timelineItems = persistentListOf(canBeRepliedEvent, cannotBeRepliedEvent),
-                timelineRoomInfo = aTimelineRoomInfo(
-                    userHasPermissionToSendMessage = userHasPermissionToSendMessage
-                ),
-            ),
-            eventSink = eventsRecorder,
-        )
-        setMessagesView(
-            state = state,
-        )
-        onAllNodesWithTag(TestTags.messageBubble.value).apply {
-            onFirst().performTouchInput { swipeRight(endX = 200f) }
-            onLast().performTouchInput { swipeRight(endX = 200f) }
-        }
-        if (userHasPermissionToSendMessage) {
-            eventsRecorder.assertSingle(MessagesEvent.HandleAction(TimelineItemAction.Reply, canBeRepliedEvent))
-        } else {
-            eventsRecorder.assertEmpty()
-        }
     }
 
     @Test
@@ -907,12 +913,13 @@ private fun AndroidComposeUiTest<ComponentActivity>.setMessagesView(
     onViewAllPinnedMessagesClick: () -> Unit = EnsureNeverCalled(),
     onThreadsListClicked: () -> Unit = EnsureNeverCalled(),
     knockRequestsBannerView: @Composable () -> Unit = {},
+    sidePanel: SidePanel? = null,
     cover: @Composable (@Composable () -> Unit) -> Unit = { it() },
 ) {
     val emojiPickerRenderer = DefaultEmojiPickerRenderer()
     setSafeContent {
         // Cannot use the RichTextEditor, so simulate a LocalInspectionMode
-        CompositionLocalProvider(LocalInspectionMode provides true) {
+        CompositionLocalProvider(LocalInspectionMode provides true, LocalSidePanel provides sidePanel) {
             cover {
                 MessagesView(
                     state = state,

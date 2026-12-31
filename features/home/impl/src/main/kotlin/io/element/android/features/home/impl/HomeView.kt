@@ -12,22 +12,28 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.plus
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.FabPosition
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -40,6 +46,8 @@ import io.element.android.appconfig.LeveragersConfig
 import io.element.android.compound.theme.ElementTheme
 import io.element.android.compound.tokens.generated.CompoundIcons
 import io.element.android.features.home.impl.components.HomeTopBar
+import io.element.android.features.home.impl.components.LeveragersHomeBottomBar
+import io.element.android.features.home.impl.components.LeveragersHomeBrand
 import io.element.android.features.home.impl.components.LeveragersHomeSearchButton
 import io.element.android.features.home.impl.components.LeveragersHomeTopBar
 import io.element.android.features.home.impl.components.MultiAccountAnnouncementBottomSheet
@@ -51,6 +59,7 @@ import io.element.android.features.home.impl.roomlist.RoomListDeclineInviteMenu
 import io.element.android.features.home.impl.roomlist.RoomListEvent
 import io.element.android.features.home.impl.roomlist.RoomListState
 import io.element.android.features.home.impl.search.GlobalSearchEvent
+import io.element.android.features.home.impl.search.GlobalSearchTarget
 import io.element.android.features.home.impl.search.GlobalSearchView
 import io.element.android.features.home.impl.search.RoomListSearchView
 import io.element.android.features.home.impl.spacefilters.SpaceFiltersEvent
@@ -58,6 +67,7 @@ import io.element.android.features.home.impl.spacefilters.SpaceFiltersState
 import io.element.android.features.home.impl.spacefilters.SpaceFiltersView
 import io.element.android.features.home.impl.spaces.HomeSpacesView
 import io.element.android.libraries.androidutils.throttler.FirstThrottler
+import io.element.android.libraries.designsystem.leveragers.LocalSidePanel
 import io.element.android.libraries.designsystem.preview.ElementPreview
 import io.element.android.libraries.designsystem.preview.PreviewsDayNight
 import io.element.android.libraries.designsystem.theme.components.FloatingActionButton
@@ -98,6 +108,21 @@ fun HomeView(
     val state: RoomListState = homeState.roomListState
     val coroutineScope = rememberCoroutineScope()
     val firstThrottler = remember { FirstThrottler(300, coroutineScope) }
+    // Leveragers: the panel opens again on the whole list, or on the found messages, to open the next one.
+    val sidePanel = LocalSidePanel.current
+    val endRoomSearch = {
+        val searchState = state.globalSearchState
+        val isSearchingRoom = searchState.isEnabled && searchState.isSearchActive && searchState.currentTarget == GlobalSearchTarget.ROOMS
+        if (sidePanel != null && isSearchingRoom) {
+            searchState.eventSink(GlobalSearchEvent.ToggleSearchVisibility)
+        }
+    }
+    if (sidePanel?.isOpen == true) {
+        val latestEndRoomSearch by rememberUpdatedState(endRoomSearch)
+        DisposableEffect(sidePanel) {
+            onDispose { if (!sidePanel.isOpen) latestEndRoomSearch() }
+        }
+    }
     Box(modifier) {
         if (state.contextMenu is RoomListState.ContextMenu.Shown) {
             RoomListContextMenu(
@@ -141,7 +166,12 @@ fun HomeView(
         if (state.globalSearchState.isEnabled) {
             GlobalSearchView(
                 state = state.globalSearchState,
-                onSelectSearchResult = { roomId, eventId -> if (firstThrottler.canHandle()) onRoomClick(roomId, eventId) },
+                onSelectSearchResult = { roomId, eventId ->
+                    if (firstThrottler.canHandle()) {
+                        onRoomClick(roomId, eventId)
+                        endRoomSearch()
+                    }
+                },
                 modifier = Modifier
                     .fillMaxSize()
                     .background(ElementTheme.colors.bgCanvasDefault),
@@ -196,6 +226,8 @@ private fun HomeScaffold(
         }
     }
 
+    // Leveragers: on phones, where the room list is a panel, the brand scrolls with the rooms and the actions are at the bottom.
+    val hasSidePanel = LocalSidePanel.current != null
     val roomsLazyListState = rememberLazyListState()
     val spacesLazyListState = rememberLazyListState()
 
@@ -204,6 +236,11 @@ private fun HomeScaffold(
         topBar = {
             // Leveragers: the header of our apps on the simplified home screen.
             if (LeveragersConfig.HAS_SIMPLIFIED_HOME_SCREEN) {
+                if (hasSidePanel) {
+                    // The rooms don't show through the time and the battery.
+                    Spacer(Modifier.fillMaxWidth().background(ElementTheme.colors.bgCanvasDefault).statusBarsPadding())
+                    return@Scaffold
+                }
                 LeveragersHomeTopBar(
                     onOpenSettings = onOpenSettings,
                     onStartChatClick = onStartChatClick,
@@ -245,15 +282,22 @@ private fun HomeScaffold(
             // Leveragers: no Chats and Spaces tabs on the simplified home screen (the button to start a chat is in its
             // header), only the room list search.
             if (LeveragersConfig.HAS_SIMPLIFIED_HOME_SCREEN) {
-                LeveragersHomeSearchButton(
-                    onClick = {
-                        if (roomListState.globalSearchState.isEnabled) {
-                            roomListState.globalSearchState.eventSink(GlobalSearchEvent.ToggleSearchVisibility)
-                        } else {
-                            roomListState.eventSink(RoomListEvent.ToggleSearchResults)
-                        }
-                    },
-                )
+                val onSearchClick = {
+                    if (roomListState.globalSearchState.isEnabled) {
+                        roomListState.globalSearchState.eventSink(GlobalSearchEvent.ToggleSearchVisibility)
+                    } else {
+                        roomListState.eventSink(RoomListEvent.ToggleSearchResults)
+                    }
+                }
+                if (hasSidePanel) {
+                    LeveragersHomeBottomBar(
+                        onOpenSettings = onOpenSettings,
+                        onSearchClick = onSearchClick,
+                        onStartChatClick = onStartChatClick,
+                    )
+                } else {
+                    LeveragersHomeSearchButton(onClick = onSearchClick)
+                }
                 return@Scaffold
             }
             val coroutineScope = rememberCoroutineScope()
@@ -338,7 +382,12 @@ private fun HomeScaffold(
                             contentPadding = lazyColumnContentPadding + contentPadding,
                             modifier = Modifier
                                 .padding(outerPadding)
-                                .consumeWindowInsets(outerPadding)
+                                .consumeWindowInsets(outerPadding),
+                            header = {
+                                if (hasSidePanel) {
+                                    LeveragersHomeBrand(Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
+                                }
+                            },
                         )
                         // Leveragers: no space filter on the simplified home screen.
                         if (!LeveragersConfig.HAS_SIMPLIFIED_HOME_SCREEN) {

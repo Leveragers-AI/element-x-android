@@ -113,6 +113,13 @@ object LeveragersConfig {
     const val HAS_FLOATING_COMPOSER = true
 
     /**
+     * Whether, on phones, the room list is a panel under the conversation, as in the iOS app: a menu button takes the place of the back
+     * button, and swiping right on the messages opens the panel. So swiping a message no longer replies to it, on any device: "Reply" stays
+     * in its menu.
+     */
+    const val HAS_ROOM_LIST_PANEL = true
+
+    /**
      * Whether a tap on the conversation closes the keyboard, as in other messaging apps. The gesture doesn't prevent
      * links, reactions nor long presses.
      */
