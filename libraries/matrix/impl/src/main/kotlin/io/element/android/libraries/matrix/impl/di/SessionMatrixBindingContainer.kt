@@ -18,6 +18,7 @@ import io.element.android.libraries.matrix.api.MatrixClient
 import io.element.android.libraries.matrix.api.core.DeviceId
 import io.element.android.libraries.matrix.api.core.SessionId
 import io.element.android.libraries.matrix.api.encryption.EncryptionService
+import io.element.android.libraries.matrix.api.leveragers.RoomAgentService
 import io.element.android.libraries.matrix.api.media.MatrixMediaLoader
 import io.element.android.libraries.matrix.api.media.MediaPreviewService
 import io.element.android.libraries.matrix.api.network.HttpClient
@@ -99,6 +100,11 @@ object SessionMatrixBindingContainer {
     @Provides
     fun providesSpaceService(matrixClient: MatrixClient): SpaceService {
         return matrixClient.spaceService
+    }
+
+    @Provides
+    fun providesRoomAgentService(matrixClient: MatrixClient): RoomAgentService {
+        return matrixClient.roomAgentService
     }
 
     @Provides

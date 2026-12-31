@@ -8,13 +8,19 @@
 package io.element.android.libraries.matrix.impl.encryption
 
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertThrows
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
 import java.io.IOException
 import java.math.BigInteger
 import java.security.KeyFactory
@@ -32,6 +38,9 @@ import javax.crypto.spec.SecretKeySpec
  * and sending of the recovery key copy (RecoveryKeyEscrow.kt).
  */
 class RecoveryKeyEscrowTest {
+    @get:Rule
+    val temporaryFolder = TemporaryFolder()
+
     @Test
     fun sealMatchesVector() {
         val sealed = RecoveryKeySealer.seal(
@@ -222,6 +231,81 @@ class RecoveryKeyEscrowTest {
     }
 
     @Test
+    fun sealedCopyKeptUntilSent() = runTest {
+        val store = InMemorySealedKeyCopyStore()
+        val killed = FakeEscrowHttp(postAnswer = { throw IOException("no network") })
+        val app = launch { anEscrow(http = killed, store = store, sleep = { awaitCancellation() }).escrow(VECTOR_RECOVERY_KEY) }
+        runCurrent()
+        app.cancel()
+        // Never the key itself.
+        assertThat(store.kept).doesNotContain(VECTOR_RECOVERY_KEY)
+
+        val http = FakeEscrowHttp(postStatuses = listOf(201))
+        anEscrow(http = http, store = store).resume()
+        assertThat(http.posts.single().body).isEqualTo(killed.posts.single().body)
+        assertThat(store.kept).isNull()
+        // Nothing left for the next start.
+        anEscrow(http = http, store = store).resume()
+        assertThat(http.posts).hasSize(1)
+    }
+
+    @Test
+    fun refusedCopyTriedAgainAtTheNextStart() = runTest {
+        val store = InMemorySealedKeyCopyStore()
+        anEscrow(http = FakeEscrowHttp(postStatuses = listOf(401)), store = store).escrow(VECTOR_RECOVERY_KEY)
+        assertThat(store.kept).isNotNull()
+        val http = FakeEscrowHttp(postStatuses = listOf(201))
+        anEscrow(http = http, store = store).resume()
+        assertThat(http.posts).hasSize(1)
+        assertThat(store.kept).isNull()
+    }
+
+    @Test
+    fun copyOfAReplacedKeyIsDropped() = runTest {
+        val store = InMemorySealedKeyCopyStore()
+        anEscrow(http = FakeEscrowHttp(postStatuses = listOf(400)), store = store).escrow(VECTOR_RECOVERY_KEY)
+        val http = FakeEscrowHttp(getAnswer = { EscrowHttpResponse(200, """{"key":"NewerKey"}""") })
+        anEscrow(http = http, store = store).resume()
+        assertThat(http.posts).isEmpty()
+        assertThat(store.kept).isNull()
+    }
+
+    @Test
+    fun copyOfANewerKeyIsNotErasedByAnOlderOne() = runTest {
+        val store = InMemorySealedKeyCopyStore()
+        val http = FakeEscrowHttp(postAnswer = {
+            store.kept = "the copy of a newer key"
+            201
+        })
+        anEscrow(http = http, store = store).escrow(VECTOR_RECOVERY_KEY)
+        assertThat(store.kept).isEqualTo("the copy of a newer key")
+    }
+
+    @Test
+    fun keyIdReadRetriedWithAnExpiredToken() = runTest {
+        // Without the key id nothing can be sealed, so nothing kept: giving up would lose the key.
+        var gets = 0
+        val http = FakeEscrowHttp(
+            getAnswer = { if (gets++ == 0) EscrowHttpResponse(401, null) else EscrowHttpResponse(200, """{"key":"$VECTOR_KEY_ID"}""") },
+            postStatuses = listOf(201),
+        )
+        anEscrow(http = http).escrow(VECTOR_RECOVERY_KEY)
+        assertThat(http.posts).hasSize(1)
+    }
+
+    @Test
+    fun keptInAFile() {
+        val store = FileSealedKeyCopyStore(File(temporaryFolder.root, "copy.json"))
+        assertThat(store.read()).isNull()
+        store.write("one")
+        store.write("two")
+        assertThat(store.read()).isEqualTo("two")
+        store.clear()
+        assertThat(store.read()).isNull()
+        assertThat(temporaryFolder.root.list()).isEmpty()
+    }
+
+    @Test
     fun neverThrows() = runTest {
         val http = FakeEscrowHttp(getAnswer = { error("unexpected") })
         anEscrow(http = http).escrow(VECTOR_RECOVERY_KEY)
@@ -234,14 +318,29 @@ class RecoveryKeyEscrowTest {
         homeserverUrl: String = "https://chat.leveragers.com",
         accessToken: suspend () -> String? = { "token-1" },
         sleeps: MutableList<Long> = mutableListOf(),
+        sleep: suspend (Long) -> Unit = { sleeps += it },
+        store: SealedKeyCopyStore = InMemorySealedKeyCopyStore(),
     ) = RecoveryKeyEscrow(
         recipient = recipient,
         homeserverUrl = homeserverUrl,
         userId = VECTOR_USER_ID,
         accessToken = accessToken,
+        store = store,
         http = http,
-        sleep = { sleeps += it },
+        sleep = sleep,
     )
+
+    private class InMemorySealedKeyCopyStore(var kept: String? = null) : SealedKeyCopyStore {
+        override fun read() = kept
+
+        override fun write(requestBody: String) {
+            kept = requestBody
+        }
+
+        override fun clear() {
+            kept = null
+        }
+    }
 
     private class FakeEscrowHttp(
         private val getAnswer: (String) -> EscrowHttpResponse = { EscrowHttpResponse(200, """{"key":"$VECTOR_KEY_ID"}""") },
@@ -262,6 +361,8 @@ class RecoveryKeyEscrowTest {
             posts += Post(url, accessToken, jsonBody)
             return postAnswer(posts.size - 1)
         }
+
+        override suspend fun delete(url: String, accessToken: String): Int = error("unexpected DELETE")
     }
 
     /** Opens a copy as hub2's reader does (tools/recovery_key.py, `unseal`), with the lab recipient private key. */

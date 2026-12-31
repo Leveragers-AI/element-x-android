@@ -5,4 +5,8 @@
 <resources>
     <!-- The copy button of a code block or draft in a message, once tapped. -->
     <string name="leveragers_code_block_copied">"Copied"</string>
+    <!-- Below a table in a message or a document, when it is too big to be shown whole. %1$d is the number of rows left out. -->
+    <string name="leveragers_table_rows_not_shown">"Rows not shown: %1$d."</string>
+    <!-- Same, %1$d is the number of columns left out. -->
+    <string name="leveragers_table_columns_not_shown">"Columns not shown: %1$d."</string>
 </resources>

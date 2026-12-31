@@ -15,6 +15,8 @@ import com.google.common.truth.Truth.assertThat
 import im.vector.app.features.analytics.plan.CryptoSessionStateChange
 import im.vector.app.features.analytics.plan.UserProperties
 import io.element.android.appconfig.LeveragersConfig
+import io.element.android.features.messages.api.leveragers.VoiceMessagesInProgress
+import io.element.android.features.messages.test.leveragers.FakeVoiceMessagesInProgress
 import io.element.android.features.networkmonitor.api.NetworkStatus
 import io.element.android.features.networkmonitor.test.FakeNetworkMonitor
 import io.element.android.libraries.matrix.api.MatrixClient
@@ -181,6 +183,7 @@ class LoggedInPresenterTest {
             encryptionService = encryptionService,
             networkMonitor = networkMonitor,
             localNetworkPermissionAdvisor = FakeLocalNetworkPermissionAdvisor(),
+            voiceMessagesInProgress = FakeVoiceMessagesInProgress(),
             permissionsPresenterFactory = FakePermissionsPresenterFactory(),
         ).test {
             encryptionService.emitRecoveryState(RecoveryState.UNKNOWN)
@@ -399,6 +402,20 @@ class LoggedInPresenterTest {
         }
     }
 
+    @Test
+    fun `present - a voice message not sent is shown until the dialog is closed`() = runTest {
+        val voiceMessagesInProgress = FakeVoiceMessagesInProgress()
+        val failure = aFailedVoiceMessage().copy(sessionId = A_SESSION_ID)
+        createLoggedInPresenter(voiceMessagesInProgress = voiceMessagesInProgress).test {
+            assertThat(awaitFirstItem().failedVoiceMessage).isNull()
+            voiceMessagesInProgress.givenFailure(failure)
+            val state = consumeItemsUntilPredicate { it.failedVoiceMessage != null }.last()
+            assertThat(state.failedVoiceMessage).isEqualTo(failure)
+            state.eventSink(LoggedInEvent.CloseFailedVoiceMessageDialog(failure))
+            assertThat(awaitItem().failedVoiceMessage).isNull()
+        }
+    }
+
     private suspend fun <T> ReceiveTurbine<T>.awaitFirstItem(): T {
         skipItems(1)
         return awaitItem()
@@ -415,6 +432,7 @@ class LoggedInPresenterTest {
         ),
         networkMonitor: FakeNetworkMonitor = FakeNetworkMonitor(),
         syncService: FakeSyncService = FakeSyncService(initialSyncState = syncState),
+        voiceMessagesInProgress: VoiceMessagesInProgress = FakeVoiceMessagesInProgress(),
     ): LoggedInPresenter {
         return LoggedInPresenter(
             matrixClient = matrixClient,
@@ -425,6 +443,7 @@ class LoggedInPresenterTest {
             encryptionService = encryptionService,
             networkMonitor = networkMonitor,
             localNetworkPermissionAdvisor = FakeLocalNetworkPermissionAdvisor(),
+            voiceMessagesInProgress = voiceMessagesInProgress,
             permissionsPresenterFactory = FakePermissionsPresenterFactory(),
         )
     }

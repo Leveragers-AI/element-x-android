@@ -29,13 +29,17 @@ import io.element.android.features.verifysession.impl.outgoing.OutgoingVerificat
 /** Leveragers: how long the request waits for the other device before the screen offers to send it again, as in the iOS app. */
 internal val UNANSWERED_REQUEST_DELAY = 45.seconds
 
+/** Leveragers: how long the other device has to confirm the symbols, once confirmed here, before the screen says what to do. */
+internal val OTHER_DEVICE_LATE_DELAY = 15.seconds
+
 /**
  * Leveragers: what the confirmation of this device by another one adds to Element's flow, as on Element Web and in the
  * iOS app: the symbols are asked for as soon as the other device accepts (no "Start" to tap), the screen says so when
- * the other device leaves the request unanswered, and the request can be sent again.
+ * the other device leaves the request unanswered or falls asleep before confirming, and the request can be sent again.
  */
 internal class LeveragersVerificationFlow(
     val isRequestUnanswered: Boolean,
+    val isOtherDeviceLate: Boolean,
     val isResendingRequest: Boolean,
     /** How many times the request was sent again: OutgoingVerificationPresenter starts over each time it changes. */
     val resendCount: Int,
@@ -45,6 +49,7 @@ internal class LeveragersVerificationFlow(
     companion object {
         val NONE = LeveragersVerificationFlow(
             isRequestUnanswered = false,
+            isOtherDeviceLate = false,
             isResendingRequest = false,
             resendCount = 0,
             resendRequest = {},
@@ -74,6 +79,17 @@ internal fun leveragersVerificationFlow(
         }
     }
 
+    // The confirmation goes on meanwhile: it completes by itself if the other device wakes up.
+    val isWaitingForConfirmation = (machineState as? StateMachineState.Verifying.Replying)?.accept == true
+    var isOtherDeviceLate by remember { mutableStateOf(false) }
+    LaunchedEffect(isWaitingForConfirmation) {
+        isOtherDeviceLate = false
+        if (isWaitingForConfirmation) {
+            delay(OTHER_DEVICE_LATE_DELAY)
+            isOtherDeviceLate = true
+        }
+    }
+
     // As on Element Web: once the other device accepts, the symbols come without an extra tap.
     LaunchedEffect(machineState) {
         if (machineState == StateMachineState.VerificationRequestAccepted) {
@@ -83,6 +99,7 @@ internal fun leveragersVerificationFlow(
 
     return LeveragersVerificationFlow(
         isRequestUnanswered = isRequestUnanswered,
+        isOtherDeviceLate = isWaitingForConfirmation && isOtherDeviceLate,
         isResendingRequest = isResendingRequest && !isRequestUnanswered,
         resendCount = resendCount,
         resendRequest = {

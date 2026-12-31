@@ -24,6 +24,7 @@ import dev.zacsweers.metro.Inject
 import im.vector.app.features.analytics.plan.CryptoSessionStateChange
 import im.vector.app.features.analytics.plan.UserProperties
 import io.element.android.appconfig.LeveragersConfig
+import io.element.android.features.messages.api.leveragers.VoiceMessagesInProgress
 import io.element.android.features.networkmonitor.api.NetworkMonitor
 import io.element.android.features.networkmonitor.api.NetworkStatus
 import io.element.android.libraries.architecture.AsyncData
@@ -63,6 +64,7 @@ class LoggedInPresenter(
     private val encryptionService: EncryptionService,
     private val networkMonitor: NetworkMonitor,
     private val localNetworkPermissionAdvisor: LocalNetworkPermissionAdvisor,
+    private val voiceMessagesInProgress: VoiceMessagesInProgress,
     permissionsPresenterFactory: PermissionsPresenter.Factory,
 ) : Presenter<LoggedInState> {
     private val localNetworkPermissionsPresenter: PermissionsPresenter =
@@ -164,6 +166,10 @@ class LoggedInPresenter(
             else -> LocalNetworkPermissionDialog.Settings
         }
 
+        val failedVoiceMessage by remember {
+            voiceMessagesInProgress.failureToReport(matrixClient.sessionId)
+        }.collectAsState(initial = null)
+
         fun handleEvent(event: LoggedInEvent) {
             when (event) {
                 is LoggedInEvent.CloseErrorDialog -> {
@@ -177,6 +183,7 @@ class LoggedInPresenter(
                 LoggedInEvent.DismissLocalNetworkPermissionPrompt -> {
                     localNetworkPromptDismissedThisSession = true
                 }
+                is LoggedInEvent.CloseFailedVoiceMessageDialog -> voiceMessagesInProgress.onFailureReported(event.failedVoiceMessage)
                 LoggedInEvent.RequestLocationNetworkPermission -> {
                     if (localNetworkPermissionDialog == LocalNetworkPermissionDialog.Settings) {
                         localNetworkPermissionState.eventSink(PermissionsEvent.OpenSystemSettingAndCloseDialog)
@@ -193,6 +200,7 @@ class LoggedInPresenter(
             pusherRegistrationState = pusherRegistrationState.value,
             ignoreRegistrationError = ignoreRegistrationError,
             localNetworkPermissionDialog = localNetworkPermissionDialog,
+            failedVoiceMessage = failedVoiceMessage,
             eventSink = ::handleEvent,
         )
     }

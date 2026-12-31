@@ -18,6 +18,8 @@ import dev.zacsweers.metro.AssistedInject
 import io.element.android.annotations.ContributesNode
 import io.element.android.libraries.architecture.callback
 import io.element.android.libraries.di.SessionScope
+import io.element.android.libraries.matrix.api.core.RoomId
+import io.element.android.libraries.matrix.api.core.ThreadId
 
 @ContributesNode(SessionScope::class)
 @AssistedInject
@@ -31,6 +33,7 @@ class LoggedInNode(
 ) {
     interface Callback : Plugin {
         fun navigateToNotificationTroubleshoot()
+        fun navigateToConversation(roomId: RoomId, threadRootId: ThreadId?)
     }
 
     private val callback: Callback = callback()
@@ -41,6 +44,7 @@ class LoggedInNode(
         LoggedInView(
             state = loggedInState,
             navigateToNotificationTroubleshoot = callback::navigateToNotificationTroubleshoot,
+            navigateToConversation = callback::navigateToConversation,
             modifier = modifier
         )
     }

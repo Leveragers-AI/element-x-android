@@ -17,6 +17,8 @@ import io.element.android.libraries.matrix.api.MatrixClient
 import io.element.android.libraries.matrix.api.MatrixClientProvider
 import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.core.SessionId
+import io.element.android.libraries.matrix.api.leveragers.RoomAgent
+import io.element.android.libraries.matrix.api.leveragers.RoomAgentService
 import io.element.android.libraries.matrix.api.roomlist.RoomListFilter
 import io.element.android.libraries.matrix.api.roomlist.RoomListService
 import io.element.android.libraries.matrix.api.user.MatrixUser
@@ -29,6 +31,9 @@ import io.element.android.libraries.matrix.test.A_SESSION_ID
 import io.element.android.libraries.matrix.test.A_SESSION_ID_2
 import io.element.android.libraries.matrix.test.FakeMatrixClient
 import io.element.android.libraries.matrix.test.FakeMatrixClientProvider
+import io.element.android.libraries.matrix.test.leveragers.FakeRoomAgentService
+import io.element.android.libraries.matrix.test.leveragers.aMainAgent
+import io.element.android.libraries.matrix.test.leveragers.anAgent
 import io.element.android.libraries.matrix.test.room.FakeBaseRoom
 import io.element.android.libraries.matrix.test.room.aRoomInfo
 import io.element.android.libraries.matrix.test.room.aRoomSummary
@@ -558,6 +563,69 @@ class RoomSelectPresenterTest {
         }
     }
 
+    @Test
+    fun `present - a room can't be selected until its agent is there`() = runTest {
+        for (mode in listOf(RoomSelectMode.Share, RoomSelectMode.Forward(fromRoomId = A_ROOM_ID_3))) {
+            val roomAgentService = FakeRoomAgentService()
+            val summaries = listOf(aRoomSummary(roomId = A_ROOM_ID), aRoomSummary(roomId = A_ROOM_ID_2, joinedMembersCount = 2))
+            val client = FakeMatrixClient(
+                roomListService = FakeRoomListService(createRoomListLambda = { FakeDynamicRoomList(summaries = MutableStateFlow(summaries)) }),
+                roomAgentService = roomAgentService,
+            ).apply {
+                // The service would say the same of both, but isn't asked about the other room: somebody has joined it.
+                listOf(A_ROOM_ID, A_ROOM_ID_2).forEach { givenGetRoomResult(it, FakeBaseRoom(roomId = it)) }
+            }
+            val (newRoom, otherRoom) = summaries.map { it.toSelectRoomInfo() }
+            createRoomSelectPresenter(mode = mode, matrixClientProvider = FakeMatrixClientProvider { Result.success(client) }).test {
+                // Selected before the agent is known to be awaited.
+                awaitItem().eventSink(RoomSelectEvent.ToggleSelectedRoom(newRoom))
+                consumeItemsUntilPredicate { it.selectedRooms == listOf(newRoom) }
+                roomAgentService.roomAgentFlow.value = aRoomAgent(RoomAgent.Status.Arriving)
+                val closedState = consumeItemsUntilPredicate { it.selectedRooms.isEmpty() }.last()
+                assertThat(closedState.arrivingAgents).containsExactly(A_ROOM_ID, "Hibiki")
+                closedState.eventSink(RoomSelectEvent.ToggleSelectedRoom(newRoom))
+                closedState.eventSink(RoomSelectEvent.ToggleSelectedRoom(otherRoom))
+                assertThat(awaitItem().selectedRooms).containsExactly(otherRoom)
+                // Its composer is still closed.
+                roomAgentService.roomAgentFlow.value = aRoomAgent(RoomAgent.Status.Missing)
+                testScheduler.advanceUntilIdle()
+                expectNoEvents()
+                roomAgentService.roomAgentFlow.value = aRoomAgent(RoomAgent.Status.Here)
+                val openState = awaitItem()
+                assertThat(openState.arrivingAgents).isEmpty()
+                openState.eventSink(RoomSelectEvent.ToggleSelectedRoom(newRoom))
+                assertThat(awaitItem().selectedRooms).containsExactly(otherRoom, newRoom)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+    }
+
+    @Test
+    fun `present - a room can be selected again when its agent never came`() = runTest {
+        val roomAgentService = FakeRoomAgentService().apply { roomAgentFlow.value = aRoomAgent(RoomAgent.Status.Missing) }
+        val client = FakeMatrixClient(roomListService = aRoomListServiceWithRooms(listOf(A_ROOM_ID)), roomAgentService = roomAgentService).apply {
+            givenGetRoomResult(A_ROOM_ID, FakeBaseRoom(roomId = A_ROOM_ID))
+        }
+        createRoomSelectPresenter(matrixClientProvider = FakeMatrixClientProvider { Result.success(client) }).test {
+            consumeItemsUntilPredicate { it.arrivingAgents.isNotEmpty() }
+            // From then on its composer is open too.
+            roomAgentService.roomAgentFlow.value = null
+            assertThat(awaitItem().arrivingAgents).isEmpty()
+        }
+    }
+
+    @Test
+    fun `present - a suggested room which isn't in the list can't be selected either`() = runTest {
+        val roomAgentService = FakeRoomAgentService().apply { roomAgentFlow.value = aRoomAgent(RoomAgent.Status.Arriving) }
+        val client = aClientWithRecentlyVisitedRooms(listOf(A_ROOM_ID), roomAgentService = roomAgentService)
+        createRoomSelectPresenter(matrixClientProvider = FakeMatrixClientProvider { Result.success(client) }).test {
+            val state = consumeItemsUntilPredicate { it.suggestions.isNotEmpty() && it.arrivingAgents.isNotEmpty() }.last()
+            assertThat(state.arrivingAgents).containsExactly(A_ROOM_ID, "Hibiki")
+        }
+    }
+
+    private fun aRoomAgent(status: RoomAgent.Status) = RoomAgent(status, anAgent(), isCreating = false, main = aMainAgent())
+
     private fun aRoomListServiceWithRooms(roomIds: List<RoomId>) = FakeRoomListService(
         createRoomListLambda = {
             FakeDynamicRoomList(summaries = MutableStateFlow(roomIds.map { roomId -> aRoomSummary(roomId = roomId) }))
@@ -568,7 +636,8 @@ class RoomSelectPresenterTest {
         roomIds: List<RoomId>,
         isSpace: (RoomId) -> Boolean = { false },
         roomListService: RoomListService = FakeRoomListService(),
-    ) = FakeMatrixClient(roomListService = roomListService).apply {
+        roomAgentService: RoomAgentService = FakeRoomAgentService(),
+    ) = FakeMatrixClient(roomListService = roomListService, roomAgentService = roomAgentService).apply {
         roomIds.reversed().forEach { roomId ->
             givenGetRoomResult(
                 roomId = roomId,

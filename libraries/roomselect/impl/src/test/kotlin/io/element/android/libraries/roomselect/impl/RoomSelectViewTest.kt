@@ -14,6 +14,7 @@ import androidx.compose.ui.test.AndroidComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -34,6 +35,7 @@ import io.element.android.tests.testutils.EventsRecorder
 import io.element.android.tests.testutils.clickOn
 import io.element.android.tests.testutils.robolectric.RobolectricTest
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toImmutableList
 import org.junit.Test
 import org.robolectric.annotation.Config
@@ -120,6 +122,23 @@ class RoomSelectViewTest : RobolectricTest() {
                 RoomSelectEvent.ToggleSelectedRoom(suggestion),
             )
         )
+    }
+
+    @Config(qualifiers = "h1024dp")
+    @Test
+    fun `a room whose agent isn't there yet says so and can't be selected`() = runAndroidComposeUiTest {
+        val eventsRecorder = EventsRecorder<RoomSelectEvent>()
+        setRoomSelectView(
+            aRoomSelectState(
+                resultState = SearchBarResultState.Results(aRoomSelectRoomList()),
+                arrivingAgents = persistentMapOf(RoomId("!room2:domain") to "Hibiki"),
+                eventSink = eventsRecorder,
+            ),
+        )
+        onNodeWithText("#alias:example.org").assertDoesNotExist()
+        onNodeWithText(activity!!.getString(R.string.leveragers_room_select_agent_arriving, "Hibiki")).assertIsDisplayed()
+        onNodeWithText("Room with alias").assertIsNotEnabled().performClick()
+        eventsRecorder.assertList(listOf(RoomSelectEvent.UpdateVisibleRange(0..3)))
     }
 
     @Test

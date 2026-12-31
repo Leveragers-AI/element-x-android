@@ -5,4 +5,10 @@
 <resources>
     <!-- Banner at the top of the screen when the homeserver can't be reached while the phone is on Wi-Fi (often a Wi-Fi that no longer reaches the internet). Elsewhere, Element's "Server unreachable". -->
     <string name="leveragers_server_unreachable_on_wifi">"Server unreachable, try turning off Wi-Fi"</string>
+    <!-- A voice message could not be sent, and its conversation is no longer displayed. -->
+    <string name="leveragers_voice_message_not_sent_title">"Your voice message was not sent"</string>
+    <!-- %1$s: the name of the room. -->
+    <string name="leveragers_voice_message_not_sent_message">"It is kept in “%1$s”. Open the conversation to send it again."</string>
+    <string name="leveragers_voice_message_not_sent_open">"Open"</string>
+    <string name="leveragers_voice_message_not_sent_later">"Later"</string>
 </resources>

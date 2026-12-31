@@ -16,6 +16,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import dev.zacsweers.metro.Inject
+import io.element.android.appconfig.LeveragersConfig
 import io.element.android.features.enterprise.api.SessionEnterpriseService
 import io.element.android.features.rageshake.api.RageshakeFeatureAvailability
 import io.element.android.libraries.architecture.Presenter
@@ -70,8 +71,8 @@ class PreferencesAccountPresenter(
 
         return PreferencesAccountState(
             myUser = matrixUser.value,
-            showSecureBackup = !canVerifyUserSession,
-            showSecureBackupBadge = showSecureBackupIndicator,
+            showSecureBackup = LeveragersConfig.MENTIONS_RECOVERY_KEY && !canVerifyUserSession,
+            showSecureBackupBadge = LeveragersConfig.MENTIONS_RECOVERY_KEY && showSecureBackupIndicator,
             accountManagementUrl = accountManagementUrl,
             canReportBug = canReportBug,
             showLinkNewDevice = showLinkNewDevice,

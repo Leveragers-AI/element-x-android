@@ -77,6 +77,24 @@ class DefaultCacheCleanerTest {
     }
 
     @Test
+    fun `calling clearCache removes only the voice messages recorded by a previous process`() = runTest {
+        val roomDirectory = File(temporaryFolder.root, "voice_recordings/aRoom").apply { mkdirs() }
+        val abandoned = File(roomDirectory, "abandoned.ogg").apply {
+            createNewFile()
+            check(setLastModified(A_TIMESTAMP - 1))
+        }
+        val current = File(roomDirectory, "current.ogg").apply {
+            createNewFile()
+            check(setLastModified(A_TIMESTAMP))
+        }
+
+        aCacheCleaner(startedAt = A_TIMESTAMP).clearCache()
+
+        assertThat(abandoned.exists()).isFalse()
+        assertThat(current.exists()).isTrue()
+    }
+
+    @Test
     fun `clear cache fails silently`() = runTest {
         // Set cache dir as unreadable, unwritable and unexecutable so that the deletion fails.
         check(temporaryFolder.root.setReadable(false))

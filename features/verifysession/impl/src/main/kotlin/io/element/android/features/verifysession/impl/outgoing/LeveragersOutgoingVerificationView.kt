@@ -95,15 +95,16 @@ fun LeveragersOutgoingVerificationView(
     modifier: Modifier = Modifier,
 ) {
     val step = state.step
+    fun withdrawRequest() {
+        // Back to the choice: the request on the other device is withdrawn.
+        state.eventSink(OutgoingVerificationViewEvent.Cancel)
+        onBack()
+    }
     fun goBack() {
         when (step) {
             Step.Completed -> onFinish()
-            is Step.Verifying -> if (!step.state.isLoading()) state.eventSink(OutgoingVerificationViewEvent.DeclineVerification)
-            Step.Initial, Step.AwaitingOtherDeviceResponse, Step.Ready -> {
-                // Back to the choice: the request on the other device is withdrawn.
-                state.eventSink(OutgoingVerificationViewEvent.Cancel)
-                onBack()
-            }
+            is Step.Verifying -> if (step.state.isLoading()) withdrawRequest() else state.eventSink(OutgoingVerificationViewEvent.DeclineVerification)
+            Step.Initial, Step.AwaitingOtherDeviceResponse, Step.Ready -> withdrawRequest()
             Step.Canceled -> onBack()
             Step.Loading, Step.Exit -> Unit
         }
@@ -117,6 +118,7 @@ fun LeveragersOutgoingVerificationView(
         when {
             step is Step.Loading || step is Step.Exit -> CircularProgressIndicator()
             state.isResendingRequest -> Waiting()
+            step is Step.Verifying && state.isOtherDeviceLate -> OtherDeviceLate(step = step, eventSink = state.eventSink)
             step is Step.Verifying -> Challenge(step = step, eventSink = state.eventSink)
             step is Step.Canceled -> Retry(
                 title = stringResource(R.string.screen_session_verification_leveragers_cancelled_title),
@@ -181,16 +183,7 @@ private fun ColumnScope.Challenge(step: Step.Verifying, eventSink: (OutgoingVeri
         subtitle = stringResource(R.string.screen_session_verification_leveragers_compare_subtitle),
         modifier = Modifier.padding(top = 6.dp),
     )
-    when (val data = step.data) {
-        is SessionVerificationData.Emojis -> EmojiGrid(
-            data = data,
-            modifier = Modifier.padding(top = 24.dp),
-        )
-        is SessionVerificationData.Decimals -> VerificationContentVerifying(
-            data = data,
-            modifier = Modifier.padding(top = 24.dp),
-        )
-    }
+    Symbols(step.data)
     Column(
         modifier = Modifier.padding(top = 28.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -211,6 +204,33 @@ private fun ColumnScope.Challenge(step: Step.Verifying, eventSink: (OutgoingVeri
     }
 }
 
+/** Confirmed here, but not on the other device: the symbols stay, to be compared there. */
+@Composable
+private fun ColumnScope.OtherDeviceLate(step: Step.Verifying, eventSink: (OutgoingVerificationViewEvent) -> Unit) {
+    StepLabel(number = 2)
+    LeveragersIdentityTitle(
+        title = stringResource(R.string.screen_session_verification_leveragers_late_title),
+        subtitle = stringResource(R.string.screen_session_verification_leveragers_late_subtitle),
+        modifier = Modifier.padding(top = 6.dp),
+    )
+    Symbols(step.data)
+    ResendButton(onResend = { eventSink(OutgoingVerificationViewEvent.ResendRequest) })
+}
+
+@Composable
+private fun Symbols(data: SessionVerificationData) {
+    when (data) {
+        is SessionVerificationData.Emojis -> EmojiGrid(
+            data = data,
+            modifier = Modifier.padding(top = 24.dp),
+        )
+        is SessionVerificationData.Decimals -> VerificationContentVerifying(
+            data = data,
+            modifier = Modifier.padding(top = 24.dp),
+        )
+    }
+}
+
 @Composable
 private fun ColumnScope.Retry(title: String, subtitle: String, onResend: () -> Unit) {
     LeveragersIdentityHeader(
@@ -218,6 +238,11 @@ private fun ColumnScope.Retry(title: String, subtitle: String, onResend: () -> U
         title = title,
         subtitle = subtitle,
     )
+    ResendButton(onResend = onResend)
+}
+
+@Composable
+private fun ResendButton(onResend: () -> Unit) {
     LeveragersPrimaryButton(
         text = stringResource(R.string.screen_session_verification_leveragers_resend),
         onClick = onResend,
@@ -546,12 +571,14 @@ internal class LeveragersOutgoingVerificationStatePreviewParam : PreviewParamete
             aLeveragersOutgoingVerificationState(step = Step.Canceled),
             aLeveragersOutgoingVerificationState(step = Step.Completed),
             aLeveragersOutgoingVerificationState(step = Step.Loading),
+            aLeveragersOutgoingVerificationState(step = Step.Verifying(aEmojisSessionVerificationData(), AsyncData.Loading()), isOtherDeviceLate = true),
         )
 }
 
 internal fun aLeveragersOutgoingVerificationState(
     step: Step,
     isRequestUnanswered: Boolean = false,
+    isOtherDeviceLate: Boolean = false,
     isResendingRequest: Boolean = false,
     eventSink: (OutgoingVerificationViewEvent) -> Unit = {},
 ) = OutgoingVerificationState(
@@ -559,6 +586,7 @@ internal fun aLeveragersOutgoingVerificationState(
     request = anOutgoingSessionVerificationRequest(),
     isBranded = true,
     isRequestUnanswered = isRequestUnanswered,
+    isOtherDeviceLate = isOtherDeviceLate,
     isResendingRequest = isResendingRequest,
     eventSink = eventSink,
 )

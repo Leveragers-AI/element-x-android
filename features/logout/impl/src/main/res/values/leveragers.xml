@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Leveragers: texts of the sign-out (see LEVERAGERS.md). Kept out of Localazy's files, which are regenerated at each sync.
+  -->
+<resources>
+    <string name="screen_signout_leveragers_question">"Sign out of this device?"</string>
+    <string name="screen_signout_leveragers_submit">"Sign out"</string>
+    <string name="screen_signout_leveragers_submit_anyway">"Sign out anyway"</string>
+    <string name="screen_signout_leveragers_in_progress">"Signing out…"</string>
+    <string name="screen_signout_leveragers_unsaved_title">"Your old messages may be lost"</string>
+    <string name="screen_signout_leveragers_unsaved_description">"We couldn't check that everything is saved. If you sign out now, you may no longer be able to read your old messages. Check your internet connection, then try again in a few minutes."</string>
+    <string name="screen_signout_leveragers_stay">"Stay signed in"</string>
+</resources>

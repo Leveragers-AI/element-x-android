@@ -9,6 +9,8 @@
 package io.element.android.features.messages.impl.draft
 
 import dev.zacsweers.metro.Inject
+import dev.zacsweers.metro.SingleIn
+import io.element.android.libraries.di.RoomScope
 import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.core.ThreadId
 import io.element.android.libraries.matrix.api.room.draft.ComposerDraft
@@ -18,6 +20,7 @@ import io.element.android.libraries.matrix.api.room.draft.ComposerDraft
  * It can be used to store drafts that should not be persisted across app restarts.
  * Currently it's used to store draft message when moving to edit mode.
  */
+@SingleIn(RoomScope::class)
 @Inject
 class VolatileComposerDraftStore : ComposerDraftStore {
     private val drafts: MutableMap<String, ComposerDraft> = mutableMapOf()

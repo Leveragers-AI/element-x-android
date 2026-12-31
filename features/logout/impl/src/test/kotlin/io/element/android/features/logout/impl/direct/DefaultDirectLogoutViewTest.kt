@@ -17,6 +17,8 @@ import androidx.compose.ui.test.v2.runAndroidComposeUiTest
 import io.element.android.features.logout.api.direct.DirectLogoutEvent
 import io.element.android.features.logout.api.direct.DirectLogoutState
 import io.element.android.features.logout.api.direct.aDirectLogoutState
+import io.element.android.features.logout.impl.R
+import io.element.android.features.logout.impl.leveragers.ConfirmingUnsavedKeys
 import io.element.android.libraries.architecture.AsyncAction
 import io.element.android.libraries.ui.strings.CommonStrings
 import io.element.android.tests.testutils.EventsRecorder
@@ -36,7 +38,7 @@ class DefaultDirectLogoutViewTest : RobolectricTest() {
                 eventSink = eventsRecorder,
             )
         )
-        clickOn(CommonStrings.action_signout)
+        clickOn(R.string.screen_signout_leveragers_submit)
         eventsRecorder.assertSingle(DirectLogoutEvent.Logout(ignoreSdkError = false, skipConfirmation = false))
     }
 
@@ -76,7 +78,7 @@ class DefaultDirectLogoutViewTest : RobolectricTest() {
                 eventSink = eventsRecorder,
             )
         )
-        clickOn(CommonStrings.action_signout_anyway)
+        clickOn(R.string.screen_signout_leveragers_submit_anyway)
         eventsRecorder.assertSingle(DirectLogoutEvent.Logout(ignoreSdkError = true, skipConfirmation = false))
     }
 
@@ -90,6 +92,32 @@ class DefaultDirectLogoutViewTest : RobolectricTest() {
             )
         )
         clickOn(CommonStrings.action_cancel)
+        eventsRecorder.assertSingle(DirectLogoutEvent.CloseDialogs)
+    }
+
+    @Test
+    fun `clicking on sign out anyway after the unsaved keys warning sends expected Event`() = runAndroidComposeUiTest {
+        val eventsRecorder = EventsRecorder<DirectLogoutEvent>()
+        setDefaultDirectLogoutView(
+            state = aDirectLogoutState(
+                logoutAction = ConfirmingUnsavedKeys,
+                eventSink = eventsRecorder,
+            )
+        )
+        clickOn(R.string.screen_signout_leveragers_submit_anyway)
+        eventsRecorder.assertSingle(DirectLogoutEvent.Logout(ignoreSdkError = true, skipConfirmation = false))
+    }
+
+    @Test
+    fun `clicking on stay signed in after the unsaved keys warning sends expected Event`() = runAndroidComposeUiTest {
+        val eventsRecorder = EventsRecorder<DirectLogoutEvent>()
+        setDefaultDirectLogoutView(
+            state = aDirectLogoutState(
+                logoutAction = ConfirmingUnsavedKeys,
+                eventSink = eventsRecorder,
+            )
+        )
+        clickOn(R.string.screen_signout_leveragers_stay)
         eventsRecorder.assertSingle(DirectLogoutEvent.CloseDialogs)
     }
 }

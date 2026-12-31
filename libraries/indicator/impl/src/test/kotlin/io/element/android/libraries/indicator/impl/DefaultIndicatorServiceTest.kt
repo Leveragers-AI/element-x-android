@@ -10,12 +10,14 @@ package io.element.android.libraries.indicator.impl
 
 import app.cash.molecule.RecompositionMode
 import app.cash.molecule.moleculeFlow
+import app.cash.turbine.Event
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import io.element.android.libraries.matrix.api.encryption.BackupState
 import io.element.android.libraries.matrix.api.encryption.RecoveryState
 import io.element.android.libraries.matrix.test.encryption.FakeEncryptionService
 import io.element.android.libraries.matrix.test.verification.FakeSessionVerificationService
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
@@ -31,13 +33,21 @@ class DefaultIndicatorServiceTest {
         moleculeFlow(RecompositionMode.Immediate) {
             sut.showRoomListTopBarIndicator().value
         }.test {
+            // Not known yet, then the device has to be confirmed.
+            assertThat(awaitItem()).isFalse()
             assertThat(awaitItem()).isTrue()
             sessionVerificationService.emitNeedsSessionVerification(false)
-            encryptionService.emitBackupState(BackupState.ENABLED)
-            encryptionService.emitRecoveryState(RecoveryState.ENABLED)
             assertThat(awaitItem()).isFalse()
-            sessionVerificationService.emitNeedsSessionVerification(true)
-            assertThat(awaitItem()).isTrue()
+            // Leveragers: no dot for the recovery or the backup, whatever their state.
+            for (recoveryState in RecoveryState.entries) {
+                for (backupState in BackupState.entries) {
+                    encryptionService.emitRecoveryState(recoveryState)
+                    encryptionService.emitBackupState(backupState)
+                    runCurrent()
+                }
+            }
+            val shown = cancelAndConsumeRemainingEvents().filterIsInstance<Event.Item<Boolean>>().map { it.value }
+            assertThat(shown).doesNotContain(true)
         }
     }
 

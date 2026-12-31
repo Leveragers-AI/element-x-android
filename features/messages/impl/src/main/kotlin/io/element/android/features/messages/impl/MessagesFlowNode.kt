@@ -45,6 +45,7 @@ import io.element.android.features.location.api.ShowLocationMode
 import io.element.android.features.messages.api.MessagesEntryPoint
 import io.element.android.features.messages.impl.attachments.Attachment
 import io.element.android.features.messages.impl.attachments.preview.AttachmentsPreviewNode
+import io.element.android.features.messages.impl.leveragers.ConversationCover
 import io.element.android.features.messages.impl.pinned.DefaultPinnedEventsTimelineProvider
 import io.element.android.features.messages.impl.pinned.list.PinnedMessagesListNode
 import io.element.android.features.messages.impl.report.ReportMessageNode
@@ -1018,10 +1019,13 @@ class MessagesFlowNode(
             LocalMentionDisplayNames provides mentionDisplayNames,
             LocalRoomMemberProfilesCache provides roomMemberProfilesCache,
         ) {
-            Box(modifier = modifier) {
-                BackstackView()
-                OverlayView()
-                AsyncIndicatorHost(modifier = Modifier.statusBarsPadding(), state = asyncIndicatorState)
+            // Leveragers: nothing is read under a full screen media.
+            ConversationCover(overlay, backstack, onHiddenChange = callback::onConversationHidden) {
+                Box(modifier = modifier) {
+                    BackstackView()
+                    OverlayView()
+                    AsyncIndicatorHost(modifier = Modifier.statusBarsPadding(), state = asyncIndicatorState)
+                }
             }
         }
     }
