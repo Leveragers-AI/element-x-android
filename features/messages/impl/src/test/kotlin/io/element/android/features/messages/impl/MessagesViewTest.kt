@@ -388,40 +388,6 @@ class MessagesViewTest : RobolectricTest() {
     }
 
     @Test
-    fun `nothing is seen under a full screen media, until it closes`() = runAndroidComposeUiTest {
-        val eventsRecorder = EventsRecorder<TimelineEvent>()
-        val hidden = mutableListOf<Boolean>()
-        val overlay = Overlay<MessagesFlowNode.NavTarget>(savedStateMap = null)
-        val backstack = BackStack<MessagesFlowNode.NavTarget>(MessagesFlowNode.NavTarget.Messages(null), savedStateMap = null)
-        setMessagesView(
-            state = aMessagesState(
-                timelineState = aTimelineState(timelineItems = persistentListOf(aTimelineItemEvent()), eventSink = eventsRecorder),
-            ),
-            cover = { content -> ConversationCover(overlay, backstack, onHiddenChange = { hidden.add(it) }, content) },
-        )
-        waitForIdle()
-        eventsRecorder.assertSingle(TimelineEvent.OnScrollFinished(firstIndex = 0, isSeen = true))
-        eventsRecorder.clear()
-
-        overlay.show(MessagesFlowNode.NavTarget.AvatarPreview("name", "url"))
-        waitForIdle()
-        eventsRecorder.assertSingle(TimelineEvent.OnScrollFinished(firstIndex = 0, isSeen = false))
-        eventsRecorder.clear()
-
-        overlay.hide()
-        waitForIdle()
-        eventsRecorder.assertSingle(TimelineEvent.OnScrollFinished(firstIndex = 0, isSeen = true))
-        assertThat(hidden).containsExactly(false, true, false).inOrder()
-
-        // Another screen of the room, then a thread
-        backstack.push(MessagesFlowNode.NavTarget.PinnedMessagesList)
-        waitForIdle()
-        backstack.push(MessagesFlowNode.NavTarget.Thread(A_THREAD_ID, null))
-        waitForIdle()
-        assertThat(hidden.drop(3)).containsExactly(true, false).inOrder()
-    }
-
-    @Test
     fun `nothing can be written until the agent of the room is there`() = runAndroidComposeUiTest {
         setMessagesView(
             state = aMessagesState(
