@@ -25,6 +25,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
@@ -103,17 +104,22 @@ import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import timber.log.Timber
 import kotlin.time.Duration.Companion.seconds
@@ -170,6 +176,9 @@ class MessageComposerPresenter(
     private val cameraPermissionPresenter = permissionsPresenterFactory.create(Manifest.permission.CAMERA)
     private val emojiPickerPresenter = emojiPickerPresenterFactory.create(getRecentEmojis)
     private var pendingEvent: MessageComposerEvent? = null
+
+    // The drafts are written in the order they are asked for: the last one is what the composer holds.
+    private val draftMutex = Mutex()
     private val suggestionSearchTrigger = MutableStateFlow<Suggestion?>(null)
 
     // Used to disable some UI related elements in tests
@@ -279,7 +288,9 @@ class MessageComposerPresenter(
                 threadRoot = threadRoot,
                 isVolatile = false
             )
-            if (draft != null) {
+            // Runs once the draft is applied below, without waiting for the details of the message it replies to.
+            launch { saveDraftWhileTyping(markdownTextEditorState, richTextEditorState) }
+            if (draft != null && !isRestoringUnsavedEdit(markdownTextEditorState, richTextEditorState)) {
                 applyDraft(draft, markdownTextEditorState, richTextEditorState)
             }
         }
@@ -426,8 +437,7 @@ class MessageComposerPresenter(
                     }
                 }
                 MessageComposerEvent.SaveDraft -> {
-                    val draft = createDraftFromState(markdownTextEditorState, richTextEditorState)
-                    sessionCoroutineScope.updateDraft(draft, isVolatile = false)
+                    saveDraft(markdownTextEditorState, richTextEditorState)
                 }
                 MessageComposerEvent.ClearSlashError -> {
                     slashCommandAction.value = AsyncAction.Uninitialized
@@ -758,12 +768,49 @@ class MessageComposerPresenter(
         draft: ComposerDraft?,
         isVolatile: Boolean,
     ) = launch {
-        draftService.updateDraft(
-            roomId = room.roomId,
-            draft = draft,
-            isVolatile = isVolatile,
-            threadRoot = threadRoot,
-        )
+        draftMutex.withLock {
+            draftService.updateDraft(
+                roomId = room.roomId,
+                draft = draft,
+                isVolatile = isVolatile,
+                threadRoot = threadRoot,
+            )
+        }
+    }
+
+    /** Saves what is written, at most once per second, so that a crash does not lose it. */
+    private suspend fun saveDraftWhileTyping(
+        markdownTextEditorState: MarkdownTextEditorState,
+        richTextEditorState: RichTextEditorState,
+    ) {
+        snapshotFlow { createDraftFromState(markdownTextEditorState, richTextEditorState) }
+            // An empty composer clears the draft only if there was a text in it.
+            .dropWhile { it == null }
+            .conflate()
+            .collect {
+                saveDraft(markdownTextEditorState, richTextEditorState)?.join()
+                delay(1.seconds)
+            }
+    }
+
+    /** Saves what the composer holds now, even if the composer is closed meanwhile. */
+    private fun saveDraft(
+        markdownTextEditorState: MarkdownTextEditorState,
+        richTextEditorState: RichTextEditorState,
+    ): Job? {
+        // The stored draft is what was written before an edit which can't be saved: keep it.
+        if (currentDraftType() == null) return null
+        val draft = createDraftFromState(markdownTextEditorState, richTextEditorState)
+        return sessionCoroutineScope.updateDraft(draft, isVolatile = false)
+    }
+
+    /** When coming back from another screen, the text of an edit which can't be saved is still in the composer. */
+    private fun isRestoringUnsavedEdit(
+        markdownTextEditorState: MarkdownTextEditorState,
+        richTextEditorState: RichTextEditorState,
+    ): Boolean {
+        return currentDraftType() == null &&
+            currentComposerMessage(markdownTextEditorState, richTextEditorState, withMentions = false).markdown.isNotBlank()
     }
 
     private suspend fun applyDraft(
@@ -778,7 +825,12 @@ class MessageComposerPresenter(
             setText(htmlText, markdownTextEditorState, richTextEditorState, requestFocus = true)
         } else {
             showTextFormatting = false
+            val previousText = markdownTextEditorState.text.value().toString()
             setText(markdownText, markdownTextEditorState, richTextEditorState, requestFocus = true)
+            val newText = markdownTextEditorState.text.value().toString()
+            if (newText != previousText) {
+                markdownTextEditorState.selection = newText.length..newText.length
+            }
         }
         when (val draftType = draft.draftType) {
             ComposerDraftType.NewMessage -> messageComposerContext.composerMode = MessageComposerMode.Normal
@@ -804,12 +856,8 @@ class MessageComposerPresenter(
         }
     }
 
-    private fun createDraftFromState(
-        markdownTextEditorState: MarkdownTextEditorState,
-        richTextEditorState: RichTextEditorState,
-    ): ComposerDraft? {
-        val message = currentComposerMessage(markdownTextEditorState, richTextEditorState, withMentions = false)
-        val draftType = when (val mode = messageComposerContext.composerMode) {
+    private fun currentDraftType(): ComposerDraftType? {
+        return when (val mode = messageComposerContext.composerMode) {
             is MessageComposerMode.Attachment,
             is MessageComposerMode.Normal -> ComposerDraftType.NewMessage
             is MessageComposerMode.Edit -> {
@@ -821,6 +869,14 @@ class MessageComposerPresenter(
                 null
             }
         }
+    }
+
+    private fun createDraftFromState(
+        markdownTextEditorState: MarkdownTextEditorState,
+        richTextEditorState: RichTextEditorState,
+    ): ComposerDraft? {
+        val message = currentComposerMessage(markdownTextEditorState, richTextEditorState, withMentions = false)
+        val draftType = currentDraftType()
         return if (draftType == null || message.markdown.isBlank()) {
             null
         } else {
@@ -935,6 +991,8 @@ class MessageComposerPresenter(
             threadRoot = threadRoot,
             isVolatile = true
         ).takeIf { fromEdit }
+        // Right away: a text which has just been sent must not come back.
+        sessionCoroutineScope.updateDraft(draft, isVolatile = false)
         if (draft != null) {
             applyDraft(draft, markdownTextEditorState, richTextEditorState)
         } else {

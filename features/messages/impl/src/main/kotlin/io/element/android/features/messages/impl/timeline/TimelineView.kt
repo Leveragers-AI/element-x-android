@@ -100,6 +100,7 @@ import io.element.android.compound.theme.ElementTheme
 import io.element.android.compound.tokens.generated.CompoundIcons
 import io.element.android.features.messages.impl.crypto.sendfailure.resolve.ResolveVerifiedUserSendFailureView
 import io.element.android.features.messages.impl.leveragers.ReplyReading
+import io.element.android.features.messages.impl.leveragers.isConversationCovered
 import io.element.android.features.messages.impl.leveragers.rememberReplyReading
 import io.element.android.features.messages.impl.timeline.components.FloatingDateBadgeOverlay
 import io.element.android.features.messages.impl.timeline.components.TimelineItemRow
@@ -118,7 +119,6 @@ import io.element.android.features.messages.impl.timeline.protection.TimelinePro
 import io.element.android.features.messages.impl.timeline.protection.aTimelineProtectionState
 import io.element.android.libraries.designsystem.atomic.atoms.UnreadIndicatorAtom
 import io.element.android.libraries.designsystem.components.dialogs.AlertDialog
-import io.element.android.libraries.designsystem.leveragers.LocalSidePanel
 import io.element.android.libraries.designsystem.preview.ElementPreview
 import io.element.android.libraries.designsystem.preview.PreviewsDayNight
 import io.element.android.libraries.designsystem.theme.components.Icon
@@ -172,11 +172,10 @@ fun TimelineView(
         state.eventSink(TimelineEvent.ClearFocusRequestState)
     }
 
-    val sidePanel = LocalSidePanel.current
+    // Leveragers: a state, as Compose keeps the first reference to the function below.
+    val isCovered by rememberUpdatedState(isConversationCovered())
 
     fun onScrollFinishAt(firstVisibleIndex: Int) {
-        // Leveragers: read now, as Compose keeps the first reference to this function.
-        val isCovered = sidePanel?.isOpen == true
         state.eventSink(TimelineEvent.OnScrollFinished(firstVisibleIndex, isSeen = !isCovered))
     }
 
@@ -253,6 +252,7 @@ fun TimelineView(
         // Leveragers: a reply taller than the screen is read from its start.
         val replyReading = rememberReplyReading(lazyListState)
         SideEffect {
+            replyReading.onCovered(isCovered)
             replyReading.onUpdate(state.timelineItems, state.readReceiptLoader, state.focusRequestState)
         }
         // Nothing moves around the reply being read
@@ -370,6 +370,7 @@ fun TimelineView(
                 jumpToUnread = state.jumpToUnread,
                 areTimelineAnimationsEnabled = state.areTimelineAnimationsEnabled,
                 replyReading = replyReading,
+                isCovered = isCovered,
                 onScrollFinishAt = ::onScrollFinishAt,
                 onJumpToLive = ::onJumpToLive,
                 onFocusEventRender = ::onFocusEventRender,
@@ -521,6 +522,7 @@ private fun BoxScope.TimelineScrollHelper(
     jumpToUnread: JumpToUnreadState,
     areTimelineAnimationsEnabled: Boolean,
     replyReading: ReplyReading,
+    isCovered: Boolean,
     onScrollFinishAt: (Int) -> Unit,
     onJumpToLive: () -> Unit,
     onFocusEventRender: () -> Unit,
@@ -654,8 +656,7 @@ private fun BoxScope.TimelineScrollHelper(
         }
     }
 
-    // Leveragers: what arrived behind the side panel is read once it closes.
-    val isCovered = LocalSidePanel.current?.isOpen == true
+    // Leveragers: what arrived while the conversation was covered is read once it's displayed again.
     LaunchedEffect(isScrollFinished, hasAnyEvent, isCovered, replyReading.isAwaitingUnread, replyReading.isAwaitingFocus, replyReading.placements) {
         if (isScrollFinished && hasAnyEvent) {
             // Notify the parent composable about the first visible item index when scrolling finishes

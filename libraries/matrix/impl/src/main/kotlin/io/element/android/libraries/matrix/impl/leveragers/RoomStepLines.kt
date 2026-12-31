@@ -77,6 +77,7 @@ internal class RoomStepLines(
     private var nextLine: Job? = null
     private var lineLease: Job? = null
     private var workingLease: Job? = null
+    private var comingBack: Job? = null
 
     /** One at a time, in order: "no longer looks" must not overtake "looks". */
     private val sending = Mutex()
@@ -116,11 +117,23 @@ internal class RoomStepLines(
     override fun agentHasWritten() {
         answeredNumber = lastNumber
         say(null)
+        mutableState.update { it.copy(mayBeDone = true) }
+        comingBack?.cancel()
+        comingBack = scope.launch {
+            delay(StepLineContract.BACK_INTERVAL)
+            mutableState.update { it.copy(mayBeDone = false) }
+        }
     }
 
     override fun setAgentWorking(isWorking: Boolean) {
         workingLease?.cancel()
-        mutableState.update { it.copy(isAgentWorking = isWorking) }
+        mutableState.update {
+            if (isWorking && !it.isAgentWorking) {
+                it.copy(isAgentWorking = true, mayBeDone = false)
+            } else {
+                it.copy(isAgentWorking = isWorking)
+            }
+        }
         if (isWorking) {
             workingLease = scope.launch {
                 delay(StepLineContract.LEASE)
@@ -187,6 +200,8 @@ internal class RoomStepLines(
             if (following != null) tell(previousAgentId, isOn = false)
             // Not when it was unknown until now: it may already be typing.
             setAgentWorking(false)
+            comingBack?.cancel()
+            mutableState.update { it.copy(mayBeDone = false) }
         }
         mutableState.update { it.copy(agentId = newAgentId, isWithAgentOnly = isWithAgentOnly(newAgentId)) }
         if (newAgentId != null) {

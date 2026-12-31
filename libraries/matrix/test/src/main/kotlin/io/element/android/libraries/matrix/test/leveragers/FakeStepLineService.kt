@@ -36,7 +36,7 @@ class FakeStepLines(
 
     override fun agentHasWritten() {
         answersCount++
-        state.value = state.value.copy(line = null)
+        state.value = state.value.copy(line = null, mayBeDone = true)
     }
 
     override fun setAgentWorking(isWorking: Boolean) {
@@ -49,9 +49,11 @@ fun aStepLineState(
     line: String? = null,
     isWithAgentOnly: Boolean = false,
     isAgentWorking: Boolean = false,
+    mayBeDone: Boolean = false,
 ) = StepLineState(
     agentId = agentId,
     line = line,
     isWithAgentOnly = isWithAgentOnly,
     isAgentWorking = isAgentWorking,
+    mayBeDone = mayBeDone,
 )

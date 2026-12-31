@@ -4,4 +4,6 @@
   -->
 <resources>
     <string name="leveragers_code_block_copied">"Copié"</string>
+    <string name="leveragers_table_rows_not_shown">"Lignes non affichées : %1$d."</string>
+    <string name="leveragers_table_columns_not_shown">"Colonnes non affichées : %1$d."</string>
 </resources>

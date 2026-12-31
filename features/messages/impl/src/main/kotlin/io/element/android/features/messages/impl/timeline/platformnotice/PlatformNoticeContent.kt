@@ -28,6 +28,8 @@ data class PlatformNoticeContent(
     val sentAt: Long,
     /** The time a usage limit resets, already formatted. */
     val resetTime: String?,
+    /** The time a secret disappears, already formatted. */
+    val expiryTime: String? = null,
 )
 
 /** Whether this message is shown as a card, which then takes the place of the bubble. */
@@ -43,6 +45,7 @@ fun TimelineItemEventContent.withPlatformNotice(event: EventTimelineItem, dateFo
         agentName = event.senderProfile.getDisplayName()?.takeIf { it.isNotBlank() },
         sentAt = event.timestamp,
         resetTime = (notice.kind as? PlatformNotice.Kind.UsageLimit)?.resetsAt?.let { dateFormatter.format(it, DateFormatterMode.TimeOnly) },
+        expiryTime = (notice.kind as? PlatformNotice.Kind.Secret)?.expiresAt?.let { dateFormatter.format(it, DateFormatterMode.TimeOnly) },
     )
     return when (this) {
         is TimelineItemTextContent -> copy(platformNotice = platformNotice)

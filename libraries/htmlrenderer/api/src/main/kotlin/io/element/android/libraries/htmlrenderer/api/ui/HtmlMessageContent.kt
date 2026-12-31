@@ -149,6 +149,7 @@ fun HtmlMessageContent(
     isOutgoing: Boolean = false,
 ) {
     val measuredParagraph = remember(node) { node.lastBlockNode() }
+    val shownTables = remember(node) { node.shownTables() }
     val context = remember(
         currentUserId,
         onLinkClick,
@@ -157,6 +158,7 @@ fun HtmlMessageContent(
         measuredParagraph,
         onContentLayoutChange,
         isOutgoing,
+        shownTables,
     ) {
         RenderContext(
             currentUserId = currentUserId,
@@ -166,6 +168,7 @@ fun HtmlMessageContent(
             lastBlockNode = measuredParagraph,
             onContentLayoutChange = onContentLayoutChange,
             isOutgoing = isOutgoing,
+            shownTables = shownTables,
         )
     }
     // Leveragers: a separator spans the message without widening the bubble beyond its widest content.
@@ -184,6 +187,8 @@ private data class RenderContext(
     val lastBlockNode: BlockNode?,
     val onContentLayoutChange: (ContentAvoidingLayoutData) -> Unit,
     val isOutgoing: Boolean,
+    /** Leveragers: what is drawn of each table. */
+    val shownTables: Map<TableNode, LeveragersShownTable>,
     /** Leveragers: the colour of the text, when not the primary one (in quotes). */
     val textColor: Color? = null,
 )
@@ -242,7 +247,7 @@ private fun BlockNodeView(
         is ListNode -> ListView(node = node, context = context, modifier = modifier)
         is HorizontalRuleNode -> LeveragersHorizontalRule(modifier = modifier)
         is TableNode -> LeveragersTable(
-            node = node,
+            table = context.shownTables.getValue(node),
             modifier = modifier,
             cell = { cell, textStyle, textColor ->
                 TextBlock(

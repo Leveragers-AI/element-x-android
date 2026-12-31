@@ -25,7 +25,11 @@ import io.element.android.features.messages.impl.attachments.preview.imageeditor
 import io.element.android.features.messages.impl.attachments.video.MediaOptimizationSelectorState
 import io.element.android.features.messages.impl.attachments.video.VideoCompressionPresetSelector
 import io.element.android.features.messages.impl.attachments.video.VideoUploadEstimation
+import io.element.android.features.messages.impl.draft.ComposerDraftService
+import io.element.android.features.messages.impl.draft.FakeComposerDraftService
 import io.element.android.features.messages.impl.fixtures.aMediaAttachment
+import io.element.android.features.messages.impl.leveragers.UnsentCaption
+import io.element.android.features.messages.test.FakeMessageComposerContext
 import io.element.android.features.messages.test.attachments.video.FakeMediaOptimizationSelectorPresenterFactory
 import io.element.android.libraries.androidutils.file.OutgoingFiles
 import io.element.android.libraries.androidutils.file.TempDirectory
@@ -33,6 +37,7 @@ import io.element.android.libraries.androidutils.file.TemporaryUriDeleter
 import io.element.android.libraries.architecture.AsyncData
 import io.element.android.libraries.core.mimetype.MimeTypes
 import io.element.android.libraries.matrix.api.core.EventId
+import io.element.android.libraries.matrix.api.core.ThreadId
 import io.element.android.libraries.matrix.api.media.AudioInfo
 import io.element.android.libraries.matrix.api.media.FileInfo
 import io.element.android.libraries.matrix.api.media.GalleryItemInfo
@@ -41,8 +46,12 @@ import io.element.android.libraries.matrix.api.media.MediaUploadHandler
 import io.element.android.libraries.matrix.api.media.VideoInfo
 import io.element.android.libraries.matrix.api.permalink.MentionLinkBuilder
 import io.element.android.libraries.matrix.api.room.JoinedRoom
+import io.element.android.libraries.matrix.api.room.draft.ComposerDraft
+import io.element.android.libraries.matrix.api.room.draft.ComposerDraftType
 import io.element.android.libraries.matrix.api.timeline.Timeline
+import io.element.android.libraries.matrix.test.AN_EXCEPTION
 import io.element.android.libraries.matrix.test.A_CAPTION
+import io.element.android.libraries.matrix.test.A_THREAD_ID
 import io.element.android.libraries.matrix.test.media.FakeMediaUploadHandler
 import io.element.android.libraries.matrix.test.permalink.FakeMentionLinkBuilder
 import io.element.android.libraries.matrix.test.room.FakeJoinedRoom
@@ -77,14 +86,20 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 import kotlin.io.path.createTempFile
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 class AttachmentsPreviewPresenterTest : RobolectricTest() {
     @get:Rule
@@ -514,6 +529,226 @@ class AttachmentsPreviewPresenterTest : RobolectricTest() {
             assertThat(awaitItem().sendActionState).isEqualTo(SendActionState.Done)
             deleteCallback.assertions().isCalledOnce()
             onDoneListener.assertions().isCalledOnce()
+        }
+    }
+
+    @Test
+    fun `present - closing the screen gives the caption back above what is written, only once`() = runTest {
+        val onDoneListener = lambdaRecorder<Unit> { }
+        val drafts = FakeDrafts(null to "written")
+        val presenter = createAttachmentsPreviewPresenter(
+            draftService = drafts.service,
+            // The composer reads its draft when it is back on screen
+            onDoneListener = {
+                assertThat(drafts.texts).containsExactly(null, "$A_CAPTION\nwritten")
+                onDoneListener()
+            },
+        )
+        presenter.test {
+            val state = consumeItemsUntilPredicate { it.sendActionState is SendActionState.Sending.ReadyToUpload }.last()
+            state.textEditorState.setMarkdown(A_CAPTION)
+            state.eventSink(AttachmentsPreviewEvent.CancelAndDismiss)
+            state.eventSink(AttachmentsPreviewEvent.CancelAndDismiss)
+            advanceUntilIdle()
+            state.eventSink(AttachmentsPreviewEvent.CancelAndDismiss)
+            advanceUntilIdle()
+            onDoneListener.assertions().isCalledOnce()
+            assertThat(drafts.texts).containsExactly(null, "$A_CAPTION\nwritten")
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `present - closing the screen of a thread gives the caption back to the thread`() = runTest {
+        val drafts = FakeDrafts(null to "written")
+        val presenter = createAttachmentsPreviewPresenter(
+            timelineMode = Timeline.Mode.Thread(A_THREAD_ID),
+            draftService = drafts.service,
+            onDoneListener = { },
+        )
+        presenter.test {
+            val state = consumeItemsUntilPredicate { it.sendActionState is SendActionState.Sending.ReadyToUpload }.last()
+            state.textEditorState.setMarkdown(A_CAPTION)
+            state.eventSink(AttachmentsPreviewEvent.CancelAndDismiss)
+            advanceUntilIdle()
+            assertThat(drafts.texts).containsExactly(null, "written", A_THREAD_ID, A_CAPTION)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `present - closing the screen after a failed sending gives the caption back once`() = runTest {
+        val drafts = FakeDrafts()
+        val presenter = createAttachmentsPreviewPresenter(
+            room = FakeJoinedRoom(
+                liveTimeline = FakeTimeline().apply {
+                    sendFileLambda = { _, _, _, _, _ -> Result.failure(IllegalStateException("failed")) }
+                }
+            ),
+            draftService = drafts.service,
+            onDoneListener = { },
+        )
+        presenter.test {
+            val state = consumeItemsUntilPredicate { it.sendActionState is SendActionState.Sending.ReadyToUpload }.last()
+            state.textEditorState.setMarkdown(A_CAPTION)
+            state.eventSink(AttachmentsPreviewEvent.SendAttachment)
+            consumeItemsUntilPredicate { it.sendActionState is SendActionState.Failure }
+            // The text is still in the screen
+            assertThat(drafts.texts).isEmpty()
+            state.eventSink(AttachmentsPreviewEvent.CancelAndClearSendState)
+            consumeItemsUntilPredicate { it.sendActionState is SendActionState.Sending.ReadyToUpload }
+            state.eventSink(AttachmentsPreviewEvent.CancelAndDismiss)
+            advanceUntilIdle()
+            assertThat(drafts.texts).containsExactly(null, A_CAPTION)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `present - a sent caption does not go back to the composer`() = runTest {
+        val drafts = FakeDrafts()
+        val presenter = createAttachmentsPreviewPresenter(
+            room = FakeJoinedRoom(
+                liveTimeline = FakeTimeline().apply {
+                    sendFileLambda = { _, _, _, _, _ -> Result.success(FakeMediaUploadHandler()) }
+                }
+            ),
+            draftService = drafts.service,
+            onDoneListener = { },
+        )
+        presenter.test {
+            val state = consumeItemsUntilPredicate { it.sendActionState is SendActionState.Sending.ReadyToUpload }.last()
+            state.textEditorState.setMarkdown(A_CAPTION)
+            state.eventSink(AttachmentsPreviewEvent.SendAttachment)
+            consumeItemsUntilPredicate { it.sendActionState is SendActionState.Done }
+            // Back, while the screen is closing
+            state.eventSink(AttachmentsPreviewEvent.CancelAndDismiss)
+            advanceUntilIdle()
+            assertThat(drafts.texts).isEmpty()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `present - cancel stops the upload, then send sends a single file`() = runTest {
+        val onDoneListener = lambdaRecorder<Unit> { }
+        val uploads = mutableListOf<ControlledUpload>()
+        val presenter = createAttachmentsPreviewPresenter(
+            room = FakeJoinedRoom(
+                liveTimeline = FakeTimeline().apply {
+                    sendFileLambda = { _, _, _, _, _ -> Result.success(ControlledUpload().also { uploads += it }) }
+                }
+            ),
+            onDoneListener = { onDoneListener() },
+        )
+        presenter.test {
+            val state = consumeItemsUntilPredicate { it.sendActionState is SendActionState.Sending.ReadyToUpload }.last()
+            state.eventSink(AttachmentsPreviewEvent.SendAttachment)
+            advanceUntilIdle()
+            state.eventSink(AttachmentsPreviewEvent.CancelAndClearSendState)
+            advanceUntilIdle()
+            assertThat(uploads.single().isCancelled).isTrue()
+            assertThat(expectMostRecentItem().sendActionState).isInstanceOf(SendActionState.Sending.ReadyToUpload::class.java)
+
+            state.eventSink(AttachmentsPreviewEvent.SendAttachment)
+            advanceUntilIdle()
+            uploads.forEach { it.finish.complete(Unit) }
+            advanceUntilIdle()
+            assertThat(uploads.count { it.isSent }).isEqualTo(1)
+            assertThat(expectMostRecentItem().sendActionState).isEqualTo(SendActionState.Done)
+            onDoneListener.assertions().isCalledOnce()
+        }
+    }
+
+    @Test
+    fun `present - retry after a failed preparation sends a single file, each time it is needed`() = runTest {
+        val uploads = mutableListOf<ControlledUpload>()
+        val mediaPreProcessor = FakeMediaPreProcessor().apply { givenResult(Result.failure(AN_EXCEPTION)) }
+        val presenter = createAttachmentsPreviewPresenter(
+            room = FakeJoinedRoom(
+                liveTimeline = FakeTimeline().apply {
+                    sendFileLambda = { _, _, _, _, _ -> Result.success(ControlledUpload().also { uploads += it }) }
+                }
+            ),
+            mediaPreProcessor = mediaPreProcessor,
+            onDoneListener = { },
+        )
+        presenter.test {
+            val state = awaitItem()
+            // The preparation fails before the sending, then at each attempt.
+            repeat(3) {
+                state.eventSink(AttachmentsPreviewEvent.SendAttachment)
+                advanceUntilIdle()
+                assertThat(expectMostRecentItem().sendActionState).isInstanceOf(SendActionState.Failure::class.java)
+            }
+            mediaPreProcessor.givenResult(Result.success(mediaUploadInfo))
+            state.eventSink(AttachmentsPreviewEvent.SendAttachment)
+            state.eventSink(AttachmentsPreviewEvent.SendAttachment)
+            advanceUntilIdle()
+            uploads.single().finish.complete(Unit)
+            advanceUntilIdle()
+            assertThat(uploads.single().isSent).isTrue()
+            assertThat(expectMostRecentItem().sendActionState).isEqualTo(SendActionState.Done)
+        }
+    }
+
+    @Test
+    fun `present - cancel when it is too late closes the screen as after a successful sending`() = runTest {
+        val onDoneListener = lambdaRecorder<Unit> { }
+        val drafts = FakeDrafts()
+        // Already accepted by the SDK: the end comes whatever the screen does
+        val upload = object : MediaUploadHandler {
+            override suspend fun await(): Result<Unit> = withContext(NonCancellable) {
+                delay(1.seconds)
+                Result.success(Unit)
+            }
+
+            override fun cancel() = Unit
+        }
+        val presenter = createAttachmentsPreviewPresenter(
+            room = FakeJoinedRoom(
+                liveTimeline = FakeTimeline().apply { sendFileLambda = { _, _, _, _, _ -> Result.success(upload) } }
+            ),
+            draftService = drafts.service,
+            onDoneListener = { onDoneListener() },
+        )
+        presenter.test {
+            val state = consumeItemsUntilPredicate { it.sendActionState is SendActionState.Sending.ReadyToUpload }.last()
+            state.textEditorState.setMarkdown(A_CAPTION)
+            state.eventSink(AttachmentsPreviewEvent.SendAttachment)
+            advanceTimeBy(100.milliseconds)
+            assertThat(expectMostRecentItem().sendActionState).isInstanceOf(SendActionState.Sending.Uploading::class.java)
+            state.eventSink(AttachmentsPreviewEvent.CancelAndClearSendState)
+            advanceTimeBy(100.milliseconds)
+            // The file could be sent again if the screen was available
+            expectNoEvents()
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().sendActionState).isEqualTo(SendActionState.Done)
+            onDoneListener.assertions().isCalledOnce()
+            assertThat(drafts.texts).isEmpty()
+        }
+    }
+
+    @Test
+    fun `present - tapping send twice sends a single file`() = runTest {
+        val uploads = mutableListOf<ControlledUpload>()
+        val presenter = createAttachmentsPreviewPresenter(
+            room = FakeJoinedRoom(
+                liveTimeline = FakeTimeline().apply {
+                    sendFileLambda = { _, _, _, _, _ -> Result.success(ControlledUpload().also { uploads += it }) }
+                }
+            ),
+            onDoneListener = { },
+        )
+        presenter.test {
+            val state = awaitItem()
+            state.eventSink(AttachmentsPreviewEvent.SendAttachment)
+            state.eventSink(AttachmentsPreviewEvent.SendAttachment)
+            advanceUntilIdle()
+            state.eventSink(AttachmentsPreviewEvent.CancelAndClearSendState)
+            advanceUntilIdle()
+            assertThat(uploads.map { it.isCancelled }).containsExactly(true)
+            cancelAndIgnoreRemainingEvents()
         }
     }
 
@@ -1235,6 +1470,7 @@ class AttachmentsPreviewPresenterTest : RobolectricTest() {
         videoCompressionPresetSelector: VideoCompressionPresetSelector = VideoCompressionPresetSelector(),
         outgoingFiles: OutgoingFiles = OutgoingFiles(temporaryFolder.root),
         temporaryUriDeleter: TemporaryUriDeleter = FakeTemporaryUriDeleter {},
+        draftService: ComposerDraftService = FakeComposerDraftService(),
     ): AttachmentsPreviewPresenter {
         return AttachmentsPreviewPresenter(
             attachments = attachments.toImmutableList(),
@@ -1261,7 +1497,40 @@ class AttachmentsPreviewPresenterTest : RobolectricTest() {
             timelineMode = timelineMode,
             inReplyToEventId = null,
             mediaOptimizationConfigProvider = mediaOptimizationConfigProvider,
+            unsentCaption = UnsentCaption(
+                room = room,
+                draftService = draftService,
+                messageComposerContext = FakeMessageComposerContext(),
+            ),
         )
+    }
+
+    /** The texts of the stored drafts, by thread; `null` is the room itself. */
+    private class FakeDrafts(vararg drafts: Pair<ThreadId?, String>) {
+        val texts = mutableMapOf(*drafts)
+        val service = FakeComposerDraftService().apply {
+            loadDraftLambda = { _, threadRoot, _ ->
+                texts[threadRoot]?.let { ComposerDraft(plainText = it, htmlText = null, draftType = ComposerDraftType.NewMessage) }
+            }
+            saveDraftLambda = { _, threadRoot, draft, _ -> texts[threadRoot] = draft?.plainText.orEmpty() }
+        }
+    }
+
+    /** Like the SDK, goes on until it is cancelled itself: leaving [await] is not enough. */
+    private class ControlledUpload : MediaUploadHandler {
+        val finish = CompletableDeferred<Unit>()
+        var isCancelled = false
+            private set
+        val isSent get() = finish.isCompleted && !isCancelled
+
+        override suspend fun await(): Result<Unit> {
+            finish.await()
+            return Result.success(Unit)
+        }
+
+        override fun cancel() {
+            isCancelled = true
+        }
     }
 
     private class FakeAttachmentImageEditor(

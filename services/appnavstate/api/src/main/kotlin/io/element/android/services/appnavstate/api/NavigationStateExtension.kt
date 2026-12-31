@@ -38,3 +38,13 @@ fun NavigationState.currentThreadId(): ThreadId? {
         is NavigationState.Thread -> threadId
     }
 }
+
+/** Leveragers: whether something hides the conversation of the current room. */
+fun NavigationState.isConversationHidden(): Boolean {
+    return when (this) {
+        NavigationState.Root -> false
+        is NavigationState.Session -> false
+        is NavigationState.Room -> isConversationHidden
+        is NavigationState.Thread -> parentRoom.isConversationHidden
+    }
+}

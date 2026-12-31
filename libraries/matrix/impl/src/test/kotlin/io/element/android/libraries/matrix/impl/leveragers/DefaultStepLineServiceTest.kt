@@ -9,6 +9,7 @@ package io.element.android.libraries.matrix.impl.leveragers
 
 import androidx.lifecycle.Lifecycle
 import com.google.common.truth.Truth.assertThat
+import io.element.android.libraries.matrix.api.core.EventId
 import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.core.UserId
 import io.element.android.libraries.matrix.api.room.RoomMembersState
@@ -126,24 +127,31 @@ class DefaultStepLineServiceTest {
         runCurrent()
     }
 
-    private fun TestScope.createService() = DefaultStepLineService(
-        client = FakeMatrixClient(sessionId = me, sessionCoroutineScope = backgroundScope, spaceService = spaceService),
-        link = link,
-        processLifecycleOwner = lifecycleOwner,
-        server = object : RoomAgentServer {
-            override suspend fun getStateEvent(roomId: RoomId, type: String, stateKey: String): String? {
-                assertThat(listOf(roomId.value, type, stateKey)).containsExactly(A_SPACE_ID.value, "com.leveragers.features", "").inOrder()
-                readsCount++
-                return features()
-            }
+    private fun TestScope.createService(): DefaultStepLineService {
+        val client = FakeMatrixClient(sessionId = me, sessionCoroutineScope = backgroundScope, spaceService = spaceService)
+        return DefaultStepLineService(
+            client = client,
+            link = link,
+            processLifecycleOwner = lifecycleOwner,
+            switch = StepLineSwitch(client, createServer()),
+        )
+    }
 
-            override suspend fun getJoinedMembers(roomId: RoomId): String = error("Not to be read")
+    private fun TestScope.createServer() = object : RoomAgentServer {
+        override suspend fun getStateEvent(roomId: RoomId, type: String, stateKey: String): String? {
+            assertThat(listOf(roomId.value, type, stateKey)).containsExactly(A_SPACE_ID.value, "com.leveragers.features", "").inOrder()
+            readsCount++
+            return features()
+        }
 
-            override suspend fun putStateEvent(roomId: RoomId, type: String, stateKey: String, content: String) = error("Not to be written")
+        override suspend fun getEvent(roomId: RoomId, eventId: EventId): String = error("Not to be read")
 
-            override fun now(): Long = currentTime
+        override suspend fun getJoinedMembers(roomId: RoomId): String = error("Not to be read")
 
-            override fun elapsed(): Long = currentTime
-        },
-    )
+        override suspend fun putStateEvent(roomId: RoomId, type: String, stateKey: String, content: String) = error("Not to be written")
+
+        override fun now(): Long = currentTime
+
+        override fun elapsed(): Long = currentTime
+    }
 }

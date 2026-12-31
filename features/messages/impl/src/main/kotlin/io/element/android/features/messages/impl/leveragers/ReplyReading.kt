@@ -97,6 +97,7 @@ internal class ReplyReading(
     private var unreadJob: Job? = null
     private var isUnreadStartKnown = false
     private var hasOpened = false
+    private var isCovered = false
 
     /** The unread messages may start before the ones loaded so far. */
     private var mayStartEarlier = false
@@ -153,6 +154,17 @@ internal class ReplyReading(
 
     fun onReturn() {
         returnMillis = System.currentTimeMillis()
+    }
+
+    /** The conversation is covered while it's still composed, or displayed again: what arrives meanwhile is missed. */
+    fun onCovered(isCovered: Boolean) {
+        if (isCovered == this.isCovered) return
+        this.isCovered = isCovered
+        when {
+            !isCovered -> onReturn()
+            // Otherwise it's covered from the start: the user hasn't seen anything yet
+            hasOpened -> onLeave()
+        }
     }
 
     /** Must be called once the composition is applied, before the items are measured. */
@@ -220,7 +232,7 @@ internal class ReplyReading(
                     // The timeline was reset, what was on screen isn't new
                     departureMillis = maxOf(departureMillis ?: 0L, previousMessages.last().sentMillis + 1)
                 }
-                val wereMissed = latestKnownIndex == -1 || newMessages.any { !it.isMine && it.sentMillis < returnMillis }
+                val wereMissed = latestKnownIndex == -1 || isCovered || newMessages.any { !it.isMine && it.sentMillis < returnMillis }
                 if (wereMissed || isAwaitingUnread) {
                     if (!isAwaitingUnread) loadUnreadStart()
                 } else {

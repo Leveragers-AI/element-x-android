@@ -7,6 +7,7 @@
 
 package io.element.android.features.preferences.impl.account
 
+import app.cash.turbine.Event
 import com.google.common.truth.Truth.assertThat
 import io.element.android.features.enterprise.api.SessionEnterpriseService
 import io.element.android.features.enterprise.test.FakeSessionEnterpriseService
@@ -30,6 +31,7 @@ import io.element.android.tests.testutils.lambda.lambdaRecorder
 import io.element.android.tests.testutils.lambda.value
 import io.element.android.tests.testutils.test
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
@@ -91,24 +93,8 @@ class PreferencesAccountPresenterTest {
     }
 
     @Test
-    fun `present - secure backup badge`() = runTest {
+    fun `present - Leveragers - neither the encryption entry nor its badge, whatever the state of the session`() = runTest {
         val indicatorService = FakeIndicatorService()
-        createPreferencesAccountPresenter(
-            matrixClient = FakeMatrixClient(
-                canDeactivateAccountResult = { true },
-                accountManagementUrlResult = { Result.success("") },
-            ),
-            indicatorService = indicatorService,
-        ).test {
-            assertThat(awaitItem().showSecureBackupBadge).isFalse()
-            indicatorService.setShowSettingChatBackupIndicator(true)
-            consumeItemsUntilPredicate { it.showSecureBackupBadge }
-            cancelAndIgnoreRemainingEvents()
-        }
-    }
-
-    @Test
-    fun `present - secure backup is shown when the session does not need to be verified`() = runTest {
         val sessionVerificationService = FakeSessionVerificationService()
         createPreferencesAccountPresenter(
             matrixClient = FakeMatrixClient(
@@ -116,12 +102,14 @@ class PreferencesAccountPresenterTest {
                 accountManagementUrlResult = { Result.success("") },
             ),
             sessionVerificationService = sessionVerificationService,
+            indicatorService = indicatorService,
         ).test {
-            // The session needs to be verified, so the secure backup entry is hidden.
-            consumeItemsUntilPredicate { !it.showSecureBackup }
+            indicatorService.setShowSettingChatBackupIndicator(true)
             sessionVerificationService.emitNeedsSessionVerification(false)
-            consumeItemsUntilPredicate { it.showSecureBackup }
-            cancelAndIgnoreRemainingEvents()
+            advanceUntilIdle()
+            val states = cancelAndConsumeRemainingEvents().filterIsInstance<Event.Item<PreferencesAccountState>>().map { it.value }
+            assertThat(states).isNotEmpty()
+            assertThat(states.none { it.showSecureBackup || it.showSecureBackupBadge }).isTrue()
         }
     }
 

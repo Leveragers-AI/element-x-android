@@ -158,6 +158,7 @@ private class PlatformNoticeWriter(
             title = text(R.string.platform_notice_message_failed),
             detail = text(R.string.platform_notice_message_failed_detail),
         )
+        is Kind.Secret -> PlatformNoticeWording(title = kind.title)
     }
 
     /** What happened to whom, with nothing to do and without the account, which is the person's own address. */
@@ -212,6 +213,7 @@ private class PlatformNoticeWriter(
             )
             Kind.MessageUnread -> PlatformNoticeWording(title = text(R.string.platform_notice_message_unread_member, agent, whose))
             Kind.MessageFailed -> PlatformNoticeWording(title = opening(text(R.string.platform_notice_message_failed_member, whose)))
+            is Kind.Secret -> PlatformNoticeWording(title = kind.title)
         }
     }
 

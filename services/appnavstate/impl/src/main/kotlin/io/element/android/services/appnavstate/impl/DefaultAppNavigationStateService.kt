@@ -118,6 +118,22 @@ class DefaultAppNavigationStateService(
         state.getAndUpdate { it.copy(navigationState = newValue) }
     }
 
+    override fun onConversationHidden(owner: String, isHidden: Boolean) {
+        val newValue = when (val currentValue = state.value.navigationState) {
+            NavigationState.Root,
+            is NavigationState.Session -> return
+            is NavigationState.Room -> {
+                if (!currentValue.assertOwner(owner)) return
+                currentValue.copy(isConversationHidden = isHidden)
+            }
+            is NavigationState.Thread -> {
+                if (!currentValue.parentRoom.assertOwner(owner)) return
+                currentValue.copy(parentRoom = currentValue.parentRoom.copy(isConversationHidden = isHidden))
+            }
+        }
+        state.getAndUpdate { it.copy(navigationState = newValue) }
+    }
+
     override fun onLeavingSession(owner: String) {
         val currentValue = state.value.navigationState
         Timber.tag(loggerTag.value).d("Leaving session. Current state: $currentValue")

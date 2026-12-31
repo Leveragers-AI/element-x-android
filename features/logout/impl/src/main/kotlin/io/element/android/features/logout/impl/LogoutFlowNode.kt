@@ -19,7 +19,9 @@ import com.bumble.appyx.navmodel.backstack.operation.push
 import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedInject
 import io.element.android.annotations.ContributesNode
+import io.element.android.appconfig.LeveragersConfig
 import io.element.android.features.logout.api.LogoutEntryPoint
+import io.element.android.features.logout.impl.leveragers.LeveragersLogoutNode
 import io.element.android.features.securebackup.api.SecureBackupRecoveryKeyEntryPoint
 import io.element.android.libraries.architecture.BackstackView
 import io.element.android.libraries.architecture.BaseFlowNode
@@ -60,7 +62,9 @@ class LogoutFlowNode(
 
     override fun resolve(navTarget: NavTarget, buildContext: BuildContext): Node {
         return when (navTarget) {
-            is NavTarget.Root -> {
+            is NavTarget.Root -> if (!LeveragersConfig.MENTIONS_RECOVERY_KEY) {
+                createNode<LeveragersLogoutNode>(buildContext, listOf(callback))
+            } else {
                 val rootCallback = object : LogoutNode.Callback {
                     override fun onDismiss() = callback.onDismiss()
 

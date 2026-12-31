@@ -26,6 +26,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -184,6 +185,43 @@ class LeveragersOutgoingVerificationPresenterTest {
     }
 
     @Test
+    fun `present - the screen says what to do when the other device falls asleep, and the confirmation completes once it wakes up`() = runTest {
+        val service = SdkLikeSessionVerificationService()
+        createOutgoingVerificationPresenter(service = service, isBranded = true, showDeviceVerifiedScreen = true).test {
+            confirmSymbols(service)
+            advanceTimeBy(OTHER_DEVICE_LATE_DELAY - 1.seconds)
+            expectNoEvents()
+            advanceTimeBy(2.seconds)
+            val late = consumeItemsUntilPredicate { it.isOtherDeviceLate }.last()
+            assertThat(late.step).isInstanceOf(Step.Verifying::class.java)
+            assertThat(service.cancelledRequests).isEqualTo(0)
+
+            // Hours later, the other device wakes up.
+            advanceTimeBy(5.hours)
+            service.fake.emitVerifiedStatus(SessionVerifiedStatus.Verified)
+            service.fake.emitVerificationFlowState(VerificationFlowState.DidFinish)
+            consumeItemsUntilPredicate { it.step == Step.Completed }
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `present - the request can be sent again when the other device falls asleep`() = runTest {
+        val service = SdkLikeSessionVerificationService()
+        createOutgoingVerificationPresenter(service = service, isBranded = true).test {
+            confirmSymbols(service)
+            val late = consumeItemsUntilPredicate { it.isOtherDeviceLate }.last()
+            late.eventSink(OutgoingVerificationViewEvent.ResendRequest)
+            val resent = consumeItemsUntilPredicate { it.isRequestSent() }.last()
+            assertThat(resent.isOtherDeviceLate).isFalse()
+            advanceTimeBy(1.seconds)
+            assertThat(service.cancelledRequests).isEqualTo(1)
+            assertThat(service.sentRequests).isEqualTo(2)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun `present - the verification of another person keeps Element's flow`() = runTest {
         val service = unverifiedSessionService()
         createOutgoingVerificationPresenter(
@@ -197,6 +235,19 @@ class LeveragersOutgoingVerificationPresenterTest {
             advanceTimeBy(1.seconds)
             expectNoEvents()
         }
+    }
+
+    private suspend fun ReceiveTurbine<OutgoingVerificationState>.confirmSymbols(service: SdkLikeSessionVerificationService) {
+        consumeItemsUntilPredicate { it.isRequestSent() }
+        // The fake service answers after 1 ms.
+        delay(1.seconds)
+        service.fake.emitVerificationFlowState(VerificationFlowState.DidAcceptVerificationRequest)
+        consumeItemsUntilPredicate { it.step == Step.Ready }
+        service.fake.emitVerificationFlowState(VerificationFlowState.DidStartSasVerification)
+        service.fake.emitVerificationFlowState(VerificationFlowState.DidReceiveVerificationData(SessionVerificationData.Emojis(emptyList())))
+        consumeItemsUntilPredicate { it.step is Step.Verifying }.last()
+            .eventSink(OutgoingVerificationViewEvent.ConfirmVerification)
+        consumeItemsUntilPredicate { (it.step as? Step.Verifying)?.state?.isLoading() == true }
     }
 
     private suspend fun ReceiveTurbine<OutgoingVerificationState>.awaitUnansweredRequest(): OutgoingVerificationState {
@@ -231,6 +282,7 @@ private class SdkLikeSessionVerificationService(
         initialSessionVerifiedStatus = SessionVerifiedStatus.NotVerified,
         requestDeviceVerificationLambda = {},
         startSasVerificationLambda = {},
+        approveVerificationLambda = {},
         resetLambda = {},
     ),
 ) : SessionVerificationService by fake {

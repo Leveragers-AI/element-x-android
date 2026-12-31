@@ -7,22 +7,24 @@
 
 package io.element.android.libraries.matrix.impl.leveragers
 
+import dev.zacsweers.metro.Inject
+import dev.zacsweers.metro.SingleIn
 import io.element.android.libraries.core.extensions.runCatchingExceptions
+import io.element.android.libraries.di.SessionScope
+import io.element.android.libraries.matrix.api.MatrixClient
 import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.core.UserId
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
+import kotlin.time.Duration.Companion.seconds
 
-/**
- * Leveragers: whether the person sees what their agents are doing, as the main one says it in their space.
- *
- * @param me the person.
- * @param server where their space is read.
- * @param spaceIds the spaces the person joined, empty when they aren't known yet.
- */
-internal class StepLineSwitch(
-    private val me: UserId,
+/** Leveragers: whether the person sees what their agents are doing, as the main one says it in their space. */
+@Inject
+@SingleIn(SessionScope::class)
+class StepLineSwitch(
+    private val client: MatrixClient,
     private val server: RoomAgentServer,
-    private val spaceIds: suspend () -> List<RoomId>,
 ) {
     private data class Reading(val mainAgent: UserId?, val at: Long)
 
@@ -36,14 +38,20 @@ internal class StepLineSwitch(
             runCatchingExceptions { server.getStateEvent(spaceId, StepLineAccounts.FEATURES_EVENT_TYPE, "") }
                 .onFailure { Timber.w(it, "Could not read the features of space $spaceId") }
         }
-        val mainAgent = events.firstNotNullOfOrNull { event -> event.getOrNull()?.let { StepLineAccounts.switchedOnBy(it, me) } }
+        val mainAgent = events.firstNotNullOfOrNull { event -> event.getOrNull()?.let { StepLineAccounts.switchedOnBy(it, client.sessionId) } }
         if (mainAgent != null || spaceIds.isNotEmpty() && events.all { it.isSuccess }) {
             last = Reading(mainAgent, server.elapsed())
         }
         return last?.mainAgent
     }
 
+    /** Empty when they aren't known yet: right after the app has started, they take a moment to load. */
+    private suspend fun spaceIds(): List<RoomId> =
+        withTimeoutOrNull(SPACES_TIMEOUT) { client.spaceService.topLevelSpacesFlow.first { it.isNotEmpty() } }.orEmpty().map { it.roomId }
+
     private companion object {
+        val SPACES_TIMEOUT = 10.seconds
+
         /** Between two readings: the server itself takes ten minutes to write a change. */
         const val READING_INTERVAL_MILLIS = 300_000L
     }

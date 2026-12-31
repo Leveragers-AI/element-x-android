@@ -19,5 +19,7 @@
     <string name="screen_session_verification_leveragers_compare_title">"Do the symbols match?"</string>
     <string name="screen_session_verification_leveragers_compare_subtitle">"Compare them with the ones on your other device, in the same order."</string>
     <string name="screen_session_verification_leveragers_match">"Yes, they match"</string>
+    <string name="screen_session_verification_leveragers_late_title">"Keep Agents open on your other device"</string>
+    <string name="screen_session_verification_leveragers_late_subtitle">"Unlock it if it went to sleep, then confirm the same symbols there."</string>
     <string name="screen_session_verification_leveragers_no_match">"No, they're different"</string>
 </resources>

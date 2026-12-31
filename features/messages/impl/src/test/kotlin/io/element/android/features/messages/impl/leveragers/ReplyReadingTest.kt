@@ -28,8 +28,10 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.bumble.appyx.navmodel.backstack.BackStack
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
+import io.element.android.features.messages.impl.MessagesFlowNode.NavTarget
 import io.element.android.features.messages.impl.timeline.FocusRequestState
 import io.element.android.features.messages.impl.timeline.TimelineEvent
 import io.element.android.features.messages.impl.timeline.TimelineView
@@ -39,6 +41,9 @@ import io.element.android.features.messages.impl.timeline.model.NewEventState
 import io.element.android.features.messages.impl.timeline.model.TimelineItem
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemTextContent
 import io.element.android.features.messages.impl.timeline.protection.aTimelineProtectionState
+import io.element.android.libraries.architecture.overlay.Overlay
+import io.element.android.libraries.architecture.overlay.operation.hide
+import io.element.android.libraries.architecture.overlay.operation.show
 import io.element.android.libraries.designsystem.utils.LocalUiTestMode
 import io.element.android.libraries.htmlrenderer.api.DocumentNode
 import io.element.android.libraries.htmlrenderer.api.ParagraphNode
@@ -69,6 +74,8 @@ class ReplyReadingTest : RobolectricTest() {
     private val lifecycleOwner = FakeLifecycleOwner(Lifecycle.State.RESUMED)
     private val reports = mutableListOf<Int>()
     private var receipt = CompletableDeferred<OwnReadReceipt?>()
+    private val overlay = Overlay<NavTarget>(savedStateMap = null)
+    private val backstack = BackStack<NavTarget>(NavTarget.Messages(null), savedStateMap = null)
     private var height by mutableStateOf(HEIGHT)
 
     // The newest item first, as in the timeline
@@ -266,6 +273,23 @@ class ReplyReadingTest : RobolectricTest() {
         assertDistanceToTop("question", MARGIN)
     }
 
+    @Test
+    fun `once uncovered, the timeline is at the first message missed`() = runAndroidComposeUiTest {
+        setTimeline()
+        overlay.show(NavTarget.AvatarPreview("name", "url"))
+        waitForIdle()
+        // Too far apart to be one reply, and each of them fits
+        add("missed 1", lines = 20)
+        add("missed 2", lines = 20, afterSeconds = 100)
+        assertDistanceToTop("question", MARGIN)
+
+        overlay.hide()
+        waitForIdle()
+        assertDistanceToTop("question", MARGIN)
+        // The second message isn't read down to its end
+        assertThat(isAtBottom()).isFalse()
+    }
+
     private fun AndroidComposeUiTest<ComponentActivity>.setTimeline(
         questionLines: Int = 2,
         unread: List<Pair<String, Int>> = emptyList(),
@@ -295,23 +319,25 @@ class ReplyReadingTest : RobolectricTest() {
         setSafeContent(clearAndroidUiDispatcher = true) {
             // The texts are skipped in the UI test mode because of the native views, which aren't used here
             CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner, LocalUiTestMode provides false) {
-                TimelineView(
-                    state = state,
-                    timelineProtectionState = aTimelineProtectionState(),
-                    onUserDataClick = {},
-                    onLinkClick = {},
-                    onContentClick = {},
-                    onMessageLongClick = {},
-                    onSwipeToReply = {},
-                    onReactionClick = { _, _ -> },
-                    onReactionLongClick = { _, _ -> },
-                    onMoreReactionsClick = {},
-                    onReadReceiptClick = {},
-                    onGalleryItemClick = { _, _ -> },
-                    onJoinCallClick = {},
-                    lazyListState = listState,
-                    modifier = Modifier.height(height.dp),
-                )
+                ConversationCover(overlay, backstack, onHiddenChange = {}) {
+                    TimelineView(
+                        state = state,
+                        timelineProtectionState = aTimelineProtectionState(),
+                        onUserDataClick = {},
+                        onLinkClick = {},
+                        onContentClick = {},
+                        onMessageLongClick = {},
+                        onSwipeToReply = {},
+                        onReactionClick = { _, _ -> },
+                        onReactionLongClick = { _, _ -> },
+                        onMoreReactionsClick = {},
+                        onReadReceiptClick = {},
+                        onGalleryItemClick = { _, _ -> },
+                        onJoinCallClick = {},
+                        lazyListState = listState,
+                        modifier = Modifier.height(height.dp),
+                    )
+                }
             }
         }
         waitForIdle()

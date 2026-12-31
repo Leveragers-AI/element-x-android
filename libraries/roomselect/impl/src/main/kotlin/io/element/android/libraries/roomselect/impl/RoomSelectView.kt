@@ -299,6 +299,7 @@ private fun LazyListScope.roomSummaryItems(
             isSelected = state.selectedRooms.any { it.roomId == roomSummary.roomId },
             onSelection = { state.eventSink(RoomSelectEvent.ToggleSelectedRoom(it)) },
             canBeSelected = state.canSelectMoreRooms,
+            arrivingAgent = state.arrivingAgents[roomSummary.roomId],
         )
     }
 }
@@ -370,9 +371,11 @@ private fun RoomSummaryView(
     roomInfo: SelectRoomInfo,
     isSelected: Boolean,
     canBeSelected: Boolean,
+    arrivingAgent: String?,
     onSelection: (SelectRoomInfo) -> Unit,
 ) {
     ListItem(
+        enabled = arrivingAgent == null,
         onClick = { onSelection(roomInfo) },
         leadingContent = ListItemContent.Custom {
             Avatar(
@@ -396,12 +399,14 @@ private fun RoomSummaryView(
                 style = ElementTheme.typography.fontBodyLgRegular,
                 text = roomInfo.name ?: stringResource(id = CommonStrings.common_no_room_name),
                 fontStyle = FontStyle.Italic.takeIf { roomInfo.name == null },
-                color = ElementTheme.colors.textPrimary,
+                color = if (arrivingAgent == null) ElementTheme.colors.textPrimary else ElementTheme.colors.textDisabled,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             val otherUserId = roomInfo.heroes.singleOrNull()?.userId?.takeIf { roomInfo.isDm }
-            val subtitle = roomInfo.canonicalAlias?.value ?: otherUserId?.value
+            val subtitle = arrivingAgent?.let { stringResource(R.string.leveragers_room_select_agent_arriving, it) }
+                ?: roomInfo.canonicalAlias?.value
+                ?: otherUserId?.value
             if (subtitle != null) {
                 Text(
                     text = subtitle,

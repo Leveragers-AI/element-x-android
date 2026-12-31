@@ -202,7 +202,7 @@ class DefaultMediaSender(
                 inReplyToEventId = inReplyToEventId,
             )
                 .flatMapCatching { uploadHandler ->
-                    uploadHandler.await()
+                    uploadHandler.awaitOrCancel()
                 }
         }
             .handleSendResult(galleryLogId)
@@ -222,7 +222,7 @@ class DefaultMediaSender(
         .onFailure { error ->
             val job = ongoingUploadJobs.remove(Job)
             Timber.e(error, "Sending media $mediaId failed. Removing ongoing upload job. Total: ${ongoingUploadJobs.size}")
-            // Cancelling does not cancel the Rust upload, which goes on reading these files, so
+            // A cancelled Rust upload may go on reading these files for a moment, so
             // they stay: the startup sweep clears what a cancelled send leaves behind.
             if (error !is CancellationException) {
                 job?.cancel()
@@ -297,8 +297,18 @@ class DefaultMediaSender(
                 Timber.d("Added ongoing upload job, total: ${ongoingUploadJobs.size + 1}")
                 ongoingUploadJobs[Job] = uploadHandler
                 // Rethrown so the upload's own failure becomes this Result's failure.
-                uploadHandler.await().getOrThrow()
+                uploadHandler.awaitOrCancel().getOrThrow()
             }
+    }
+
+    /** Awaits the upload, and cancels it along with this coroutine: on its own, the Rust upload would go on. */
+    private suspend fun MediaUploadHandler.awaitOrCancel(): Result<Unit> {
+        return try {
+            await()
+        } catch (e: CancellationException) {
+            cancel()
+            throw e
+        }
     }
 
     /**

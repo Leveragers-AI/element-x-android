@@ -65,6 +65,15 @@ class DefaultUnreadFromStoreTest : RobolectricTest() {
     }
 
     @Test
+    fun `clear replaces the account data, without the message`() = runTest {
+        server.enqueue(MockResponse().setBody("{}"))
+        assertThat(createStore().clear(A_ROOM_ID).isSuccess).isTrue()
+        val request = server.takeRequest()
+        assertThat(request.method).isEqualTo("PUT")
+        assertThat(request.body.readUtf8()).isEqualTo("""{"unread":false}""")
+    }
+
+    @Test
     fun `a refused token is renewed by the SDK, then the request is sent again with the new one`() = runTest {
         server.enqueue(MockResponse().setResponseCode(401))
         server.enqueue(MockResponse().setBody("{}"))

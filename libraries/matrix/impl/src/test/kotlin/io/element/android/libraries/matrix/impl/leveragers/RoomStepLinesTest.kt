@@ -302,6 +302,29 @@ class RoomStepLinesTest {
         assertThat(lines.line).isNull()
     }
 
+    @Test
+    fun `the dots of an agent that has written come back only later, or at once for a new job`() = runTest {
+        val lines = createWatchedLines()
+        lines.setAgentWorking(true)
+        assertThat(lines.state.value.mayBeDone).isFalse()
+        lines.agentHasWritten()
+        assertThat(lines.state.value.mayBeDone).isTrue()
+        // The typing signal goes on: it isn't a new job.
+        advanceTimeBy(4.seconds)
+        lines.setAgentWorking(true)
+        assertThat(lines.state.value.mayBeDone).isTrue()
+        advanceTimeBy(1.seconds)
+        runCurrent()
+        assertThat(lines.state.value.mayBeDone).isFalse()
+        assertThat(lines.state.value.isAgentWorking).isTrue()
+
+        lines.agentHasWritten()
+        lines.setAgentWorking(false)
+        assertThat(lines.state.value.mayBeDone).isTrue()
+        lines.setAgentWorking(true)
+        assertThat(lines.state.value.mayBeDone).isFalse()
+    }
+
     private val RoomStepLines.line get() = state.value.line
 
     private fun TestScope.say(n: Long, text: String? = null, isWorking: Boolean? = null) = say(n) { link.say(it, text, isWorking) }

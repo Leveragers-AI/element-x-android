@@ -35,6 +35,7 @@ import io.element.android.libraries.matrix.ui.model.SelectRoomInfo
 import io.element.android.libraries.roomselect.api.RoomSelectMode
 import io.element.android.libraries.sessionstorage.api.SessionStore
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
@@ -159,6 +160,14 @@ class RoomSelectPresenter(
             (dataSource?.rooms ?: flowOf(RoomSelectRooms.Empty)).collectAsState(initial = RoomSelectRooms.Empty)
         }
 
+        // Leveragers: what is sent before the agent is in a room would never reach it.
+        val arrivingAgents by key(dataSource) {
+            (dataSource?.arrivingAgents ?: flowOf(persistentMapOf())).collectAsState(initial = persistentMapOf())
+        }
+        LaunchedEffect(arrivingAgents) {
+            selectedRooms = selectedRooms.removingAll { it.roomId in arrivingAgents }
+        }
+
         val suggestions by remember(dataSource) {
             derivedStateOf {
                 if (queryState.text.isBlank()) rooms.suggestions else persistentListOf()
@@ -181,10 +190,10 @@ class RoomSelectPresenter(
             when (event) {
                 is RoomSelectEvent.ToggleSelectedRoom -> {
                     val index = selectedRooms.indexOfFirst { it.roomId == event.room.roomId }
-                    selectedRooms = if (index >= 0) {
-                        selectedRooms.removingAt(index)
-                    } else {
-                        selectedRooms.adding(event.room)
+                    selectedRooms = when {
+                        index >= 0 -> selectedRooms.removingAt(index)
+                        event.room.roomId in arrivingAgents -> selectedRooms
+                        else -> selectedRooms.adding(event.room)
                     }
                 }
                 RoomSelectEvent.ToggleAccountListExpanded -> isAccountListExpanded = !isAccountListExpanded
@@ -208,6 +217,7 @@ class RoomSelectPresenter(
             searchQuery = queryState,
             displayedSearchQuery = searchQuery,
             selectedRooms = selectedRooms,
+            arrivingAgents = arrivingAgents,
             selectedAccount = selectedAccount,
             hasRoomListError = hasRoomListError,
             otherAccounts = otherAccounts,

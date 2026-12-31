@@ -145,6 +145,7 @@ class OutgoingVerificationPresenter(
             request = verificationRequest,
             isBranded = isBranded,
             isRequestUnanswered = leveragersFlow.isRequestUnanswered,
+            isOtherDeviceLate = leveragersFlow.isOtherDeviceLate,
             isResendingRequest = leveragersFlow.isResendingRequest,
             eventSink = ::handleEvent,
         )

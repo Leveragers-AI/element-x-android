@@ -11,7 +11,22 @@ import io.element.android.libraries.matrix.api.core.EventId
 import io.element.android.libraries.matrix.api.core.TransactionId
 import io.element.android.libraries.matrix.api.room.SendQueueUpdate
 import io.element.android.libraries.matrix.impl.media.map
+import io.element.android.libraries.matrix.impl.util.mxCallbackFlow
+import kotlinx.coroutines.flow.Flow
+import org.matrix.rustcomponents.sdk.Room
 import org.matrix.rustcomponents.sdk.RoomSendQueueUpdate
+import org.matrix.rustcomponents.sdk.SendQueueListener
+import java.util.concurrent.atomic.AtomicBoolean
+
+internal fun Room.sendQueueUpdates(): Flow<SendQueueUpdate> = mxCallbackFlow {
+    // Leveragers: while subscribing, the SDK gives the events which were already waiting to be sent as if they were new.
+    val isSubscribed = AtomicBoolean(false)
+    subscribeToSendQueueUpdates(object : SendQueueListener {
+        override fun onUpdate(update: RoomSendQueueUpdate) {
+            if (isSubscribed.get()) trySend(update.map())
+        }
+    }).also { isSubscribed.set(true) }
+}
 
 fun RoomSendQueueUpdate.map(): SendQueueUpdate = when (this) {
     is RoomSendQueueUpdate.NewLocalEvent -> SendQueueUpdate.NewLocalEvent(TransactionId(transactionId))

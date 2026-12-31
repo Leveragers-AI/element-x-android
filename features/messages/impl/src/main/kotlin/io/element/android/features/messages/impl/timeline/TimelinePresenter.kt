@@ -32,6 +32,7 @@ import io.element.android.features.messages.impl.R
 import io.element.android.features.messages.impl.crypto.sendfailure.resolve.ResolveVerifiedUserSendFailureEvent
 import io.element.android.features.messages.impl.crypto.sendfailure.resolve.ResolveVerifiedUserSendFailureState
 import io.element.android.features.messages.impl.leveragers.AgentAtWork
+import io.element.android.features.messages.impl.leveragers.DisplayedMessages
 import io.element.android.features.messages.impl.leveragers.ReadReceiptLoader
 import io.element.android.features.messages.impl.leveragers.UnreadFromHere
 import io.element.android.features.messages.impl.leveragers.withNewMessagesLineAbove
@@ -64,6 +65,7 @@ import io.element.android.libraries.featureflag.api.FeatureFlags
 import io.element.android.libraries.matrix.api.core.EventId
 import io.element.android.libraries.matrix.api.core.UniqueId
 import io.element.android.libraries.matrix.api.core.asEventId
+import io.element.android.libraries.matrix.api.leveragers.EditedEventService
 import io.element.android.libraries.matrix.api.leveragers.RoomAgentService
 import io.element.android.libraries.matrix.api.room.JoinedRoom
 import io.element.android.libraries.matrix.api.room.roomMembers
@@ -99,8 +101,12 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import timber.log.Timber
+import kotlin.time.Duration.Companion.milliseconds
 
 const val FOCUS_ON_PINNED_EVENT_DEBOUNCE_DURATION_IN_MILLIS = 200L
+
+/** Leveragers: how long the event to show may be missing from the timeline before the homeserver is asked whether it is an edit. */
+private val MISSING_EVENT_DELAY = 500.milliseconds
 
 @AssistedInject
 class TimelinePresenter(
@@ -132,6 +138,8 @@ class TimelinePresenter(
     private val roomAgentService: RoomAgentService,
     private val unreadFromHere: UnreadFromHere,
     private val agentAtWork: AgentAtWork,
+    private val editedEventService: EditedEventService,
+    private val displayedMessages: DisplayedMessages,
 ) : Presenter<TimelineState> {
     private val tag = "TimelinePresenter"
 
@@ -251,6 +259,7 @@ class TimelinePresenter(
                         sessionCoroutineScope.launch {
                             // Leveragers: a receipt would clear the unread mark.
                             if (!unreadFromHere.canSendReceipt()) return@launch
+                            if (timelineMode is Timeline.Mode.Live) displayedMessages.onDisplayed(event.firstIndex, timelineItems)
                             val sendPublicReadReceipts = sessionPreferencesStore.isSendPublicReadReceiptsEnabled().first()
                             sendReadReceiptIfNeeded(
                                 firstVisibleIndex = event.firstIndex,
@@ -522,6 +531,16 @@ class TimelinePresenter(
                     Timber.w("Unknown timeline item for focused item, can't render focus")
                 }
             }
+        }
+
+        // Leveragers: the search finds an edited message by its last edit, which the timeline doesn't show: the message it edits takes its place.
+        val missingEventId = (focusRequestState.value as? FocusRequestState.Success)?.takeIf { !it.rendered && !it.isIndexed }?.eventId
+        LaunchedEffect(missingEventId) {
+            if (missingEventId == null) return@LaunchedEffect
+            // Most often the event is there, its items are just not displayed yet.
+            delay(MISSING_EVENT_DELAY)
+            val editedEventId = editedEventService.editedEventId(room.roomId, missingEventId) ?: return@LaunchedEffect
+            room.roomCoroutineScope.launch { focusOnEvent(editedEventId, focusRequestState) }
         }
 
         // Leveragers: what the agent of the room is doing takes the place of the typing dots.

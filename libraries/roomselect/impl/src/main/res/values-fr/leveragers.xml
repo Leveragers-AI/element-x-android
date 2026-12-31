@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Leveragers: our own texts (see LEVERAGERS.md). Kept out of Localazy's files (localazy.xml, translations.xml), which are
+  ~ regenerated at each sync.
+  -->
+<resources>
+    <!-- Under the name of a room which can't be chosen yet. Same words as leveragers_room_agent_arriving_composer. -->
+    <string name="leveragers_room_select_agent_arriving">"%1$s arrive…"</string>
+</resources>

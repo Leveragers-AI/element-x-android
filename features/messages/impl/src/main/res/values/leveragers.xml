@@ -47,6 +47,12 @@
     <string name="platform_notice_of_name">"%1$s's"</string>
     <string name="platform_notice_of_name_vowel">"%1$s's"</string>
     <string name="platform_notice_reconnect">"Reconnect"</string>
+    <string name="platform_notice_secret_copied">"Copied"</string>
+    <string name="platform_notice_secret_copy">"Copy"</string>
+    <string name="platform_notice_secret_expired">"This secret is no longer shown."</string>
+    <string name="platform_notice_secret_expires_at">"Disappears at %1$s"</string>
+    <string name="platform_notice_secret_hide">"Hide"</string>
+    <string name="platform_notice_secret_show">"Show"</string>
     <string name="platform_notice_skill_detail">"Choose which agents will use it"</string>
     <string name="platform_notice_skill_open">"View skill"</string>
     <string name="platform_notice_skill_shared">"%1$s just shared a skill with you"</string>

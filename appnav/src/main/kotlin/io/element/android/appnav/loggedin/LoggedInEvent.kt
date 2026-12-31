@@ -8,9 +8,13 @@
 
 package io.element.android.appnav.loggedin
 
+import io.element.android.features.messages.api.leveragers.FailedVoiceMessage
+
 sealed interface LoggedInEvent {
     data class CloseErrorDialog(val doNotShowAgain: Boolean) : LoggedInEvent
     data object DismissLocalNetworkPermissionPrompt : LoggedInEvent
 
     data object RequestLocationNetworkPermission : LoggedInEvent
+
+    data class CloseFailedVoiceMessageDialog(val failedVoiceMessage: FailedVoiceMessage) : LoggedInEvent
 }

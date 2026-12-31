@@ -51,6 +51,7 @@ class DefaultCacheCleaner(
                     }
                 }
                 clearAbandonedOutgoingFiles()
+                clearAbandonedVoiceMessages()
             }.onFailure {
                 Timber.e(it, "Failed to clear cache")
             }
@@ -67,5 +68,13 @@ class DefaultCacheCleaner(
             .listFiles()
             ?.filter { it.lastModified() < startedAt }
             ?.forEach { it.deleteRecursively() }
+    }
+
+    /** Leveragers: the voice messages not sent yet are only known to the process which recorded them. */
+    private fun clearAbandonedVoiceMessages() {
+        File(cacheDir, "voice_recordings")
+            .walk()
+            .filter { it.isFile && it.lastModified() < startedAt }
+            .forEach { it.delete() }
     }
 }

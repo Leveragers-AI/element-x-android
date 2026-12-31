@@ -55,6 +55,15 @@ interface AppNavigationStateService {
     fun onLeavingRoom(owner: String)
 
     /**
+     * Leveragers: tells whether something hides the conversation of the current room, whose notifications are then no longer suppressed.
+     * As with [onLeavingSession], a mismatched [owner] makes this a no-op.
+     *
+     * @param owner the same value passed to [onNavigateToRoom].
+     * @param isHidden false once the conversation is on screen again.
+     */
+    fun onConversationHidden(owner: String, isHidden: Boolean)
+
+    /**
      * Pushes a thread onto the navigation state. Logs an error and does nothing unless a room was pushed first.
      *
      * @param owner identifies the navigation node reporting this.

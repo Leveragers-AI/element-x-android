@@ -5,4 +5,9 @@
 <resources>
     <!-- Search: before anything is typed. -->
     <string name="leveragers_search_empty_state_message">"Search for rooms and messages"</string>
+    <!-- Search: no message found while the history is still loading, the same words as in the search of a room. -->
+    <string name="leveragers_search_nothing_yet">"Nothing found yet in the latest messages."</string>
+
+    <!-- Read by screen readers, for the dots of an agent that is working. -->
+    <string name="leveragers_agent_at_work">"%1$s is typing"</string>
 </resources>

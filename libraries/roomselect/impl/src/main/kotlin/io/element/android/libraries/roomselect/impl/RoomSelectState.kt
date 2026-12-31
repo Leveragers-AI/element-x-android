@@ -10,11 +10,13 @@ package io.element.android.libraries.roomselect.impl
 
 import androidx.compose.foundation.text.input.TextFieldState
 import io.element.android.libraries.designsystem.theme.components.SearchBarResultState
+import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.user.MatrixUser
 import io.element.android.libraries.matrix.ui.components.switchaccount.OtherAccount
 import io.element.android.libraries.matrix.ui.model.SelectRoomInfo
 import io.element.android.libraries.roomselect.api.RoomSelectMode
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.ImmutableMap
 
 data class RoomSelectState(
     val mode: RoomSelectMode,
@@ -24,6 +26,10 @@ data class RoomSelectState(
     val searchQuery: TextFieldState,
     val displayedSearchQuery: String,
     val selectedRooms: ImmutableList<SelectRoomInfo>,
+    /**
+     * Leveragers: the rooms which can't be selected until their agent is there, with its name.
+     */
+    val arrivingAgents: ImmutableMap<RoomId, String>,
     val selectedAccount: MatrixUser,
     /**
      * True if the rooms of the selected account cannot be loaded.

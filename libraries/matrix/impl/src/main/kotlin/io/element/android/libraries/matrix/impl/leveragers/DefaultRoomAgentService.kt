@@ -7,11 +7,8 @@
 
 package io.element.android.libraries.matrix.impl.leveragers
 
-import dev.zacsweers.metro.ContributesBinding
-import dev.zacsweers.metro.SingleIn
 import io.element.android.appconfig.LeveragersConfig
 import io.element.android.libraries.core.extensions.runCatchingExceptions
-import io.element.android.libraries.di.SessionScope
 import io.element.android.libraries.matrix.api.MatrixClient
 import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.core.UserId
@@ -41,8 +38,6 @@ import timber.log.Timber
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration.Companion.seconds
 
-@SingleIn(SessionScope::class)
-@ContributesBinding(SessionScope::class)
 class DefaultRoomAgentService(
     private val client: MatrixClient,
     private val server: RoomAgentServer,

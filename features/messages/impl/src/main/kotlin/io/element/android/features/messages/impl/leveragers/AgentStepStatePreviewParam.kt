@@ -13,21 +13,21 @@ import io.element.android.libraries.designsystem.components.avatar.AvatarSize
 import io.element.android.libraries.matrix.api.core.UserId
 import io.element.android.libraries.matrix.api.timeline.item.event.ProfileDetails
 
-class AgentBubbleStatePreviewParam : PreviewParameterProvider<AgentBubbleState> {
-    override val values: Sequence<AgentBubbleState>
+class AgentStepStatePreviewParam : PreviewParameterProvider<AgentStepState> {
+    override val values: Sequence<AgentStepState>
         get() = sequenceOf(
-            anAgentBubbleState(line = null),
-            anAgentBubbleState(),
-            anAgentBubbleState(line = "I'm comparing the prices of the three suppliers with last year's"),
-            anAgentBubbleState(joinsLastMessage = true),
+            anAgentStepState(line = null),
+            anAgentStepState(),
+            anAgentStepState(line = "I'm comparing the prices of the three suppliers with last year's"),
+            anAgentStepState(joinsLastMessage = true),
         )
 }
 
-internal fun anAgentBubbleState(
+internal fun anAgentStepState(
     line: String? = "I'm reading the quote again",
     joinsLastMessage: Boolean = false,
 ) = UserId("@camille.hibiki:example.org").let { agentId ->
-    AgentBubbleState(
+    AgentStepState(
         agentId = agentId,
         agentProfile = ProfileDetails.Ready(displayName = "Hibiki", displayNameAmbiguous = false, avatarUrl = null, displayedStatus = null),
         agentAvatar = AvatarData(id = agentId.value, name = "Hibiki", url = null, size = AvatarSize.TimelineSender),

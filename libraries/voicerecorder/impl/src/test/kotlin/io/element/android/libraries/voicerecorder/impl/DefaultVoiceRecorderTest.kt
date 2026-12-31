@@ -111,6 +111,22 @@ class DefaultVoiceRecorderTest {
     }
 
     @Test
+    fun `when stopped again, the recording keeps its duration`() = runTest {
+        val voiceRecorder = createDefaultVoiceRecorder()
+        voiceRecorder.state.test {
+            voiceRecorder.startRecord()
+            skipItems(2)
+            timeSource += 5.seconds
+            skipItems(2)
+            voiceRecorder.stopRecord()
+            assertThat((awaitItem() as VoiceRecorderState.Finished).duration).isEqualTo(5.seconds)
+
+            voiceRecorder.stopRecord()
+            expectNoEvents()
+        }
+    }
+
+    @Test
     fun `when startRecord is called twice, the second call is ignored`() = runTest {
         val voiceRecorder = createDefaultVoiceRecorder()
         voiceRecorder.state.test {

@@ -41,6 +41,7 @@ import com.bumble.appyx.navmodel.backstack.operation.singleTop
 import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedInject
 import io.element.android.annotations.ContributesNode
+import io.element.android.appconfig.LeveragersConfig
 import io.element.android.appnav.leveragers.SidePanelBackstackView
 import io.element.android.appnav.leveragers.followConversation
 import io.element.android.appnav.leveragers.hasSidePanel
@@ -92,6 +93,7 @@ import io.element.android.libraries.matrix.api.core.EventId
 import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.core.RoomIdOrAlias
 import io.element.android.libraries.matrix.api.core.SessionId
+import io.element.android.libraries.matrix.api.core.ThreadId
 import io.element.android.libraries.matrix.api.core.UserId
 import io.element.android.libraries.matrix.api.core.toRoomIdOrAlias
 import io.element.android.libraries.matrix.api.permalink.PermalinkData
@@ -323,6 +325,15 @@ class LoggedInFlowNode(
                     override fun navigateToNotificationTroubleshoot() {
                         backstack.push(NavTarget.Settings(PreferencesEntryPoint.InitialTarget.NotificationTroubleshoot))
                     }
+
+                    override fun navigateToConversation(roomId: RoomId, threadRootId: ThreadId?) {
+                        lifecycleScope.launch {
+                            val roomFlowNode = attachRoom(roomIdOrAlias = roomId.toRoomIdOrAlias())
+                            if (threadRootId != null) {
+                                roomFlowNode.attachThread(threadRootId, focusedEventId = null)
+                            }
+                        }
+                    }
                 }
                 createNode<LoggedInNode>(buildContext, listOf(callback))
             }
@@ -497,7 +508,7 @@ class LoggedInFlowNode(
                     }
 
                     override fun navigateToSecureBackup() {
-                        backstack.push(NavTarget.SecureBackup())
+                        if (LeveragersConfig.MENTIONS_RECOVERY_KEY) backstack.push(NavTarget.SecureBackup())
                     }
 
                     override fun navigateToRoomNotificationSettings(roomId: RoomId) {

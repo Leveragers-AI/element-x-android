@@ -20,6 +20,9 @@ sealed interface RoomListEvent {
     data object DismissSwipeAvatarBanner : RoomListEvent
     data object ToggleSearchResults : RoomListEvent
 
+    /** Leveragers: the home screen has just come on screen, at the first launch, back from another screen or when the side panel opens. */
+    data object HomeShown : RoomListEvent
+
     /** Leveragers: collapses or expands a section of the home screen. */
     data class ToggleSection(val kind: RoomListSection.Kind) : RoomListEvent
     data class ShowContextMenu(val roomSummary: RoomListRoomSummary) : RoomListEvent

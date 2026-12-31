@@ -10,15 +10,14 @@ package io.element.android.features.messages.impl.voicemessages.composer
 
 import android.Manifest
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import dev.zacsweers.metro.Assisted
@@ -27,14 +26,17 @@ import dev.zacsweers.metro.AssistedInject
 import dev.zacsweers.metro.ContributesBinding
 import im.vector.app.features.analytics.plan.Composer
 import io.element.android.features.messages.api.MessageComposerContext
+import io.element.android.features.messages.api.leveragers.FailedVoiceMessage
 import io.element.android.features.messages.api.timeline.voicemessages.composer.VoiceMessageComposerEvent
 import io.element.android.features.messages.api.timeline.voicemessages.composer.VoiceMessageComposerPresenter
 import io.element.android.features.messages.api.timeline.voicemessages.composer.VoiceMessageComposerState
+import io.element.android.features.messages.impl.leveragers.DefaultVoiceMessagesInProgress
 import io.element.android.libraries.audio.api.AudioFocus
 import io.element.android.libraries.audio.api.AudioFocusRequester
 import io.element.android.libraries.di.RoomScope
 import io.element.android.libraries.di.annotations.SessionCoroutineScope
 import io.element.android.libraries.matrix.api.core.EventId
+import io.element.android.libraries.matrix.api.room.JoinedRoom
 import io.element.android.libraries.matrix.api.timeline.Timeline
 import io.element.android.libraries.mediaupload.api.MediaSenderFactory
 import io.element.android.libraries.permissions.api.PermissionsEvent
@@ -50,6 +52,7 @@ import io.element.android.services.analytics.api.AnalyticsService
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import timber.log.Timber
 import java.io.File
@@ -60,7 +63,9 @@ import kotlin.time.Duration.Companion.milliseconds
 class DefaultVoiceMessageComposerPresenter(
     @SessionCoroutineScope private val sessionCoroutineScope: CoroutineScope,
     @Assisted timelineMode: Timeline.Mode,
-    private val voiceRecorder: VoiceRecorder,
+    private val room: JoinedRoom,
+    voiceMessagesInProgress: DefaultVoiceMessagesInProgress,
+    voiceRecorderProvider: () -> VoiceRecorder,
     private val analyticsService: AnalyticsService,
     private val audioFocus: AudioFocus,
     mediaSenderFactory: MediaSenderFactory,
@@ -78,15 +83,32 @@ class DefaultVoiceMessageComposerPresenter(
     private var pendingEvent: VoiceMessageRecorderEvent.Start? = null
     private val mediaSender = mediaSenderFactory.create(timelineMode)
 
+    // Leveragers: it outlives the screen, so what is recorded or being sent is found again when coming back.
+    private val conversation = DefaultVoiceMessagesInProgress.Conversation(
+        sessionId = room.sessionId,
+        roomId = room.roomId,
+        threadRootId = (timelineMode as? Timeline.Mode.Thread)?.threadRootId,
+    )
+    private val voiceMessage = voiceMessagesInProgress.get(conversation, sessionCoroutineScope, voiceRecorderProvider)
+    private val voiceRecorder = voiceMessage.recorder
+
     @Composable
     override fun present(): VoiceMessageComposerState {
         val localCoroutineScope = rememberCoroutineScope()
-        val recorderState by voiceRecorder.state.collectAsState(initial = VoiceRecorderState.Idle)
+        val recorderState by voiceRecorder.state.collectAsState()
         val playerState by player.state.collectAsState(initial = VoiceMessageComposerPlayer.State.Initial)
         val keepScreenOn by remember { derivedStateOf { recorderState is VoiceRecorderState.Recording } }
         val permissionState by rememberUpdatedState(permissionsPresenter.present())
-        var isSending by remember { mutableStateOf(false) }
-        var showSendFailureDialog by remember { mutableStateOf(false) }
+        val status by voiceMessage.status.collectAsState()
+
+        DisposableEffect(Unit) {
+            voiceMessage.onDisplayed()
+            onDispose {
+                voiceMessage.onHidden()
+                // The microphone never outlives the screen.
+                sessionCoroutineScope.finishRecording()
+            }
+        }
 
         LaunchedEffect(recorderState) {
             val recording = recorderState as? VoiceRecorderState.Finished
@@ -110,13 +132,11 @@ class DefaultVoiceMessageComposerPresenter(
                     sessionCoroutineScope.finishRecording()
                     player.pause()
                 }
-                Lifecycle.Event.ON_DESTROY -> {
-                    sessionCoroutineScope.cancelRecording()
-                }
                 Lifecycle.Event.ON_CREATE,
                 Lifecycle.Event.ON_START,
                 Lifecycle.Event.ON_RESUME,
                 Lifecycle.Event.ON_STOP,
+                Lifecycle.Event.ON_DESTROY,
                 Lifecycle.Event.ON_ANY -> Unit
             }
         }
@@ -166,10 +186,9 @@ class DefaultVoiceMessageComposerPresenter(
                 Timber.e(exception)
                 return
             }
-            if (isSending) {
+            if (!voiceMessage.startSending()) {
                 return
             }
-            isSending = true
             player.pause()
             analyticsService.captureComposerEvent()
             sessionCoroutineScope.launch {
@@ -179,11 +198,17 @@ class DefaultVoiceMessageComposerPresenter(
                     waveform = finishedState.waveform,
                     inReplyToEventId = inReplyToEventId,
                 )
-                if (result.isFailure) {
-                    showSendFailureDialog = true
-                }
+                // Signing out is not a failure to tell the user about.
+                ensureActive()
+                voiceMessage.onSendingFinished(
+                    failure = if (result.isFailure) {
+                        with(conversation) { FailedVoiceMessage(sessionId, roomId, threadRootId, roomName = room.roomInfoFlow.value.name) }
+                    } else {
+                        null
+                    }
+                )
             }.invokeOnCompletion {
-                isSending = false
+                voiceMessage.onSendingStopped()
             }
         }
 
@@ -199,7 +224,7 @@ class DefaultVoiceMessageComposerPresenter(
                         sendVoiceMessage(inReplyToEventId)
                     }
                 }
-                VoiceMessageComposerEvent.DeleteVoiceMessage -> {
+                VoiceMessageComposerEvent.DeleteVoiceMessage -> if (!status.isSending) {
                     player.pause()
                     localCoroutineScope.deleteRecording()
                 }
@@ -211,7 +236,7 @@ class DefaultVoiceMessageComposerPresenter(
                 }
                 is VoiceMessageComposerEvent.LifecycleEvent -> handleLifecycleEvent(event.event)
                 VoiceMessageComposerEvent.DismissSendFailureDialog -> {
-                    showSendFailureDialog = false
+                    voiceMessage.onFailureReported()
                 }
             }
         }
@@ -229,12 +254,12 @@ class DefaultVoiceMessageComposerPresenter(
                     previewState(
                         playerState = playerState,
                         recorderState = recorderState,
-                        isSending = isSending
+                        isSending = status.isSending
                     )
                 VoiceRecorderState.Idle -> VoiceMessageState.Idle
             },
             showPermissionRationaleDialog = permissionState.showDialog,
-            showSendFailureDialog = showSendFailureDialog,
+            showSendFailureDialog = status.failure != null,
             keepScreenOn = keepScreenOn,
             eventSink = ::handleEvent,
         )
