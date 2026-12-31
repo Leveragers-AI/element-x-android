@@ -15,6 +15,7 @@ import com.bumble.appyx.core.node.Node
 import com.bumble.appyx.core.node.node
 import com.bumble.appyx.core.plugin.Plugin
 import com.bumble.appyx.navmodel.backstack.activeElement
+import com.bumble.appyx.navmodel.backstack.operation.pop
 import com.bumble.appyx.testing.junit4.util.MainDispatcherRule
 import com.bumble.appyx.testing.unit.common.helper.parentNodeTestHelper
 import com.google.common.truth.Truth.assertThat
@@ -46,6 +47,7 @@ import io.element.android.services.analytics.api.watchers.AnalyticsSendMessageWa
 import io.element.android.services.analytics.test.FakeAnalyticsService
 import io.element.android.services.analytics.test.watchers.FakeAnalyticsSendMessageWatcher
 import io.element.android.services.appnavstate.api.ActiveRoomsHolder
+import io.element.android.services.appnavstate.api.AppNavigationStateService
 import io.element.android.services.appnavstate.test.FakeActiveRoomsHolder
 import io.element.android.services.appnavstate.test.FakeAppNavigationStateService
 import io.element.android.tests.testutils.lambda.lambdaError
@@ -53,6 +55,7 @@ import io.element.android.tests.testutils.lambda.lambdaRecorder
 import io.element.android.tests.testutils.lambda.value
 import io.element.android.tests.testutils.robolectric.RobolectricTest
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
@@ -144,6 +147,7 @@ class JoinedRoomLoadedFlowNodeTest : RobolectricTest() {
         activeRoomsHolder: ActiveRoomsHolder = FakeActiveRoomsHolder(),
         matrixClient: FakeMatrixClient = FakeMatrixClient(),
         spaceFirstRoomProvider: SpaceFirstRoomProvider = SpaceFirstRoomProvider { null },
+        appNavigationStateService: AppNavigationStateService = FakeAppNavigationStateService(),
     ) = JoinedRoomLoadedFlowNode(
         buildContext = BuildContext.root(savedStateMap = null),
         plugins = plugins,
@@ -151,7 +155,7 @@ class JoinedRoomLoadedFlowNodeTest : RobolectricTest() {
         roomDetailsEntryPoint = roomDetailsEntryPoint,
         spaceEntryPoint = spaceEntryPoint,
         forwardEntryPoint = forwardEntryPoint,
-        appNavigationStateService = FakeAppNavigationStateService(),
+        appNavigationStateService = appNavigationStateService,
         sessionCoroutineScope = backgroundScope,
         roomGraphFactory = FakeRoomGraphFactory(),
         matrixClient = matrixClient,
@@ -238,6 +242,41 @@ class JoinedRoomLoadedFlowNodeTest : RobolectricTest() {
         roomFlowNodeTestHelper.assertChildHasLifecycle(JoinedRoomLoadedFlowNode.NavTarget.RoomDetails, Lifecycle.State.CREATED)
         val roomDetailsNode = roomFlowNode.childNode(JoinedRoomLoadedFlowNode.NavTarget.RoomDetails)!!
         assertThat(roomDetailsNode.id).isEqualTo(fakeRoomDetailsEntryPoint.nodeId)
+    }
+
+    @Test
+    fun `the conversation is hidden by a media, by the room details, and when the room isn't on screen`() = runTest {
+        val hidden = mutableListOf<Boolean>()
+        val room = FakeJoinedRoom(baseRoom = FakeBaseRoom(updateMembersResult = {}, subscribeToSyncLambda = {}))
+        val fakeMessagesEntryPoint = FakeMessagesEntryPoint()
+        val roomFlowNode = createJoinedRoomLoadedFlowNode(
+            plugins = listOf(JoinedRoomLoadedFlowNode.Inputs(room, RoomNavigationTarget.Root()), FakeJoinedRoomLoadedFlowNodeCallback()),
+            messagesEntryPoint = fakeMessagesEntryPoint,
+            appNavigationStateService = FakeAppNavigationStateService(onConversationHiddenResult = { hidden.add(it) }),
+        )
+        roomFlowNode.parentNodeTestHelper()
+        fun assertHidden(vararg expected: Boolean) {
+            runCurrent()
+            assertThat(hidden).containsExactlyElementsIn(expected.toList()).inOrder()
+            hidden.clear()
+        }
+        assertHidden(true)
+        roomFlowNode.updateLifecycleState(Lifecycle.State.RESUMED)
+        assertHidden(false)
+
+        fakeMessagesEntryPoint.callback?.onConversationHidden(true)
+        assertHidden(true)
+        fakeMessagesEntryPoint.callback?.onConversationHidden(false)
+        assertHidden(false)
+
+        fakeMessagesEntryPoint.callback?.navigateToRoomDetails()
+        assertHidden(true)
+        roomFlowNode.backstack.pop()
+        assertHidden(false)
+
+        // Under the settings, another room or a call
+        roomFlowNode.updateLifecycleState(Lifecycle.State.CREATED)
+        assertHidden(true)
     }
 
     @Test

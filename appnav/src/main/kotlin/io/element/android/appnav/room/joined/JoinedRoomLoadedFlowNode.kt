@@ -13,6 +13,7 @@ import android.os.Parcelable
 import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import com.bumble.appyx.core.lifecycle.subscribe
 import com.bumble.appyx.core.modality.BuildContext
@@ -59,6 +60,9 @@ import io.element.android.services.analytics.api.finishLongRunningTransaction
 import io.element.android.services.appnavstate.api.ActiveRoomsHolder
 import io.element.android.services.appnavstate.api.AppNavigationStateService
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.parcelize.Parcelize
 import timber.log.Timber
@@ -110,6 +114,9 @@ class JoinedRoomLoadedFlowNode(
 
     private val sendMessageWatcher = (graph as? TimelineBindings)?.analyticsSendMessageWatcher
 
+    /** Leveragers: something hides the conversation from within its own node, such as a full screen media. */
+    private val isHiddenByMessagesNode = MutableStateFlow(false)
+
     // This is an ugly hack to check activity recreation
     private var currentActivity: Activity? = null
 
@@ -118,6 +125,7 @@ class JoinedRoomLoadedFlowNode(
             onCreate = {
                 Timber.v("OnCreate => ${inputs.room.roomId}")
                 appNavigationStateService.onNavigateToRoom(id, inputs.room.roomId)
+                watchHiddenConversation()
                 activeRoomsHolder.addRoom(inputs.room)
                 sendMessageWatcher?.start()
                 fetchRoomMembers()
@@ -142,6 +150,16 @@ class JoinedRoomLoadedFlowNode(
                 appNavigationStateService.onLeavingRoom(id)
             }
         )
+    }
+
+    // Leveragers: while the conversation isn't on screen, the room notifies as if it was closed.
+    private fun watchHiddenConversation() = lifecycleScope.launch {
+        combine(lifecycle.currentStateFlow, backstack.elements, isHiddenByMessagesNode) { lifecycleState, elements, isHiddenByMessagesNode ->
+            val isConversationActive = elements.any { it.targetState == BackStack.State.ACTIVE && it.key.navTarget is NavTarget.Messages }
+            isHiddenByMessagesNode || !isConversationActive || !lifecycleState.isAtLeast(Lifecycle.State.STARTED)
+        }
+            .distinctUntilChanged()
+            .collect { isHidden -> appNavigationStateService.onConversationHidden(id, isHidden) }
     }
 
     private fun trackVisitedRoom() = lifecycleScope.launch {
@@ -314,6 +332,10 @@ class JoinedRoomLoadedFlowNode(
 
             override fun navigateToDeveloperSettings() {
                 callback.navigateToDeveloperSettings()
+            }
+
+            override fun onConversationHidden(isHidden: Boolean) {
+                isHiddenByMessagesNode.value = isHidden
             }
         }
         val params = MessagesEntryPoint.Params(

@@ -19,6 +19,7 @@ import io.element.android.features.messages.impl.crypto.sendfailure.resolve.aRes
 import io.element.android.features.messages.impl.fixtures.aMessageEvent
 import io.element.android.features.messages.impl.fixtures.aTimelineItemsFactoryCreator
 import io.element.android.features.messages.impl.leveragers.AgentAtWork
+import io.element.android.features.messages.impl.leveragers.DisplayedMessages
 import io.element.android.features.messages.impl.leveragers.FakeUnreadFromStore
 import io.element.android.features.messages.impl.leveragers.ReadReceiptLoader
 import io.element.android.features.messages.impl.leveragers.UnreadFromHere
@@ -57,6 +58,7 @@ import io.element.android.libraries.matrix.api.leveragers.EditedEventService
 import io.element.android.libraries.matrix.api.leveragers.RoomAgent
 import io.element.android.libraries.matrix.api.leveragers.RoomAgentService
 import io.element.android.libraries.matrix.api.room.MessageEventType
+import io.element.android.libraries.matrix.api.room.OwnReadReceipt
 import io.element.android.libraries.matrix.api.room.tombstone.PredecessorRoom
 import io.element.android.libraries.matrix.api.timeline.MatrixTimelineItem
 import io.element.android.libraries.matrix.api.timeline.ReceiptType
@@ -264,11 +266,50 @@ class TimelinePresenterTest {
         )
         presenter.test {
             val initialState = awaitFirstItem()
+            // Leveragers: while something covers the conversation, nothing is read
+            initialState.eventSink.invoke(TimelineEvent.OnScrollFinished(0, isSeen = false))
+            runCurrent()
+            assert(markAsReadResult).isNeverCalled()
             initialState.eventSink.invoke(TimelineEvent.OnScrollFinished(0))
             runCurrent()
             assert(markAsReadResult)
                 .isCalledOnce()
                 .with(value(expectedReceiptType))
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `present - leaving the room reads what was displayed, not what arrived under a cover`() = runTest {
+        val timelineItems = MutableStateFlow(
+            listOf(MatrixTimelineItem.Event(A_UNIQUE_ID, anEventTimelineItem(eventId = AN_EVENT_ID, content = aMessageContent())))
+        )
+        val timeline = FakeTimeline(
+            timelineItems = timelineItems,
+            markAsReadResult = { Result.success(Unit) },
+            getLatestEventIdResult = { Result.success(timelineItems.value.last().eventId) },
+        )
+        val room = FakeJoinedRoom(
+            baseRoom = FakeBaseRoom(
+                roomPermissions = roomPermissions(),
+                initialRoomInfo = aRoomInfo(numUnreadMessages = 1),
+                loadOwnReadReceiptResult = { Result.success(OwnReadReceipt(null, 0L)) },
+            ),
+            liveTimeline = timeline,
+            roomCoroutineScope = backgroundScope,
+        )
+        val displayedMessages = DisplayedMessages(room)
+        createTimelinePresenter(timeline = timeline, room = room, displayedMessages = displayedMessages).test {
+            consumeItemsUntilPredicate { it.timelineItems.size == 1 }.last().eventSink(TimelineEvent.OnScrollFinished(0))
+            runCurrent()
+            timelineItems.value += MatrixTimelineItem.Event(A_UNIQUE_ID_2, anEventTimelineItem(eventId = AN_EVENT_ID_2, content = aMessageContent()))
+            val state = consumeItemsUntilPredicate { it.timelineItems.size == 2 }.last()
+            state.eventSink(TimelineEvent.OnScrollFinished(0, isSeen = false))
+            runCurrent()
+            assertThat(displayedMessages.eventToMarkAsRead()).isEqualTo(AN_EVENT_ID)
+            state.eventSink(TimelineEvent.OnScrollFinished(0))
+            runCurrent()
+            assertThat(displayedMessages.eventToMarkAsRead()).isEqualTo(AN_EVENT_ID_2)
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -2222,6 +2263,7 @@ class TimelinePresenterTest {
         roomAgentService: RoomAgentService = FakeRoomAgentService(),
         unreadFromHere: UnreadFromHere = anUnreadFromHere(room),
         editedEventService: EditedEventService = FakeEditedEventService(),
+        displayedMessages: DisplayedMessages = DisplayedMessages(room),
     ): TimelinePresenter {
         return TimelinePresenter(
             timelineItemsFactoryCreator = aTimelineItemsFactoryCreator(),
@@ -2262,6 +2304,7 @@ class TimelinePresenterTest {
                 systemClock = FakeSystemClock(),
             ),
             editedEventService = editedEventService,
+            displayedMessages = displayedMessages,
         )
     }
 }

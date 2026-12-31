@@ -39,6 +39,9 @@ interface MessagesEntryPoint : FeatureEntryPoint {
         fun forwardEvent(eventId: EventId)
         fun navigateToRoom(roomId: RoomId)
         fun navigateToDeveloperSettings()
+
+        /** Leveragers: something hides the conversation, or it is on screen again. */
+        fun onConversationHidden(isHidden: Boolean) = Unit
     }
 
     data class Params(val initialTarget: InitialTarget) : NodeInputs
