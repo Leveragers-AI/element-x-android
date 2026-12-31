@@ -20,6 +20,8 @@ import io.element.android.libraries.architecture.AsyncData
 import io.element.android.libraries.designsystem.components.dialogs.ErrorDialogWithDoNotShowAgain
 import io.element.android.libraries.designsystem.preview.ElementPreview
 import io.element.android.libraries.designsystem.preview.PreviewsDayNight
+import io.element.android.libraries.matrix.api.core.RoomId
+import io.element.android.libraries.matrix.api.core.ThreadId
 import io.element.android.libraries.matrix.api.exception.isNetworkError
 import io.element.android.libraries.permissions.api.localnetwork.LocalNetworkPermissionDialogView
 import io.element.android.libraries.push.api.PusherRegistrationFailure
@@ -29,6 +31,7 @@ import io.element.android.libraries.ui.strings.CommonStrings
 fun LoggedInView(
     state: LoggedInState,
     navigateToNotificationTroubleshoot: () -> Unit,
+    navigateToConversation: (RoomId, ThreadId?) -> Unit,
     modifier: Modifier = Modifier
 ) {
     Box(
@@ -70,6 +73,17 @@ fun LoggedInView(
         onSubmit = { state.eventSink(LoggedInEvent.RequestLocationNetworkPermission) },
         onDismiss = { state.eventSink(LoggedInEvent.DismissLocalNetworkPermissionPrompt) },
     )
+
+    state.failedVoiceMessage?.let { failedVoiceMessage ->
+        FailedVoiceMessageDialog(
+            roomName = failedVoiceMessage.roomName,
+            onOpenClick = {
+                state.eventSink(LoggedInEvent.CloseFailedVoiceMessageDialog(failedVoiceMessage))
+                navigateToConversation(failedVoiceMessage.roomId, failedVoiceMessage.threadRootId)
+            },
+            onDismiss = { state.eventSink(LoggedInEvent.CloseFailedVoiceMessageDialog(failedVoiceMessage)) },
+        )
+    }
 }
 
 private fun Throwable.getReason(): String? {
@@ -95,5 +109,6 @@ internal fun LoggedInViewPreview(@PreviewParameter(LoggedInStatePreviewParam::cl
     LoggedInView(
         state = state,
         navigateToNotificationTroubleshoot = {},
+        navigateToConversation = { _, _ -> },
     )
 }

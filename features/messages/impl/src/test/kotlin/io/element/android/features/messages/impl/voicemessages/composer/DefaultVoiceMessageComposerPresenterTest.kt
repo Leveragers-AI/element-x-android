@@ -17,6 +17,7 @@ import com.google.common.truth.Truth.assertThat
 import im.vector.app.features.analytics.plan.Composer
 import io.element.android.features.messages.api.timeline.voicemessages.composer.VoiceMessageComposerEvent
 import io.element.android.features.messages.api.timeline.voicemessages.composer.VoiceMessageComposerState
+import io.element.android.features.messages.impl.leveragers.DefaultVoiceMessagesInProgress
 import io.element.android.features.messages.impl.messagecomposer.aReplyMode
 import io.element.android.features.messages.test.FakeMessageComposerContext
 import io.element.android.libraries.androidutils.file.OutgoingFiles
@@ -441,6 +442,7 @@ class DefaultVoiceMessageComposerPresenterTest {
             assertThat(awaitItem().voiceMessageState).isEqualTo(aPreviewState().toSendingState())
             val finalState = awaitItem()
             assertThat(finalState.voiceMessageState).isEqualTo(VoiceMessageState.Idle)
+            skipItems(1) // No longer sending
             sendVoiceMessageResult.assertions().isCalledOnce()
             startRecordResult.assertions().isCalledOnce()
             stopRecordResult.assertions().isCalledOnce().with(value(false))
@@ -488,6 +490,7 @@ class DefaultVoiceMessageComposerPresenterTest {
             assertThat(awaitItem().voiceMessageState).isEqualTo(aPreviewState().toSendingState())
             val idleAfterFirstSend = awaitItem()
             assertThat(idleAfterFirstSend.voiceMessageState).isEqualTo(VoiceMessageState.Idle)
+            skipItems(1) // No longer sending
 
             // Switching to reply mode does not trigger recomposition, so reuse the prior eventSink.
             messageComposerContext.composerMode = aReplyMode()
@@ -497,6 +500,7 @@ class DefaultVoiceMessageComposerPresenterTest {
             assertThat(awaitItem().voiceMessageState).isEqualTo(aPreviewState().toSendingState())
             val finalState = awaitItem()
             assertThat(finalState.voiceMessageState).isEqualTo(VoiceMessageState.Idle)
+            skipItems(1) // No longer sending
 
             sendVoiceMessageResult.assertions().isCalledExactly(2)
                 .withSequence(
@@ -544,6 +548,7 @@ class DefaultVoiceMessageComposerPresenterTest {
 
             val finalState = awaitItem()
             assertThat(finalState.voiceMessageState).isEqualTo(VoiceMessageState.Idle)
+            skipItems(1) // No longer sending
             sendVoiceMessageResult.assertions().isCalledOnce()
             startRecordResult.assertions().isCalledOnce()
             stopRecordResult.assertions().isCalledOnce().with(value(false))
@@ -599,6 +604,7 @@ class DefaultVoiceMessageComposerPresenterTest {
             previewState.eventSink(VoiceMessageComposerEvent.SendVoiceMessage)
             val finalState = awaitItem()
             assertThat(finalState.voiceMessageState).isEqualTo(VoiceMessageState.Idle)
+            skipItems(1) // No longer sending
             sendVoiceMessageResult.assertions().isCalledOnce()
             startRecordResult.assertions().isCalledOnce()
             stopRecordResult.assertions().isCalledOnce().with(value(false))
@@ -619,11 +625,6 @@ class DefaultVoiceMessageComposerPresenterTest {
             awaitItem().eventSink(VoiceMessageComposerEvent.SendVoiceMessage)
 
             assertThat(awaitItem().voiceMessageState).isEqualTo(aPreviewState().toSendingState())
-
-            awaitItem().apply {
-                assertThat(voiceMessageState).isEqualTo(aPreviewState().toSendingState())
-                assertThat(showSendFailureDialog).isTrue()
-            }
 
             awaitItem().apply {
                 assertThat(voiceMessageState).isEqualTo(aPreviewState())
@@ -814,16 +815,8 @@ class DefaultVoiceMessageComposerPresenterTest {
             VoiceMessageComposerEvent.LifecycleEvent(event = Lifecycle.Event.ON_DESTROY)
         )
 
-        when (val state = onPauseState.voiceMessageState) {
-            VoiceMessageState.Idle ->
-                ensureAllEventsConsumed()
-            is VoiceMessageState.Recording ->
-                assertThat(awaitItem().voiceMessageState).isEqualTo(VoiceMessageState.Idle)
-            is VoiceMessageState.Preview -> when (state.isSending) {
-                true -> ensureAllEventsConsumed()
-                false -> assertThat(awaitItem().voiceMessageState).isEqualTo(VoiceMessageState.Idle)
-            }
-        }
+        // The recording is kept for when the user comes back
+        ensureAllEventsConsumed()
     }
 
     private fun TestScope.createDefaultVoiceMessageComposerPresenter(
@@ -835,7 +828,9 @@ class DefaultVoiceMessageComposerPresenterTest {
         return DefaultVoiceMessageComposerPresenter(
             sessionCoroutineScope = backgroundScope,
             timelineMode = Timeline.Mode.Live,
-            voiceRecorder = voiceRecorder,
+            room = joinedRoom,
+            voiceMessagesInProgress = DefaultVoiceMessagesInProgress(backgroundScope),
+            voiceRecorderProvider = { voiceRecorder },
             analyticsService = analyticsService,
             audioFocus = audioFocus,
             mediaSenderFactory = { mediaSender },

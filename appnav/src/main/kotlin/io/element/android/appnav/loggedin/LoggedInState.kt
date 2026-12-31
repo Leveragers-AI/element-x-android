@@ -8,6 +8,7 @@
 
 package io.element.android.appnav.loggedin
 
+import io.element.android.features.messages.api.leveragers.FailedVoiceMessage
 import io.element.android.libraries.architecture.AsyncData
 import io.element.android.libraries.permissions.api.localnetwork.LocalNetworkPermissionDialog
 
@@ -25,5 +26,7 @@ data class LoggedInState(
     val pusherRegistrationState: AsyncData<Unit>,
     val ignoreRegistrationError: Boolean,
     val localNetworkPermissionDialog: LocalNetworkPermissionDialog,
+    /** Leveragers: a voice message which could not be sent once its conversation was left. */
+    val failedVoiceMessage: FailedVoiceMessage?,
     val eventSink: (LoggedInEvent) -> Unit,
 )

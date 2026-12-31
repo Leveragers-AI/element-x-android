@@ -87,6 +87,7 @@ import io.element.android.libraries.matrix.api.core.EventId
 import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.core.RoomIdOrAlias
 import io.element.android.libraries.matrix.api.core.SessionId
+import io.element.android.libraries.matrix.api.core.ThreadId
 import io.element.android.libraries.matrix.api.core.UserId
 import io.element.android.libraries.matrix.api.core.toRoomIdOrAlias
 import io.element.android.libraries.matrix.api.permalink.PermalinkData
@@ -311,6 +312,15 @@ class LoggedInFlowNode(
                 val callback = object : LoggedInNode.Callback {
                     override fun navigateToNotificationTroubleshoot() {
                         backstack.push(NavTarget.Settings(PreferencesEntryPoint.InitialTarget.NotificationTroubleshoot))
+                    }
+
+                    override fun navigateToConversation(roomId: RoomId, threadRootId: ThreadId?) {
+                        lifecycleScope.launch {
+                            val roomFlowNode = attachRoom(roomIdOrAlias = roomId.toRoomIdOrAlias())
+                            if (threadRootId != null) {
+                                roomFlowNode.attachThread(threadRootId, focusedEventId = null)
+                            }
+                        }
                     }
                 }
                 createNode<LoggedInNode>(buildContext, listOf(callback))
