@@ -10,9 +10,9 @@ package io.element.android.libraries.matrix.api.encryption
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * Leveragers: sets up recovery without asking, as our Element Web does, at the first start after a sign-in that
- * created the account's encryption identity, and after "Reset identity". The new recovery key reaches Leveragers like
- * any key the app creates (RecoveryKeyEscrow.kt). Accounts that already had an identity are left alone.
+ * Leveragers: sets up recovery without asking, as our Element Web does, after a sign-in that created the account's
+ * encryption identity, and after "Reset identity". A setup that was cut short is taken up again each time the app is
+ * opened. The new recovery key reaches Leveragers like any key the app creates (RecoveryKeyEscrow.kt).
  * Does nothing when LeveragersConfig.RECOVERY_KEY_RECIPIENT is empty.
  */
 interface LeveragersRecoverySetup {
