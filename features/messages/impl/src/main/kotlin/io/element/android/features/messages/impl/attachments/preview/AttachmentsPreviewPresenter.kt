@@ -31,6 +31,7 @@ import io.element.android.features.messages.impl.attachments.preview.imageeditor
 import io.element.android.features.messages.impl.attachments.video.MediaOptimizationSelectorPresenter
 import io.element.android.features.messages.impl.attachments.video.MediaOptimizationSelectorState
 import io.element.android.features.messages.impl.attachments.video.VideoCompressionPresetSelector
+import io.element.android.features.messages.impl.leveragers.UnsentCaption
 import io.element.android.libraries.androidutils.file.OutgoingFiles
 import io.element.android.libraries.androidutils.file.TempDirectory
 import io.element.android.libraries.androidutils.file.TemporaryUriDeleter
@@ -57,6 +58,8 @@ import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import timber.log.Timber
@@ -66,7 +69,7 @@ import java.io.File
 class AttachmentsPreviewPresenter(
     @Assisted private val attachments: ImmutableList<Attachment>,
     @Assisted private val onDoneListener: OnDoneListener,
-    @Assisted timelineMode: Timeline.Mode,
+    @Assisted private val timelineMode: Timeline.Mode,
     @Assisted private val inReplyToEventId: EventId?,
     mediaSenderFactory: MediaSenderFactory,
     private val mentionLinkBuilder: MentionLinkBuilder,
@@ -78,6 +81,7 @@ class AttachmentsPreviewPresenter(
     @SessionCoroutineScope private val sessionCoroutineScope: CoroutineScope,
     private val dispatchers: CoroutineDispatchers,
     private val mediaOptimizationConfigProvider: MediaOptimizationConfigProvider,
+    private val unsentCaption: UnsentCaption,
 ) : Presenter<AttachmentsPreviewState> {
     @AssistedFactory
     interface Factory {
@@ -114,7 +118,10 @@ class AttachmentsPreviewPresenter(
             TextEditorState.Markdown(markdownTextEditorState, isRoomEncrypted = null)
         )
 
+        // Waits for the media to be ready, then starts uploadJob, which outlives this screen.
         val ongoingSendAttachmentJob = remember { mutableStateOf<Job?>(null) }
+        var uploadJob by remember { mutableStateOf<Job?>(null) }
+        var isDismissing by remember { mutableStateOf(false) }
 
         var currentIndex by remember { mutableIntStateOf(0) }
 
@@ -245,9 +252,20 @@ class AttachmentsPreviewPresenter(
             }
         }
 
+        /** Stops the sending. If it was too late, the state is [SendActionState.Done] and the screen is already closing. */
+        suspend fun stopSending() {
+            ongoingSendAttachmentJob.value?.cancelAndJoin()
+            uploadJob?.cancelAndJoin()
+        }
+
         fun handleEvent(event: AttachmentsPreviewEvent) {
             when (event) {
                 is AttachmentsPreviewEvent.SendAttachment -> {
+                    val hasFailed = sendActionState.value is SendActionState.Failure
+                    val isSending = !hasFailed && (ongoingSendAttachmentJob.value?.isActive == true || uploadJob?.isActive == true)
+                    if (isSending || isDismissing || sendActionState.value is SendActionState.Done) return
+                    // After a failed preparation, it would still be waiting for the media.
+                    ongoingSendAttachmentJob.value?.cancel()
                     ongoingSendAttachmentJob.value = coroutineScope.launch {
                         if (preprocessMediaJob?.isActive != true && sendActionState.value !is SendActionState.Sending.ReadyToUpload) {
                             val configs = mediaOptimizationSelectorStates.map {
@@ -285,7 +303,7 @@ class AttachmentsPreviewPresenter(
                         val originalUris = attachments.filterIsInstance<Attachment.Media>().map { it.localMedia.uri }
 
                         // Send the media using the session coroutine scope so it doesn't matter if this screen or the chat one are closed
-                        sessionCoroutineScope.launch(dispatchers.io) {
+                        uploadJob = sessionCoroutineScope.launch(dispatchers.io) {
                             sendMedia(
                                 mediaUploadInfos = allMediaUploadInfos,
                                 caption = caption,
@@ -302,6 +320,8 @@ class AttachmentsPreviewPresenter(
                     }
                 }
                 AttachmentsPreviewEvent.CancelAndDismiss -> {
+                    if (isDismissing) return
+                    isDismissing = true
                     displayFileTooLargeError = false
                     displayImageEditError = false
                     isApplyingImageEdits = false
@@ -309,17 +329,26 @@ class AttachmentsPreviewPresenter(
                     // Cancel media preprocessing and sending
                     preprocessMediaJob?.cancel()
                     preprocessMediaJob = null
-                    ongoingSendAttachmentJob.value?.cancel()
+                    coroutineScope.launch {
+                        stopSending()
+                        if (sendActionState.value is SendActionState.Done) return@launch
 
-                    // Dismiss the screen
-                    dismiss(attachments = attachments, sendActionState = sendActionState)
-                }
-                AttachmentsPreviewEvent.CancelAndClearSendState -> {
-                    // Cancel media sending
-                    ongoingSendAttachmentJob.value?.let {
-                        it.cancel()
-                        ongoingSendAttachmentJob.value = null
+                        // Before leaving, as the composer reads its draft when it is back on screen
+                        withContext(NonCancellable) {
+                            unsentCaption.giveBack(
+                                caption = markdownTextEditorState.getMessageMarkdown(mentionLinkBuilder),
+                                threadRoot = (timelineMode as? Timeline.Mode.Thread)?.threadRootId,
+                            )
+                        }
+
+                        // Dismiss the screen
+                        dismiss(attachments = attachments, sendActionState = sendActionState)
                     }
+                }
+                AttachmentsPreviewEvent.CancelAndClearSendState -> coroutineScope.launch {
+                    // Cancel media sending
+                    stopSending()
+                    if (sendActionState.value is SendActionState.Done) return@launch
 
                     val mediaUploadInfoList = sendActionState.value.mediaUploadInfoList()
                     sendActionState.value = if (mediaUploadInfoList != null) {

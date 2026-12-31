@@ -11,7 +11,10 @@
 package io.element.android.features.messages.impl.messagecomposer
 
 import android.net.Uri
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
+import androidx.compose.runtime.saveable.SaveableStateRegistry
 import app.cash.molecule.RecompositionMode
 import app.cash.molecule.moleculeFlow
 import app.cash.turbine.ReceiveTurbine
@@ -129,7 +132,9 @@ import io.mockk.mockk
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -138,6 +143,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import uniffi.wysiwyg_composer.MentionsState
 import java.io.File
+import kotlin.time.Duration.Companion.milliseconds
 
 class MessageComposerPresenterTest : RobolectricTest() {
     @get:Rule
@@ -218,7 +224,10 @@ class MessageComposerPresenterTest : RobolectricTest() {
         val updateDraftLambda = lambdaRecorder { _: RoomId, _: ThreadId?, _: ComposerDraft?, _: Boolean -> }
         val draftService = FakeComposerDraftService().apply {
             this.loadDraftLambda = loadDraftLambda
-            this.saveDraftLambda = updateDraftLambda
+            this.saveDraftLambda = { roomId, threadRoot, draft, isVolatile ->
+                // Only the volatile draft matters here, the other one is also saved while typing
+                if (isVolatile) updateDraftLambda(roomId, threadRoot, draft, true)
+            }
         }
         val presenter = createPresenter(
             draftService = draftService,
@@ -260,7 +269,10 @@ class MessageComposerPresenterTest : RobolectricTest() {
         val updateDraftLambda = lambdaRecorder { _: RoomId, _: ThreadId?, _: ComposerDraft?, _: Boolean -> }
         val draftService = FakeComposerDraftService().apply {
             this.loadDraftLambda = loadDraftLambda
-            this.saveDraftLambda = updateDraftLambda
+            this.saveDraftLambda = { roomId, threadRoot, draft, isVolatile ->
+                // Only the volatile draft matters here, the other one is also saved while typing
+                if (isVolatile) updateDraftLambda(roomId, threadRoot, draft, true)
+            }
         }
         val presenter = createPresenter(
             draftService = draftService,
@@ -343,7 +355,10 @@ class MessageComposerPresenterTest : RobolectricTest() {
         val updateDraftLambda = lambdaRecorder { _: RoomId, _: ThreadId?, _: ComposerDraft?, _: Boolean -> }
         val draftService = FakeComposerDraftService().apply {
             this.loadDraftLambda = loadDraftLambda
-            this.saveDraftLambda = updateDraftLambda
+            this.saveDraftLambda = { roomId, threadRoot, draft, isVolatile ->
+                // Only the volatile draft matters here, the other one is also saved while typing
+                if (isVolatile) updateDraftLambda(roomId, threadRoot, draft, true)
+            }
         }
         val presenter = createPresenter(
             draftService = draftService,
@@ -1667,9 +1682,13 @@ class MessageComposerPresenterTest : RobolectricTest() {
 
     @Test
     fun `present - when save draft event is invoked and composer is not empty then service is called`() = runTest {
-        val saveDraftLambda = lambdaRecorder<RoomId, ThreadId?, ComposerDraft?, Boolean, Unit> { _, _, _, _ -> }
+        val savedDrafts = mutableListOf<Pair<ComposerDraft?, Boolean>>()
         val composerDraftService = FakeComposerDraftService().apply {
-            this.saveDraftLambda = saveDraftLambda
+            this.saveDraftLambda = { _, _, draft, isVolatile ->
+                // The same draft is also saved while typing
+                val saved = draft to isVolatile
+                if (savedDrafts.lastOrNull() != saved) savedDrafts += saved
+            }
         }
         val mentionLinkBuilder = FakeMentionLinkBuilder()
         val presenter = createPresenter(
@@ -1709,44 +1728,229 @@ class MessageComposerPresenterTest : RobolectricTest() {
             withReplyModeState.eventSink(MessageComposerEvent.SaveDraft)
             advanceUntilIdle()
 
-            assert(saveDraftLambda)
-                .isCalledExactly(5)
-                .withSequence(
-                    listOf(
-                        value(A_ROOM_ID),
-                        value(null),
-                        value(ComposerDraft(plainText = A_MESSAGE, htmlText = null, draftType = ComposerDraftType.NewMessage)),
-                        value(false)
-                    ),
-                    listOf(
-                        value(A_ROOM_ID),
-                        value(null),
-                        value(ComposerDraft(plainText = A_MESSAGE, htmlText = A_MESSAGE, draftType = ComposerDraftType.NewMessage)),
-                        value(false)
-                    ),
-                    listOf(
-                        value(A_ROOM_ID),
-                        value(null),
-                        value(ComposerDraft(plainText = A_MESSAGE, htmlText = A_MESSAGE, draftType = ComposerDraftType.NewMessage)),
-                        // The volatile draft created when switching to edit mode.
-                        value(true)
-                    ),
-                    listOf(
-                        value(A_ROOM_ID),
-                        value(null),
-                        value(ComposerDraft(plainText = A_MESSAGE, htmlText = A_MESSAGE, draftType = ComposerDraftType.Edit(AN_EVENT_ID))),
-                        value(false)
-                    ),
-                    listOf(
-                        value(A_ROOM_ID),
-                        value(null),
-                        // When moving from edit mode, text composer is cleared, so the draft is null
-                        value(null),
-                        value(false)
-                    )
-                )
+            assertThat(savedDrafts).containsExactly(
+                ComposerDraft(plainText = A_MESSAGE, htmlText = null, draftType = ComposerDraftType.NewMessage) to false,
+                ComposerDraft(plainText = A_MESSAGE, htmlText = A_MESSAGE, draftType = ComposerDraftType.NewMessage) to false,
+                // The volatile draft created when switching to edit mode.
+                ComposerDraft(plainText = A_MESSAGE, htmlText = A_MESSAGE, draftType = ComposerDraftType.NewMessage) to true,
+                ComposerDraft(plainText = A_MESSAGE, htmlText = A_MESSAGE, draftType = ComposerDraftType.Edit(AN_EVENT_ID)) to false,
+                // When moving from edit mode, text composer is cleared, so the draft is null
+                null to false,
+            ).inOrder()
         }
     }
+
+    @Test
+    fun `present - the draft is saved while typing, at most once per second`() = runTest {
+        val drafts = InMemoryDrafts()
+        val presenter = createPresenter(draftService = drafts.service, isRichTextEditorEnabled = false)
+        presenter.test {
+            val state = awaitFirstItem()
+            repeat(30) { index ->
+                state.textEditorState.setMarkdown("text $index")
+                advanceTimeBy(100.milliseconds)
+            }
+            advanceUntilIdle()
+            assertThat(drafts.stored).isEqualTo(aDraft("text 29"))
+            // 3 seconds of typing
+            assertThat(drafts.saved.size).isIn(3..5)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `present - the draft of a thread is saved in the thread`() = runTest {
+        val saveDraftLambda = lambdaRecorder<RoomId, ThreadId?, ComposerDraft?, Boolean, Unit> { _, _, _, _ -> }
+        val presenter = createPresenter(
+            draftService = FakeComposerDraftService().apply { this.saveDraftLambda = saveDraftLambda },
+            isRichTextEditorEnabled = false,
+            threadRoot = A_THREAD_ID,
+        )
+        presenter.test {
+            awaitFirstItem().textEditorState.setMarkdown(A_MESSAGE)
+            advanceUntilIdle()
+            assert(saveDraftLambda)
+                .isCalledOnce()
+                .with(value(A_ROOM_ID), value(A_THREAD_ID), value(aDraft(A_MESSAGE)), value(false))
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `present - emptying the composer clears the draft`() = runTest {
+        val drafts = InMemoryDrafts(aDraft(A_MESSAGE))
+        val presenter = createPresenter(draftService = drafts.service, isRichTextEditorEnabled = false)
+        presenter.test {
+            val state = awaitFirstItem()
+            advanceUntilIdle()
+            assertThat(drafts.stored).isEqualTo(aDraft(A_MESSAGE))
+            state.textEditorState.setMarkdown("")
+            advanceUntilIdle()
+            assertThat(drafts.stored).isNull()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `present - a sent text does not come back as a draft`() = runTest {
+        val drafts = InMemoryDrafts()
+        val room = FakeJoinedRoom(
+            liveTimeline = FakeTimeline().apply { sendMessageLambda = { _, _, _, _, _ -> Result.success(Unit) } },
+            typingNoticeResult = { Result.success(Unit) },
+        )
+        val presenter = createPresenter(
+            room = room,
+            draftService = drafts.service,
+            isRichTextEditorEnabled = false,
+            slashCommandService = FakeSlashCommandService(parseResult = { _, _, _ -> SlashCommand.NotACommand }),
+        )
+        presenter.test {
+            val state = awaitFirstItem()
+            state.textEditorState.setMarkdown("Hel")
+            runCurrent()
+            assertThat(drafts.stored).isEqualTo(aDraft("Hel"))
+            // This one still waits to be saved when the message is sent
+            state.textEditorState.setMarkdown(A_MESSAGE)
+            runCurrent()
+            state.eventSink(MessageComposerEvent.SendMessage)
+            // Cleared right away, not at the next save
+            advanceTimeBy(100.milliseconds)
+            assertThat(drafts.stored).isNull()
+            advanceUntilIdle()
+            assertThat(drafts.saved.dropWhile { it != null }.filterNotNull()).isEmpty()
+            assertThat(drafts.stored).isNull()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `present - a write in progress does not overwrite the last text`() = runTest {
+        var stored: ComposerDraft? = null
+        val slowService = object : ComposerDraftService {
+            override suspend fun loadDraft(roomId: RoomId, threadRoot: ThreadId?, isVolatile: Boolean) = null
+            override suspend fun updateDraft(roomId: RoomId, threadRoot: ThreadId?, draft: ComposerDraft?, isVolatile: Boolean) {
+                // The first write is the slowest
+                delay(if (draft == aDraft("Hel")) 500 else 10)
+                stored = draft
+            }
+        }
+        val presenter = createPresenter(draftService = slowService, isRichTextEditorEnabled = false)
+        presenter.test {
+            val state = awaitFirstItem()
+            state.textEditorState.setMarkdown("Hel")
+            runCurrent()
+            state.textEditorState.setMarkdown(A_MESSAGE)
+            state.eventSink(MessageComposerEvent.SaveDraft)
+            // The room is left
+            cancelAndIgnoreRemainingEvents()
+        }
+        advanceUntilIdle()
+        assertThat(stored).isEqualTo(aDraft(A_MESSAGE))
+    }
+
+    @Test
+    fun `present - typing is saved while the message replied to is loading`() = runTest {
+        val drafts = InMemoryDrafts(aDraft(A_MESSAGE, ComposerDraftType.Reply(AN_EVENT_ID)))
+        val room = FakeJoinedRoom(
+            liveTimeline = FakeTimeline().apply { loadReplyDetailsLambda = { InReplyTo.Pending(it) } },
+            typingNoticeResult = { Result.success(Unit) },
+        )
+        val presenter = createPresenter(room = room, draftService = drafts.service, isRichTextEditorEnabled = false)
+        presenter.test {
+            val state = awaitFirstItem()
+            advanceUntilIdle()
+            state.textEditorState.setMarkdown(ANOTHER_MESSAGE)
+            advanceUntilIdle()
+            assertThat(drafts.stored).isEqualTo(aDraft(ANOTHER_MESSAGE, ComposerDraftType.Reply(AN_EVENT_ID)))
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `present - the text written before an edit is stored again when the edit is closed`() = runTest {
+        val drafts = InMemoryDrafts()
+        val presenter = createPresenter(draftService = drafts.service, isRichTextEditorEnabled = false)
+        presenter.test {
+            val state = awaitFirstItem()
+            state.textEditorState.setMarkdown(A_MESSAGE)
+            advanceUntilIdle()
+            state.eventSink(MessageComposerEvent.SetMode(anEditMode(message = ANOTHER_MESSAGE)))
+            advanceUntilIdle()
+            assertThat(drafts.stored).isEqualTo(aDraft(ANOTHER_MESSAGE, ComposerDraftType.Edit(AN_EVENT_ID)))
+            state.eventSink(MessageComposerEvent.CloseSpecialMode)
+            advanceUntilIdle()
+            assertThat(drafts.stored).isEqualTo(aDraft(A_MESSAGE))
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `present - editing a caption, which no draft can hold, leaves the stored draft alone`() = runTest {
+        val drafts = InMemoryDrafts()
+        val presenter = createPresenter(draftService = drafts.service, isRichTextEditorEnabled = false)
+        presenter.test {
+            val state = awaitFirstItem()
+            state.textEditorState.setMarkdown(A_MESSAGE)
+            advanceUntilIdle()
+            state.eventSink(MessageComposerEvent.SetMode(anEditCaptionMode(caption = A_CAPTION)))
+            advanceUntilIdle()
+            state.eventSink(MessageComposerEvent.SaveDraft)
+            advanceUntilIdle()
+            assertThat(drafts.stored).isEqualTo(aDraft(A_MESSAGE))
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `present - coming back from another screen keeps the caption being edited`() = runTest {
+        val drafts = InMemoryDrafts()
+        val presenter = createPresenter(draftService = drafts.service, isRichTextEditorEnabled = false)
+        var savedState: Map<String, List<Any?>> = emptyMap()
+
+        suspend fun onScreen(block: suspend (MessageComposerState) -> Unit) {
+            val registry = SaveableStateRegistry(restoredValues = savedState, canBeSaved = { true })
+            moleculeFlow(RecompositionMode.Immediate) {
+                lateinit var state: MessageComposerState
+                CompositionLocalProvider(LocalSaveableStateRegistry provides registry) { state = presenter.present() }
+                state
+            }.test {
+                val state = awaitItem()
+                advanceUntilIdle()
+                block(state)
+                savedState = registry.performSave()
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+        onScreen { state ->
+            state.textEditorState.setMarkdown(A_MESSAGE)
+            advanceUntilIdle()
+            state.eventSink(MessageComposerEvent.SetMode(anEditCaptionMode(caption = A_CAPTION)))
+            advanceUntilIdle()
+        }
+        onScreen { state ->
+            assertThat(state.mode).isEqualTo(anEditCaptionMode(caption = A_CAPTION))
+            assertThat(state.textEditorState.messageMarkdown(FakeMentionLinkBuilder())).isEqualTo(A_CAPTION)
+        }
+    }
+
+    private class InMemoryDrafts(var stored: ComposerDraft? = null) {
+        val saved = mutableListOf<ComposerDraft?>()
+        private var volatileDraft: ComposerDraft? = null
+        val service = FakeComposerDraftService().apply {
+            loadDraftLambda = { _, _, isVolatile -> if (isVolatile) volatileDraft else stored }
+            saveDraftLambda = { _, _, draft, isVolatile ->
+                if (isVolatile) {
+                    volatileDraft = draft
+                } else {
+                    stored = draft
+                    saved += draft
+                }
+            }
+        }
+    }
+
+    private fun aDraft(text: String, type: ComposerDraftType = ComposerDraftType.NewMessage) =
+        ComposerDraft(plainText = text, htmlText = null, draftType = type)
 
     private suspend fun ReceiveTurbine<MessageComposerState>.backToNormalMode(state: MessageComposerState, skipCount: Int = 0): MessageComposerState {
         state.eventSink.invoke(MessageComposerEvent.CloseSpecialMode)

@@ -29,9 +29,8 @@ class MatrixComposerDraftStore(
                 .onFailure {
                     Timber.e(it, "Failed to load composer draft for room $roomId")
                 }
-                .onSuccess { draft ->
-                    room.clearComposerDraft(threadRoot)
-                    Timber.d("Loaded composer draft for room $roomId : $draft")
+                .onSuccess {
+                    Timber.d("Loaded composer draft for room $roomId")
                 }
                 .getOrNull()
         }
