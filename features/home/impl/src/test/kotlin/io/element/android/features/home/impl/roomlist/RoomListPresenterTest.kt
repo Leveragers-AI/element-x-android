@@ -8,6 +8,7 @@
 
 package io.element.android.features.home.impl.roomlist
 
+import app.cash.turbine.Event
 import com.google.common.truth.Truth.assertThat
 import im.vector.app.features.analytics.plan.Interaction
 import io.element.android.features.announcement.api.Announcement
@@ -177,113 +178,32 @@ class RoomListPresenterTest {
     }
 
     @Test
-    fun `present - handle DismissRequestVerificationPrompt`() = runTest {
+    fun `present - Leveragers - no recovery banner, whatever the state of the recovery`() = runTest {
+        val encryptionService = FakeEncryptionService()
         val roomList = FakeDynamicRoomList(
             loadingState = MutableStateFlow(RoomList.LoadingState.Loaded(1))
         )
-        val roomListService = FakeRoomListService(
-            createRoomListLambda = { roomList }
-        )
-        val encryptionService = FakeEncryptionService().apply {
-            emitRecoveryState(RecoveryState.INCOMPLETE)
-        }
-        val syncService = FakeSyncService(initialSyncState = SyncState.Running)
         val presenter = createRoomListPresenter(
-            client = FakeMatrixClient(roomListService = roomListService, encryptionService = encryptionService, syncService = syncService),
-        )
-        presenter.test {
-            val eventWithContentAsRooms = consumeItemsUntilPredicate {
-                it.contentState is RoomListContentState.Rooms
-            }.last()
-            val eventSink = eventWithContentAsRooms.eventSink
-            assertThat(eventWithContentAsRooms.contentAsRooms().securityBannerState).isEqualTo(SecurityBannerState.RecoveryKeyConfirmation)
-            eventSink(RoomListEvent.DismissRequestVerificationPrompt)
-            assertThat(awaitItem().contentAsRooms().securityBannerState).isEqualTo(SecurityBannerState.None)
-        }
-    }
-
-    @Test
-    fun `present - handle DismissRecoveryKeyPrompt`() = runTest {
-        val encryptionService = FakeEncryptionService().apply {
-            recoveryStateStateFlow.emit(RecoveryState.DISABLED)
-        }
-        val roomList = FakeDynamicRoomList(
-            loadingState = MutableStateFlow(RoomList.LoadingState.Loaded(1))
-        )
-        val roomListService = FakeRoomListService(
-            createRoomListLambda = { roomList }
-        )
-        val matrixClient = FakeMatrixClient(
-            roomListService = roomListService,
-            encryptionService = encryptionService,
-            sessionVerificationService = FakeSessionVerificationService().apply {
-                emitNeedsSessionVerification(false)
-            },
-            syncService = FakeSyncService(initialSyncState = SyncState.Running),
-        )
-        val presenter = createRoomListPresenter(
-            client = matrixClient,
-        )
-        presenter.test {
-            val initialState = consumeItemsUntilPredicate {
-                it.contentState is RoomListContentState.Rooms
-            }.last()
-            assertThat(initialState.contentAsRooms().securityBannerState).isEqualTo(SecurityBannerState.SetUpRecovery)
-            encryptionService.emitRecoveryState(RecoveryState.INCOMPLETE)
-            val nextState = awaitItem()
-            assertThat(nextState.contentAsRooms().securityBannerState).isEqualTo(SecurityBannerState.RecoveryKeyConfirmation)
-            // Also check other states
-            encryptionService.emitRecoveryState(RecoveryState.DISABLED)
-            assertThat(awaitItem().contentAsRooms().securityBannerState).isEqualTo(SecurityBannerState.SetUpRecovery)
-            encryptionService.emitRecoveryState(RecoveryState.WAITING_FOR_SYNC)
-            assertThat(awaitItem().contentAsRooms().securityBannerState).isEqualTo(SecurityBannerState.None)
-            encryptionService.emitRecoveryState(RecoveryState.DISABLED)
-            assertThat(awaitItem().contentAsRooms().securityBannerState).isEqualTo(SecurityBannerState.SetUpRecovery)
-            encryptionService.emitRecoveryState(RecoveryState.ENABLED)
-            assertThat(awaitItem().contentAsRooms().securityBannerState).isEqualTo(SecurityBannerState.None)
-            encryptionService.emitRecoveryState(RecoveryState.DISABLED)
-            assertThat(awaitItem().contentAsRooms().securityBannerState).isEqualTo(SecurityBannerState.SetUpRecovery)
-            nextState.eventSink(RoomListEvent.DismissBanner)
-            val finalState = awaitItem()
-            assertThat(finalState.contentAsRooms().securityBannerState).isEqualTo(SecurityBannerState.None)
-        }
-    }
-
-    @Test
-    fun `present - Leveragers - no Set up recovery banner while recovery is set up without asking`() = runTest {
-        val encryptionService = FakeEncryptionService().apply {
-            recoveryStateStateFlow.emit(RecoveryState.DISABLED)
-        }
-        val roomList = FakeDynamicRoomList(
-            loadingState = MutableStateFlow(RoomList.LoadingState.Loaded(1))
-        )
-        val matrixClient = FakeMatrixClient(
-            roomListService = FakeRoomListService(createRoomListLambda = { roomList }),
-            encryptionService = encryptionService,
-            sessionVerificationService = FakeSessionVerificationService().apply {
-                emitNeedsSessionVerification(false)
-            },
-            syncService = FakeSyncService(initialSyncState = SyncState.Running),
-        )
-        val leveragersRecoverySetup = FakeLeveragersRecoverySetup(holdsBackRecoveryBanner = MutableStateFlow(true))
-        val presenter = createRoomListPresenter(
-            client = matrixClient,
-            leveragersRecoverySetup = leveragersRecoverySetup,
+            client = FakeMatrixClient(
+                roomListService = FakeRoomListService(createRoomListLambda = { roomList }),
+                encryptionService = encryptionService,
+                sessionVerificationService = FakeSessionVerificationService().apply {
+                    emitNeedsSessionVerification(false)
+                },
+                syncService = FakeSyncService(initialSyncState = SyncState.Running),
+            ),
         )
         presenter.test {
             val initialState = consumeItemsUntilPredicate {
                 it.contentState is RoomListContentState.Rooms
             }.last()
             assertThat(initialState.contentAsRooms().securityBannerState).isEqualTo(SecurityBannerState.None)
-            // The banner of a pending recovery key confirmation is not held back.
-            encryptionService.emitRecoveryState(RecoveryState.INCOMPLETE)
-            assertThat(awaitItem().contentAsRooms().securityBannerState).isEqualTo(SecurityBannerState.RecoveryKeyConfirmation)
-            encryptionService.emitRecoveryState(RecoveryState.DISABLED)
-            assertThat(awaitItem().contentAsRooms().securityBannerState).isEqualTo(SecurityBannerState.None)
-            // The silent setup failed: Element's banner, as usual.
-            leveragersRecoverySetup.holdsBackRecoveryBanner.value = false
-            assertThat(awaitItem().contentAsRooms().securityBannerState).isEqualTo(SecurityBannerState.SetUpRecovery)
-            cancelAndIgnoreRemainingEvents()
+            for (recoveryState in RecoveryState.entries) {
+                encryptionService.emitRecoveryState(recoveryState)
+                runCurrent()
+            }
+            val states = cancelAndConsumeRemainingEvents().filterIsInstance<Event.Item<RoomListState>>().map { it.value }
+            assertThat(states.none { it.contentAsRooms().securityBannerState != SecurityBannerState.None }).isTrue()
         }
     }
 

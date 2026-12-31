@@ -4,6 +4,7 @@
 # recovery key" opens, until it is activated: no screenshot from there until the success screen (the artifacts of this
 # public repository are readable by anyone); run.sh closes the app and deletes Maestro's own files of this flow
 # afterwards.
+# Only with LeveragersConfig.MENTIONS_RECOVERY_KEY set to true: the settings have no "Encryption" otherwise.
 appId: com.leveragers.agents
 ---
 - extendedWaitUntil:

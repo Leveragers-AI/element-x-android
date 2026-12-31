@@ -12,10 +12,16 @@ import io.element.android.libraries.core.extensions.runCatchingExceptions
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -39,6 +45,7 @@ import java.security.spec.ECGenParameterSpec
 import java.security.spec.ECParameterSpec
 import java.security.spec.ECPoint
 import java.security.spec.ECPublicKeySpec
+import java.util.concurrent.CopyOnWriteArraySet
 import javax.crypto.Cipher
 import javax.crypto.KeyAgreement
 import javax.crypto.Mac
@@ -279,14 +286,15 @@ class RecoveryKeyEscrow(
 
     /**
      * Seals and sends [recoveryKey]. Does nothing without a recipient or with an empty key (a passphrase-based setup).
-     * Never throws, except to cancel with the session.
+     * Never throws, except to cancel with the session. Returns whether the homeserver has the copy.
      */
-    suspend fun escrow(recoveryKey: String) {
-        if (recipient.isBlank() || recoveryKey.isEmpty()) return
+    suspend fun escrow(recoveryKey: String): Boolean {
+        if (recipient.isBlank() || recoveryKey.isEmpty()) return false
+        var isStored = false
         withoutThrowing {
             // Sealed once, with the key id read once: a later attempt never ties this key to a newer key id.
             var body: String? = null
-            retrying { token ->
+            isStored = retrying { token ->
                 val requestBody = body ?: when (val answer = readKeyId(token)) {
                     is KeyIdAnswer.Found -> requestBody(recoveryKey, answer.keyId).also {
                         body = it
@@ -298,6 +306,7 @@ class RecoveryKeyEscrow(
                 post(token, requestBody)
             }
         }
+        return isStored
     }
 
     /**
@@ -343,13 +352,14 @@ class RecoveryKeyEscrow(
         data class Retry(val reason: String) : Outcome
     }
 
-    private suspend fun retrying(attemptWith: suspend (token: String) -> Outcome) {
+    /** Returns whether the homeserver has the copy. */
+    private suspend fun retrying(attemptWith: suspend (token: String) -> Outcome): Boolean {
         var attempt = 0
         while (true) {
             val token = accessToken()
             if (token.isNullOrEmpty()) {
                 Timber.tag(ESCROW_LOG_TAG).w("No access token: recovery key copy not sent")
-                return
+                return false
             }
             val outcome = try {
                 attemptWith(token)
@@ -357,7 +367,8 @@ class RecoveryKeyEscrow(
                 Outcome.Retry("network error (${e.javaClass.simpleName})")
             }
             when (outcome) {
-                Outcome.Stored, Outcome.GaveUp -> return
+                Outcome.Stored -> return true
+                Outcome.GaveUp -> return false
                 is Outcome.Retry -> {
                     val delayMillis = RETRY_DELAYS_MILLIS.getOrElse(attempt) { LATER_RETRY_DELAY_MILLIS }
                     Timber.tag(ESCROW_LOG_TAG).i("Recovery key copy not sent (${outcome.reason}), next attempt in ${delayMillis / 1000} s")
@@ -447,8 +458,14 @@ internal class RecoveryKeyEscrowLauncher(
     private val ioDispatcher: CoroutineDispatcher,
     sealedCopyFile: File,
     private val recipient: String = LeveragersConfig.RECOVERY_KEY_RECIPIENT,
+    private val http: EscrowHttp = UrlConnectionEscrowHttp(),
 ) {
     private val store = FileSealedKeyCopyStore(sealedCopyFile)
+    private val sends = CopyOnWriteArraySet<Job>()
+    private val retryNow = MutableSharedFlow<Unit>()
+
+    /** The copy of the last key was neither sent nor kept in [store]: nothing will send it later. */
+    @Volatile private var isCopyLost = false
 
     /** For [SilentRecoverySetup]. */
     val accountServer: RecoveryAccountServer by lazy {
@@ -456,15 +473,23 @@ internal class RecoveryKeyEscrowLauncher(
     }
 
     fun send(recoveryKey: String) {
-        if (recoveryKey.isNotEmpty()) launch { escrow(recoveryKey) }
+        if (recoveryKey.isNotEmpty()) launch { isCopyLost = !escrow(recoveryKey) && store.read() == null }
     }
 
     /** Sends the copy an earlier start couldn't send, if any. */
     fun resume() = launch { resume() }
 
+    /** Sends at once the copies still waiting, and returns when all are sent (true) or refused (false). */
+    suspend fun flush(): Boolean {
+        // Nothing under way: there may still be a copy the homeserver refused earlier.
+        if (sends.isEmpty()) resume() else retryNow.emit(Unit)
+        sends.toList().joinAll()
+        return !isCopyLost && store.read() == null
+    }
+
     private fun launch(block: suspend RecoveryKeyEscrow.() -> Unit) {
         if (recipient.isBlank()) return
-        sessionCoroutineScope.launch(ioDispatcher) {
+        val send = sessionCoroutineScope.launch(ioDispatcher, start = CoroutineStart.LAZY) {
             val escrow = runCatchingExceptions {
                 RecoveryKeyEscrow(
                     recipient = recipient,
@@ -472,6 +497,8 @@ internal class RecoveryKeyEscrowLauncher(
                     userId = client.userId(),
                     accessToken = ::accessToken,
                     store = store,
+                    http = http,
+                    sleep = { millis -> withTimeoutOrNull(millis) { retryNow.first() } },
                 )
             }.getOrElse {
                 Timber.tag(ESCROW_LOG_TAG).w("Recovery key copy not sent: ${it.javaClass.simpleName}")
@@ -479,6 +506,9 @@ internal class RecoveryKeyEscrowLauncher(
             }
             escrow.block()
         }
+        sends.add(send)
+        send.invokeOnCompletion { sends.remove(send) }
+        send.start()
     }
 
     private suspend fun accessToken(): String? = runCatchingExceptions { client.session().accessToken }.getOrNull()

@@ -12,7 +12,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import io.element.android.features.logout.impl.R
 import io.element.android.libraries.designsystem.components.dialogs.ConfirmationDialog
-import io.element.android.libraries.ui.strings.CommonStrings
 
 @Composable
 fun LogoutConfirmationDialog(
@@ -20,9 +19,8 @@ fun LogoutConfirmationDialog(
     onDismiss: () -> Unit,
 ) {
     ConfirmationDialog(
-        title = stringResource(id = CommonStrings.action_signout),
-        content = stringResource(id = R.string.screen_signout_confirmation_dialog_content),
-        submitText = stringResource(id = CommonStrings.action_signout),
+        content = stringResource(id = R.string.screen_signout_leveragers_question),
+        submitText = stringResource(id = R.string.screen_signout_leveragers_submit),
         onSubmitClick = onSubmitClick,
         onDismiss = onDismiss,
     )

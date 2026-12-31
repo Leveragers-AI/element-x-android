@@ -20,6 +20,7 @@ android {
 }
 
 dependencies {
+    implementation(projects.appconfig)
     implementation(projects.libraries.di)
     implementation(projects.libraries.matrix.api)
 

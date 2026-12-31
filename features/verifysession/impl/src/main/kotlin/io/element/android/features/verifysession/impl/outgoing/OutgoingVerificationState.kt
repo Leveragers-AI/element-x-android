@@ -20,6 +20,8 @@ data class OutgoingVerificationState(
     val isBranded: Boolean = false,
     /** Leveragers: whether the other device hasn't answered the request for a while. */
     val isRequestUnanswered: Boolean = false,
+    /** Leveragers: whether the other device hasn't confirmed the symbols a while after they were confirmed here. */
+    val isOtherDeviceLate: Boolean = false,
     /** Leveragers: whether the request is being cancelled to send a new one. */
     val isResendingRequest: Boolean = false,
     val eventSink: (OutgoingVerificationViewEvent) -> Unit,

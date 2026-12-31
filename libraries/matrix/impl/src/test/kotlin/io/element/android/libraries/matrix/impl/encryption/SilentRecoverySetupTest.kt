@@ -11,14 +11,22 @@ package io.element.android.libraries.matrix.impl.encryption
 
 import com.google.common.truth.Truth.assertThat
 import io.element.android.libraries.matrix.api.encryption.BackupState
+import io.element.android.libraries.matrix.api.encryption.BackupUploadState
 import io.element.android.libraries.matrix.api.encryption.RecoveryState
+import io.element.android.libraries.matrix.api.encryption.SteadyStateException
 import io.element.android.libraries.matrix.api.verification.SessionVerifiedStatus
 import io.element.android.libraries.matrix.test.encryption.FakeEncryptionService
 import io.element.android.libraries.matrix.test.verification.FakeSessionVerificationService
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
@@ -41,6 +49,7 @@ class SilentRecoverySetupTest {
     private val isInForeground = MutableStateFlow(true)
     private var hasDevices: Result<Boolean> = Result.success(false)
     private var resumedCopies = 0
+    private var flushKeyCopies: suspend () -> Boolean = { true }
 
     @Test
     fun `a new account gets its recovery once it is verified and its backup is made`() = runTest {
@@ -280,6 +289,140 @@ class SilentRecoverySetupTest {
         encryptionService.emitRecoveryState(RecoveryState.DISABLED)
     }
 
+    /** An account whose recovery is set up, and whose message keys all reach the backup. */
+    private suspend fun givenFinishedSetup() {
+        givenUnfinishedSetup()
+        server.hasKey = true
+        encryptionService.emitRecoveryState(RecoveryState.ENABLED)
+        encryptionService.givenWaitForBackupUploadSteadyStateFlow(flowOf(BackupUploadState.Waiting, BackupUploadState.Done))
+    }
+
+    @Test
+    fun `signing out finishes the setup, then waits for the copy of the key and for the backup`() = runTest {
+        val steps = mutableListOf<String>()
+        flushKeyCopies = {
+            steps += "copies, key created: ${server.hasKey}"
+            true
+        }
+        encryptionService.givenWaitForBackupUploadSteadyStateFlow(
+            flow {
+                emit(BackupUploadState.Waiting)
+                delay(1_000)
+                steps += "message keys"
+                emit(BackupUploadState.Done)
+            }
+        )
+        givenUnfinishedSetup()
+        // The SDK reports the new state a moment after the key is created.
+        backgroundScope.launch {
+            delay(500)
+            encryptionService.emitRecoveryState(RecoveryState.ENABLED)
+        }
+
+        assertThat(aSilentRecoverySetup().finishBeforeSignOut()).isTrue()
+
+        assertThat(enableRecoveryCalls).isEqualTo(1)
+        assertThat(steps).containsExactly("copies, key created: false", "copies, key created: true", "message keys").inOrder()
+        assertThat(currentTime).isEqualTo(1_500)
+    }
+
+    @Test
+    fun `signing out with everything already saved does not wait`() = runTest {
+        givenFinishedSetup()
+        assertThat(aSilentRecoverySetup().finishBeforeSignOut()).isTrue()
+        assertThat(enableRecoveryCalls).isEqualTo(0)
+        assertThat(currentTime).isEqualTo(0)
+    }
+
+    @Test
+    fun `signing out never waits more than 15 seconds, and then not everything is saved`() = runTest {
+        givenFinishedSetup()
+        flushKeyCopies = { awaitCancellation() }
+        assertThat(aSilentRecoverySetup().finishBeforeSignOut()).isFalse()
+        assertThat(currentTime).isEqualTo(15_000)
+
+        // Nor when the message keys are still leaving.
+        flushKeyCopies = { true }
+        encryptionService.givenWaitForBackupUploadSteadyStateFlow(
+            flow {
+                emit(BackupUploadState.Waiting)
+                awaitCancellation()
+            }
+        )
+        assertThat(aSilentRecoverySetup().finishBeforeSignOut()).isFalse()
+        assertThat(currentTime).isEqualTo(30_000)
+
+        // Nor when the state of the recovery never comes.
+        encryptionService.emitRecoveryState(RecoveryState.UNKNOWN)
+        assertThat(aSilentRecoverySetup().finishBeforeSignOut()).isFalse()
+        assertThat(currentTime).isEqualTo(45_000)
+        assertThat(enableRecoveryCalls).isEqualTo(0)
+    }
+
+    @Test
+    fun `signing out before the device is confirmed, or with a refusal, says that not everything is saved`() = runTest {
+        givenFinishedSetup()
+        encryptionService.emitRecoveryState(RecoveryState.DISABLED)
+        server.hasKey = false
+        verificationService.emitVerifiedStatus(SessionVerifiedStatus.NotVerified)
+        assertThat(aSilentRecoverySetup().finishBeforeSignOut()).isFalse()
+        assertThat(enableRecoveryCalls).isEqualTo(0)
+
+        verificationService.emitVerifiedStatus(SessionVerifiedStatus.Verified)
+        refusal = IllegalStateException("refused")
+        assertThat(aSilentRecoverySetup().finishBeforeSignOut()).isFalse()
+        assertThat(enableRecoveryCalls).isEqualTo(1)
+        assertThat(currentTime).isLessThan(5_000)
+    }
+
+    @Test
+    fun `a key whose creation failed half way is never taken for a saved one`() = runTest {
+        givenFinishedSetup()
+        encryptionService.emitRecoveryState(RecoveryState.DISABLED)
+        server.hasKey = false
+        refusal = IOException("cut")
+        val setup = aSilentRecoverySetup()
+        assertThat(setup.finishBeforeSignOut()).isFalse()
+
+        // The homeserver got the key, the phone never did.
+        server.hasKey = true
+        encryptionService.emitRecoveryState(RecoveryState.ENABLED)
+        assertThat(setup.finishBeforeSignOut()).isFalse()
+    }
+
+    @Test
+    fun `signing out says that not everything is saved when the recovery is incomplete`() = runTest {
+        givenFinishedSetup()
+        encryptionService.emitRecoveryState(RecoveryState.INCOMPLETE)
+        assertThat(aSilentRecoverySetup().finishBeforeSignOut()).isFalse()
+    }
+
+    @Test
+    fun `signing out says that not everything is saved when the backup is off`() = runTest {
+        givenFinishedSetup()
+        encryptionService.emitBackupState(BackupState.UNKNOWN)
+        assertThat(aSilentRecoverySetup().finishBeforeSignOut()).isFalse()
+    }
+
+    @Test
+    fun `signing out says that not everything is saved when the copy of the key is refused, or can't be read`() = runTest {
+        givenFinishedSetup()
+        flushKeyCopies = { false }
+        assertThat(aSilentRecoverySetup().finishBeforeSignOut()).isFalse()
+        flushKeyCopies = { throw IOException("unreadable") }
+        assertThat(aSilentRecoverySetup().finishBeforeSignOut()).isFalse()
+    }
+
+    @Test
+    fun `signing out says that not everything is saved when the message keys don't reach the backup`() = runTest {
+        givenFinishedSetup()
+        val ends = listOf(BackupUploadState.Error, BackupUploadState.SteadyException(SteadyStateException.Connection("offline")))
+        for (end in ends) {
+            encryptionService.givenWaitForBackupUploadSteadyStateFlow(flowOf(BackupUploadState.Waiting, end))
+            assertThat(aSilentRecoverySetup().finishBeforeSignOut()).isFalse()
+        }
+    }
+
     private fun TestScope.settle() {
         advanceTimeBy(10)
         runCurrent()
@@ -299,6 +442,7 @@ class SilentRecoverySetupTest {
         identityOrigin = identityOrigin,
         hasDevicesToVerifyAgainst = { hasDevices },
         resumeKeyCopy = { resumedCopies++ },
+        flushKeyCopies = { flushKeyCopies() },
         isInForeground = isInForeground,
         sessionCoroutineScope = backgroundScope,
     )

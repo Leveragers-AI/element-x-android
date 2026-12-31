@@ -18,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import dev.zacsweers.metro.ContributesBinding
+import io.element.android.appconfig.LeveragersConfig
 import io.element.android.libraries.di.SessionScope
 import io.element.android.libraries.indicator.api.IndicatorService
 import io.element.android.libraries.matrix.api.encryption.BackupState
@@ -37,7 +38,8 @@ class DefaultIndicatorService(
 
         return remember {
             derivedStateOf {
-                canVerifySession || settingChatBackupIndicator.value
+                // Leveragers: no dot for a page of the settings the person can't open.
+                canVerifySession || LeveragersConfig.MENTIONS_RECOVERY_KEY && settingChatBackupIndicator.value
             }
         }
     }
