@@ -24,6 +24,7 @@ import androidx.compose.ui.tooling.preview.PreviewParameterProvider
 import androidx.compose.ui.unit.dp
 import io.element.android.libraries.designsystem.preview.ElementPreview
 import io.element.android.libraries.designsystem.preview.PreviewsDayNight
+import io.element.android.libraries.designsystem.theme.components.Text
 import io.element.android.libraries.htmlrenderer.api.BlockNode
 import io.element.android.libraries.htmlrenderer.api.CodeBlockNode
 import io.element.android.libraries.htmlrenderer.api.DocumentNode
@@ -60,6 +61,21 @@ internal fun HtmlMessageContentPreview(
         currentUserId = UserId("@me:example.org"),
         modifier = Modifier.padding(16.dp),
     )
+}
+
+@PreviewsDayNight
+@Composable
+internal fun LeveragersTableCutPreview() = ElementPreview {
+    val node = TableNode(
+        header = persistentListOf(TableCellNode(AnnotatedString("Plan")), TableCellNode(AnnotatedString("Price"))),
+        rows = persistentListOf(persistentListOf(TableCellNode(AnnotatedString("Starter")), TableCellNode(AnnotatedString("10 €")))),
+    )
+    LeveragersTable(
+        table = LeveragersShownTable(node = node, hiddenRowCount = 480, hiddenColumnCount = 400),
+        modifier = Modifier.padding(16.dp),
+    ) { cell, style, color ->
+        Text(text = cell.text, style = style, color = color)
+    }
 }
 
 @PreviewsDayNight
