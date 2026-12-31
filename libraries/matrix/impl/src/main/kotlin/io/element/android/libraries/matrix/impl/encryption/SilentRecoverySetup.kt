@@ -13,6 +13,7 @@ import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.SingleIn
 import io.element.android.appconfig.LeveragersConfig
 import io.element.android.libraries.core.coroutine.mapState
+import io.element.android.libraries.core.extensions.runCatchingExceptions
 import io.element.android.libraries.di.SessionScope
 import io.element.android.libraries.di.annotations.SessionCoroutineScope
 import io.element.android.libraries.matrix.api.MatrixClient
@@ -73,8 +74,8 @@ class SilentRecoverySetup(
     private val hasDevicesToVerifyAgainst: suspend () -> Result<Boolean>,
     /** Sends the copy of a key that an earlier start couldn't send. */
     private val resumeKeyCopy: () -> Unit,
-    /** Sends at once the key copies still waiting, and returns when none is left to send. */
-    private val flushKeyCopies: suspend () -> Unit,
+    /** Sends at once the key copies still waiting, and returns when all are sent (true) or refused (false). */
+    private val flushKeyCopies: suspend () -> Boolean,
     private val isInForeground: Flow<Boolean>,
     private val sessionCoroutineScope: CoroutineScope,
     private val backupWaitMillis: Long = BACKUP_WAIT_MILLIS,
@@ -82,6 +83,9 @@ class SilentRecoverySetup(
     private val runningSetups = MutableStateFlow(0)
     private val started = AtomicBoolean(false)
     private val setUpMutex = Mutex()
+
+    /** A creation that failed may have left on the homeserver a key that nobody has a copy of. */
+    @Volatile private var mayHaveLostNewKey = false
 
     override val holdsBackRecoveryBanner: StateFlow<Boolean> = runningSetups.mapState { it > 0 }
 
@@ -118,22 +122,36 @@ class SilentRecoverySetup(
         }
     }
 
-    override suspend fun finishBeforeSignOut() {
-        if (!isEnabled) return
-        val isFinished = withTimeoutOrNull(SIGN_OUT_WAIT_MILLIS) {
-            flushKeyCopies()
-            // In the session's scope: a key being created when the time is up is not abandoned half way by this wait.
-            sessionCoroutineScope.launch { setUpBeforeSignOut() }.join()
-            flushKeyCopies()
-            if (encryptionService.backupStateStateFlow.value == BackupState.ENABLED) {
-                encryptionService.waitForBackupUploadSteadyState().firstOrNull {
-                    it == BackupUploadState.Done || it == BackupUploadState.Error || it is BackupUploadState.SteadyException
-                }
+    override suspend fun finishBeforeSignOut(): Boolean {
+        if (!isEnabled) return true
+        val isSaved = runCatchingExceptions {
+            withTimeoutOrNull(SIGN_OUT_WAIT_MILLIS) {
+                flushKeyCopies()
+                // In the session's scope: a key being created when the time is up is not abandoned half way by this wait.
+                sessionCoroutineScope.launch { setUpBeforeSignOut() }.join()
+                // Not while a key is being created, by the check at the opening for example: its copy leaves right after.
+                val isKeyCopySent = setUpMutex.withLock { flushKeyCopies() && !mayHaveLostNewKey }
+                val isRecoveryEnabled = encryptionService.recoveryStateStateFlow.isSoon(RecoveryState.ENABLED)
+                val areMessageKeysSent = encryptionService.backupStateStateFlow.isSoon(BackupState.ENABLED) && sendMessageKeys()
+                Timber.tag(SETUP_LOG_TAG).i(
+                    "Before signing out: key copy sent=$isKeyCopySent, recovery enabled=$isRecoveryEnabled, message keys sent=$areMessageKeysSent"
+                )
+                isKeyCopySent && isRecoveryEnabled && areMessageKeysSent
             }
-            true
-        }
-        if (isFinished == null) Timber.tag(SETUP_LOG_TAG).w("Signing out before the setup is finished")
+        }.onFailure {
+            Timber.tag(SETUP_LOG_TAG).w("Before signing out: not checked (${it.javaClass.simpleName})")
+        }.getOrDefault(false)
+        if (isSaved == null) Timber.tag(SETUP_LOG_TAG).w("Before signing out: not finished in time")
+        return isSaved == true
     }
+
+    /** Whether all the message keys of this device have reached the backup. */
+    private suspend fun sendMessageKeys(): Boolean = encryptionService.waitForBackupUploadSteadyState().firstOrNull {
+        it == BackupUploadState.Done || it == BackupUploadState.Error || it is BackupUploadState.SteadyException
+    } == BackupUploadState.Done
+
+    /** The SDK reports a new state a moment after the change behind it. */
+    private suspend fun <T> StateFlow<T>.isSoon(state: T): Boolean = withTimeoutOrNull(STATE_WAIT_MILLIS) { first { it == state } } != null
 
     private suspend fun setUpBeforeSignOut() {
         if (sessionVerificationService.sessionVerifiedStatus.value != SessionVerifiedStatus.Verified) return
@@ -226,7 +244,9 @@ class SilentRecoverySetup(
     }
 
     private suspend fun enableRecovery() {
+        mayHaveLostNewKey = true
         encryptionService.enableRecovery(waitForBackupsToUpload = false).getOrThrow()
+        mayHaveLostNewKey = false
         Timber.tag(SETUP_LOG_TAG).i("Recovery set up")
     }
 
@@ -248,7 +268,10 @@ class SilentRecoverySetup(
         const val BACKUP_WAIT_MILLIS = 60_000L
 
         /** The longest a sign-out waits for [finishBeforeSignOut]. */
-        const val SIGN_OUT_WAIT_MILLIS = 5_000L
+        const val SIGN_OUT_WAIT_MILLIS = 15_000L
+
+        /** How long [finishBeforeSignOut] gives the SDK to report that recovery, or the backup, is enabled. */
+        const val STATE_WAIT_MILLIS = 2_000L
     }
 }
 

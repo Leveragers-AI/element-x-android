@@ -27,9 +27,10 @@ class RecoveryKeyEscrowLauncherTest {
 
     private val sealedCopy by lazy { File(temporaryFolder.root, "copy.json") }
     private var status = 503
+    private var keyIdStatus = 200
     private var posts = 0
     private val http = object : EscrowHttp {
-        override suspend fun get(url: String, accessToken: String) = EscrowHttpResponse(200, """{"key":"key-id"}""")
+        override suspend fun get(url: String, accessToken: String) = EscrowHttpResponse(keyIdStatus, """{"key":"key-id"}""")
 
         override suspend fun post(url: String, accessToken: String, jsonBody: String): Int {
             posts++
@@ -48,7 +49,7 @@ class RecoveryKeyEscrowLauncherTest {
         assertThat(sealedCopy.exists()).isTrue()
 
         status = 200
-        launcher.flush()
+        assertThat(launcher.flush()).isTrue()
         assertThat(posts).isEqualTo(2)
         assertThat(sealedCopy.exists()).isFalse()
         assertThat(currentTime).isEqualTo(0)
@@ -58,14 +59,28 @@ class RecoveryKeyEscrowLauncherTest {
     fun `a copy the homeserver refused is tried once more, and nothing is sent without a copy`() = runTest {
         status = 403
         val launcher = aLauncher()
-        launcher.flush()
+        assertThat(launcher.flush()).isTrue()
         assertThat(posts).isEqualTo(0)
 
         launcher.send("EsTc new key")
         runCurrent()
-        launcher.flush()
+        assertThat(launcher.flush()).isFalse()
         assertThat(posts).isEqualTo(2)
         assertThat(sealedCopy.exists()).isTrue()
+
+        status = 200
+        assertThat(launcher.flush()).isTrue()
+    }
+
+    @Test
+    fun `a copy that could not even be sealed is not taken for a sent one`() = runTest {
+        keyIdStatus = 403
+        val launcher = aLauncher()
+        launcher.send("EsTc new key")
+        assertThat(launcher.flush()).isFalse()
+        assertThat(posts).isEqualTo(0)
+        assertThat(sealedCopy.exists()).isFalse()
+        assertThat(launcher.flush()).isFalse()
     }
 
     private fun TestScope.aLauncher() = RecoveryKeyEscrowLauncher(

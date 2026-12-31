@@ -286,14 +286,15 @@ class RecoveryKeyEscrow(
 
     /**
      * Seals and sends [recoveryKey]. Does nothing without a recipient or with an empty key (a passphrase-based setup).
-     * Never throws, except to cancel with the session.
+     * Never throws, except to cancel with the session. Returns whether the homeserver has the copy.
      */
-    suspend fun escrow(recoveryKey: String) {
-        if (recipient.isBlank() || recoveryKey.isEmpty()) return
+    suspend fun escrow(recoveryKey: String): Boolean {
+        if (recipient.isBlank() || recoveryKey.isEmpty()) return false
+        var isStored = false
         withoutThrowing {
             // Sealed once, with the key id read once: a later attempt never ties this key to a newer key id.
             var body: String? = null
-            retrying { token ->
+            isStored = retrying { token ->
                 val requestBody = body ?: when (val answer = readKeyId(token)) {
                     is KeyIdAnswer.Found -> requestBody(recoveryKey, answer.keyId).also {
                         body = it
@@ -305,6 +306,7 @@ class RecoveryKeyEscrow(
                 post(token, requestBody)
             }
         }
+        return isStored
     }
 
     /**
@@ -350,13 +352,14 @@ class RecoveryKeyEscrow(
         data class Retry(val reason: String) : Outcome
     }
 
-    private suspend fun retrying(attemptWith: suspend (token: String) -> Outcome) {
+    /** Returns whether the homeserver has the copy. */
+    private suspend fun retrying(attemptWith: suspend (token: String) -> Outcome): Boolean {
         var attempt = 0
         while (true) {
             val token = accessToken()
             if (token.isNullOrEmpty()) {
                 Timber.tag(ESCROW_LOG_TAG).w("No access token: recovery key copy not sent")
-                return
+                return false
             }
             val outcome = try {
                 attemptWith(token)
@@ -364,7 +367,8 @@ class RecoveryKeyEscrow(
                 Outcome.Retry("network error (${e.javaClass.simpleName})")
             }
             when (outcome) {
-                Outcome.Stored, Outcome.GaveUp -> return
+                Outcome.Stored -> return true
+                Outcome.GaveUp -> return false
                 is Outcome.Retry -> {
                     val delayMillis = RETRY_DELAYS_MILLIS.getOrElse(attempt) { LATER_RETRY_DELAY_MILLIS }
                     Timber.tag(ESCROW_LOG_TAG).i("Recovery key copy not sent (${outcome.reason}), next attempt in ${delayMillis / 1000} s")
@@ -460,23 +464,27 @@ internal class RecoveryKeyEscrowLauncher(
     private val sends = CopyOnWriteArraySet<Job>()
     private val retryNow = MutableSharedFlow<Unit>()
 
+    /** The copy of the last key was neither sent nor kept in [store]: nothing will send it later. */
+    @Volatile private var isCopyLost = false
+
     /** For [SilentRecoverySetup]. */
     val accountServer: RecoveryAccountServer by lazy {
         HttpRecoveryAccountServer(homeserverUrl = client.homeserver(), userId = client.userId(), accessToken = ::accessToken)
     }
 
     fun send(recoveryKey: String) {
-        if (recoveryKey.isNotEmpty()) launch { escrow(recoveryKey) }
+        if (recoveryKey.isNotEmpty()) launch { isCopyLost = !escrow(recoveryKey) && store.read() == null }
     }
 
     /** Sends the copy an earlier start couldn't send, if any. */
     fun resume() = launch { resume() }
 
-    /** Sends at once the copies still waiting, and returns when none is left to send. */
-    suspend fun flush() {
+    /** Sends at once the copies still waiting, and returns when all are sent (true) or refused (false). */
+    suspend fun flush(): Boolean {
         // Nothing under way: there may still be a copy the homeserver refused earlier.
         if (sends.isEmpty()) resume() else retryNow.emit(Unit)
         sends.toList().joinAll()
+        return !isCopyLost && store.read() == null
     }
 
     private fun launch(block: suspend RecoveryKeyEscrow.() -> Unit) {

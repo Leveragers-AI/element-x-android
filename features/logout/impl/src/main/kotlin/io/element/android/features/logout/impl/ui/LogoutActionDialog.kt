@@ -11,8 +11,10 @@ package io.element.android.features.logout.impl.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import io.element.android.features.logout.impl.R
+import io.element.android.features.logout.impl.leveragers.ConfirmingUnsavedKeys
 import io.element.android.libraries.architecture.AsyncAction
 import io.element.android.libraries.designsystem.components.ProgressDialog
+import io.element.android.libraries.designsystem.components.dialogs.ConfirmationDialog
 import io.element.android.libraries.designsystem.components.dialogs.RetryDialog
 import io.element.android.libraries.ui.strings.CommonStrings
 
@@ -27,6 +29,16 @@ fun LogoutActionDialog(
     when (state) {
         AsyncAction.Uninitialized ->
             Unit
+        ConfirmingUnsavedKeys ->
+            ConfirmationDialog(
+                title = stringResource(id = R.string.screen_signout_leveragers_unsaved_title),
+                content = stringResource(id = R.string.screen_signout_leveragers_unsaved_description),
+                submitText = stringResource(id = R.string.screen_signout_leveragers_submit_anyway),
+                cancelText = stringResource(id = R.string.screen_signout_leveragers_stay),
+                destructiveSubmit = true,
+                onSubmitClick = onForceLogoutClick,
+                onDismiss = onDismissDialog,
+            )
         is AsyncAction.Confirming ->
             LogoutConfirmationDialog(
                 onSubmitClick = onConfirmClick,

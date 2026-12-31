@@ -24,9 +24,13 @@ import io.element.android.libraries.matrix.api.encryption.LeveragersRecoverySetu
 import io.element.android.libraries.workmanager.api.WorkManagerScheduler
 import kotlinx.coroutines.launch
 
+/** Leveragers: signing out now may lose messages, the user has to confirm it. */
+data object ConfirmingUnsavedKeys : AsyncAction.Confirming
+
 /**
  * Leveragers: the sign-out from the settings, a plain confirmation whatever the state of the recovery and of the backup
- * (LeveragersConfig.MENTIONS_RECOVERY_KEY). What the other devices need is sent before leaving, without asking.
+ * (LeveragersConfig.MENTIONS_RECOVERY_KEY). What the other devices need is sent before leaving, without asking. When it
+ * could not be, nothing is erased before the user has been warned.
  */
 @Inject
 class LeveragersLogoutPresenter(
@@ -43,15 +47,19 @@ class LeveragersLogoutPresenter(
             if (logoutAction.isLoading()) return
             logoutAction = AsyncAction.Loading
             coroutineScope.launch {
+                // Already done, or tried, when the user insists after the warning.
+                if (!ignoreSdkError && !recoverySetup.finishBeforeSignOut()) {
+                    logoutAction = ConfirmingUnsavedKeys
+                    return@launch
+                }
                 logoutAction = runCatchingExceptions {
-                    // Already done, or tried, when the person insists after a failure.
-                    if (!ignoreSdkError) recoverySetup.finishBeforeSignOut()
                     // Cancel any pending work (e.g. notification sync)
                     workManagerScheduler.cancel(matrixClient.sessionId)
                     matrixClient.logout(userInitiated = true, ignoreSdkError = ignoreSdkError)
                 }.fold(
                     onSuccess = { AsyncAction.Success(Unit) },
-                    onFailure = { AsyncAction.Failure(it) },
+                    // Insisting erases the keys, and those received since the check may not be saved: the same warning.
+                    onFailure = { if (ignoreSdkError) AsyncAction.Failure(it) else ConfirmingUnsavedKeys },
                 )
             }
         }

@@ -10,6 +10,7 @@ package io.element.android.features.logout.impl.leveragers
 import com.google.common.truth.Truth.assertThat
 import io.element.android.features.logout.api.direct.DirectLogoutEvent
 import io.element.android.libraries.architecture.AsyncAction
+import io.element.android.libraries.architecture.AsyncData
 import io.element.android.libraries.matrix.api.encryption.BackupState
 import io.element.android.libraries.matrix.api.encryption.RecoveryState
 import io.element.android.libraries.matrix.test.AN_EXCEPTION
@@ -25,6 +26,7 @@ import org.junit.Test
 class LeveragersLogoutPresenterTest {
     private val steps = mutableListOf<String>()
     private val encryptionService = FakeEncryptionService()
+    private var isSaved = true
     private var logoutFailure: Exception? = null
 
     @Test
@@ -55,15 +57,48 @@ class LeveragersLogoutPresenterTest {
     }
 
     @Test
-    fun `present - after a failure, insisting signs out without waiting again`() = runTest {
+    fun `present - nothing saved and no other device, the app warns instead of signing out`() = runTest {
+        isSaved = false
+        encryptionService.emitRecoveryState(RecoveryState.DISABLED)
+        encryptionService.emitBackupState(BackupState.UNKNOWN)
+        encryptionService.emitHasDevicesToVerifyAgainst(AsyncData.Success(false))
+        aPresenter().test {
+            awaitItem().eventSink(DirectLogoutEvent.Logout(ignoreSdkError = false, skipConfirmation = false))
+            assertThat(awaitItem().logoutAction).isEqualTo(AsyncAction.Loading)
+            val warned = awaitItem()
+            assertThat(warned.logoutAction).isEqualTo(ConfirmingUnsavedKeys)
+            // Staying signed in
+            warned.eventSink(DirectLogoutEvent.CloseDialogs)
+            assertThat(awaitItem().logoutAction).isEqualTo(AsyncAction.Uninitialized)
+        }
+        assertThat(steps).containsExactly("setup")
+    }
+
+    @Test
+    fun `present - after the warning, insisting signs out once, without waiting again`() = runTest {
+        isSaved = false
+        aPresenter().test {
+            awaitItem().eventSink(DirectLogoutEvent.Logout(ignoreSdkError = false, skipConfirmation = false))
+            assertThat(awaitItem().logoutAction).isEqualTo(AsyncAction.Loading)
+            val warned = awaitItem()
+            warned.eventSink(DirectLogoutEvent.Logout(ignoreSdkError = true, skipConfirmation = false))
+            warned.eventSink(DirectLogoutEvent.Logout(ignoreSdkError = true, skipConfirmation = false))
+            assertThat(awaitItem().logoutAction).isEqualTo(AsyncAction.Loading)
+            assertThat(awaitItem().logoutAction).isEqualTo(AsyncAction.Success(Unit))
+        }
+        assertThat(steps).containsExactly("setup", "logout, ignoring errors: true").inOrder()
+    }
+
+    @Test
+    fun `present - a sign-out that fails warns too before anything is erased`() = runTest {
         logoutFailure = AN_EXCEPTION
         aPresenter().test {
             awaitItem().eventSink(DirectLogoutEvent.Logout(ignoreSdkError = false, skipConfirmation = false))
             assertThat(awaitItem().logoutAction).isEqualTo(AsyncAction.Loading)
-            val failed = awaitItem()
-            assertThat(failed.logoutAction).isEqualTo(AsyncAction.Failure(AN_EXCEPTION))
+            val warned = awaitItem()
+            assertThat(warned.logoutAction).isEqualTo(ConfirmingUnsavedKeys)
             logoutFailure = null
-            failed.eventSink(DirectLogoutEvent.Logout(ignoreSdkError = true, skipConfirmation = false))
+            warned.eventSink(DirectLogoutEvent.Logout(ignoreSdkError = true, skipConfirmation = false))
             assertThat(awaitItem().logoutAction).isEqualTo(AsyncAction.Loading)
             assertThat(awaitItem().logoutAction).isEqualTo(AsyncAction.Success(Unit))
         }
@@ -81,6 +116,7 @@ class LeveragersLogoutPresenterTest {
             finishBeforeSignOutLambda = {
                 delay(1_000)
                 steps += "setup"
+                isSaved
             },
         ),
         workManagerScheduler = FakeWorkManagerScheduler(cancelLambda = { _, _ -> }),
