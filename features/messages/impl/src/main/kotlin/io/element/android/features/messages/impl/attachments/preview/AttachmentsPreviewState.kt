@@ -27,11 +27,25 @@ data class AttachmentsPreviewState(
     val mediaOptimizationSelectorState: MediaOptimizationSelectorState,
     val displayFileTooLargeError: Boolean,
     val currentIndex: Int,
+    val cameraSession: CameraSessionState?,
     val eventSink: (AttachmentsPreviewEvent) -> Unit,
 ) {
     val isGallery: Boolean get() = attachments.size > 1
     val totalCount: Int get() = attachments.size
 }
+
+/**
+ * Leveragers: other photos can be taken from this screen, which was opened by taking the first one.
+ *
+ * @property maxPhotos how many can be sent at once.
+ * @property canUndoRemoval a photo has just been removed and can still be restored.
+ * @property displayDiscardConfirmation leaving the screen would lose several photos, ask first.
+ */
+data class CameraSessionState(
+    val maxPhotos: Int,
+    val canUndoRemoval: Boolean,
+    val displayDiscardConfirmation: Boolean,
+)
 
 @Immutable
 sealed interface SendActionState {

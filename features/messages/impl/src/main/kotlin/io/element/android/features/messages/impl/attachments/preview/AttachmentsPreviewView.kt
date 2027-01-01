@@ -32,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -59,6 +60,7 @@ import io.element.android.libraries.designsystem.components.ProgressDialog
 import io.element.android.libraries.designsystem.components.ProgressDialogType
 import io.element.android.libraries.designsystem.components.button.BackButton
 import io.element.android.libraries.designsystem.components.dialogs.AlertDialog
+import io.element.android.libraries.designsystem.components.dialogs.ConfirmationDialog
 import io.element.android.libraries.designsystem.components.dialogs.ListDialog
 import io.element.android.libraries.designsystem.components.dialogs.RetryDialog
 import io.element.android.libraries.designsystem.components.list.ListItemContent
@@ -207,6 +209,17 @@ fun AttachmentsPreviewView(
         onDismissClick = ::postClearSendState,
         onRetryClick = ::postSendAttachment
     )
+    if (state.cameraSession?.displayDiscardConfirmation == true) {
+        ConfirmationDialog(
+            title = stringResource(R.string.leveragers_media_preview_discard_title),
+            content = stringResource(R.string.leveragers_media_preview_discard_message),
+            submitText = stringResource(R.string.leveragers_media_preview_discard_confirm),
+            cancelText = stringResource(R.string.leveragers_media_preview_discard_keep),
+            destructiveSubmit = true,
+            onSubmitClick = { state.eventSink(AttachmentsPreviewEvent.ConfirmDiscard) },
+            onDismiss = { state.eventSink(AttachmentsPreviewEvent.KeepMedia) },
+        )
+    }
 }
 
 @Composable
@@ -306,7 +319,10 @@ private fun AttachmentPreviewContent(
                         val attachment = state.attachments[page]
                         when (attachment) {
                             is Attachment.Media -> {
-                                localMediaRenderer.Render(attachment.localMedia)
+                                // The media of a page changes when one is added or removed.
+                                key(attachment.localMedia.uri) {
+                                    localMediaRenderer.Render(attachment.localMedia)
+                                }
                             }
                         }
                     }
@@ -325,7 +341,8 @@ private fun AttachmentPreviewContent(
                 }
 
                 androidx.compose.animation.AnimatedVisibility(
-                    visible = isPillVisible,
+                    // The thumbnails already tell it.
+                    visible = isPillVisible && state.cameraSession == null,
                     enter = fadeIn(animationSpec = tween(150)),
                     exit = fadeOut(animationSpec = tween(300)),
                     modifier = Modifier
@@ -338,17 +355,40 @@ private fun AttachmentPreviewContent(
                     )
                 }
 
-                LaunchedEffect(pagerState.currentPage) {
-                    state.eventSink(AttachmentsPreviewEvent.SetCurrentCarouselIndex(pagerState.currentPage))
+                // With the thumbnails, the pages which are only passed by on the way to another one must not be selected.
+                val selectedPage = if (state.cameraSession != null) pagerState.settledPage else pagerState.currentPage
+                LaunchedEffect(selectedPage) {
+                    state.eventSink(AttachmentsPreviewEvent.SetCurrentCarouselIndex(selectedPage))
+                }
+                if (state.cameraSession != null) {
+                    LaunchedEffect(state.currentIndex) {
+                        if (state.currentIndex != pagerState.currentPage) {
+                            pagerState.animateScrollToPage(state.currentIndex)
+                        }
+                    }
                 }
             } else {
                 val firstAttachment = state.attachments.first()
                 when (firstAttachment) {
                     is Attachment.Media -> {
-                        localMediaRenderer.Render(firstAttachment.localMedia)
+                        key(firstAttachment.localMedia.uri) {
+                            localMediaRenderer.Render(firstAttachment.localMedia)
+                        }
                     }
                 }
             }
+        }
+        if (state.cameraSession != null) {
+            PhotoStrip(
+                attachments = state.attachments,
+                currentIndex = state.currentIndex,
+                maxPhotos = state.cameraSession.maxPhotos,
+                canUndoRemoval = state.cameraSession.canUndoRemoval,
+                onAddClick = { state.eventSink(AttachmentsPreviewEvent.AddPhoto) },
+                onSelect = { index -> state.eventSink(AttachmentsPreviewEvent.SetCurrentCarouselIndex(index)) },
+                onRemoveClick = { index -> state.eventSink(AttachmentsPreviewEvent.RemoveAttachment(index)) },
+                onUndoClick = { state.eventSink(AttachmentsPreviewEvent.UndoRemoval) },
+            )
         }
         val mediaInfo = (state.attachments[state.currentIndex] as? Attachment.Media)?.localMedia?.info
         if (mediaInfo?.isImageAttachment() == true) {
@@ -370,15 +410,29 @@ private fun AttachmentPreviewContent(
             }
         }
 
-        AttachmentsPreviewBottomActions(
-            state = state,
-            onSendClick = onSendClick,
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(ElementTheme.colors.bgCanvasDefault)
-                .height(IntrinsicSize.Min)
                 .imePadding(),
-        )
+        ) {
+            AttachmentsPreviewBottomActions(
+                state = state,
+                onSendClick = onSendClick,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min),
+            )
+            if (state.cameraSession != null && state.isGallery) {
+                // On the corner of the send button, which belongs to the composer.
+                SendCountBadge(
+                    count = state.totalCount,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 14.dp, bottom = 34.dp),
+                )
+            }
+        }
     }
 }
 
@@ -569,6 +623,29 @@ internal fun AttachmentsPreviewViewPreview(@PreviewParameter(AttachmentsPreviewS
 internal fun AttachmentsPreviewGalleryViewPreview() = ElementPreviewDark {
     AttachmentsPreviewView(
         state = anAttachmentsPreviewGalleryState(),
+        localMediaRenderer = SampleMediaRenderer(),
+    )
+}
+
+@Preview
+@Composable
+internal fun AttachmentsPreviewCameraViewPreview() = ElementPreviewDark {
+    AttachmentsPreviewView(
+        state = anAttachmentsPreviewGalleryState(
+            currentIndex = 1,
+            cameraSession = aCameraSessionState(canUndoRemoval = true),
+        ),
+        localMediaRenderer = SampleMediaRenderer(),
+    )
+}
+
+@Preview
+@Composable
+internal fun AttachmentsPreviewCameraDiscardViewPreview() = ElementPreviewDark {
+    AttachmentsPreviewView(
+        state = anAttachmentsPreviewGalleryState(
+            cameraSession = aCameraSessionState(displayDiscardConfirmation = true),
+        ),
         localMediaRenderer = SampleMediaRenderer(),
     )
 }

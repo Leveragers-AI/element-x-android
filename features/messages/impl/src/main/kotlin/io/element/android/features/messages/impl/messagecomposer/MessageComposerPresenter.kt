@@ -223,10 +223,10 @@ class MessageComposerPresenter(
             localCoroutineScope.handlePickedMedia(uri, mimeType ?: MimeTypes.OctetStream, sendAsFile = true)
         }
         val cameraPhotoPicker = mediaPickerProvider.registerCameraPhotoPicker { uri ->
-            localCoroutineScope.handlePickedMedia(uri, MimeTypes.Jpeg)
+            localCoroutineScope.handlePickedMedia(uri, MimeTypes.Jpeg, isFromCamera = true)
         }
         val cameraVideoPicker = mediaPickerProvider.registerCameraVideoPicker { uri ->
-            localCoroutineScope.handlePickedMedia(uri, MimeTypes.Mp4)
+            localCoroutineScope.handlePickedMedia(uri, MimeTypes.Mp4, isFromCamera = true)
         }
         val isFullScreen = rememberSaveable {
             mutableStateOf(false)
@@ -697,13 +697,14 @@ class MessageComposerPresenter(
         uri: Uri?,
         mimeType: String? = null,
         sendAsFile: Boolean = false,
+        isFromCamera: Boolean = false,
     ) = launch {
         uri ?: return@launch
         val localMedia = createLocalMedia(
             uri = uri,
             mimeType = mimeType,
         )
-        val mediaAttachment = Attachment.Media(localMedia, sendAsFile = sendAsFile)
+        val mediaAttachment = Attachment.Media(localMedia, sendAsFile = sendAsFile, isFromCamera = isFromCamera)
         val inReplyToEventId = (messageComposerContext.composerMode as? MessageComposerMode.Reply)?.eventId
         navigator.navigateToPreviewAttachments(persistentListOf(mediaAttachment), inReplyToEventId)
 

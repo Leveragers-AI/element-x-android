@@ -24,4 +24,13 @@ sealed interface AttachmentsPreviewEvent {
     data class UpdateImageCropRect(val cropRect: NormalizedCropRect) : AttachmentsPreviewEvent
     data object ClearImageEditError : AttachmentsPreviewEvent
     data class SetCurrentCarouselIndex(val index: Int) : AttachmentsPreviewEvent
+
+    /** Opens the camera to add a photo to the ones which are about to be sent. */
+    data object AddPhoto : AttachmentsPreviewEvent
+    data class RemoveAttachment(val index: Int) : AttachmentsPreviewEvent
+    data object UndoRemoval : AttachmentsPreviewEvent
+
+    /** Leaves the screen without asking, as opposed to [CancelAndDismiss]. */
+    data object ConfirmDiscard : AttachmentsPreviewEvent
+    data object KeepMedia : AttachmentsPreviewEvent
 }

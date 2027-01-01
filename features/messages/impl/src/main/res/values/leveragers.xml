@@ -84,4 +84,13 @@
 
     <!-- Menu of a message: marks the room as unread, this message being the first unread one. -->
     <string name="screen_room_mark_as_unread_from_here">"Mark as unread from here"</string>
+
+    <!-- Screen shown before sending, photos taken one after the other; %1$d: how many can be sent at once. -->
+    <string name="leveragers_media_preview_add_photo">"Add a photo"</string>
+    <string name="leveragers_media_preview_limit_reached">"%1$d at most"</string>
+    <string name="leveragers_media_preview_removed">"Removed"</string>
+    <string name="leveragers_media_preview_discard_title">"Discard everything?"</string>
+    <string name="leveragers_media_preview_discard_message">"These photos and videos aren’t saved on your device."</string>
+    <string name="leveragers_media_preview_discard_confirm">"Discard"</string>
+    <string name="leveragers_media_preview_discard_keep">"Keep"</string>
 </resources>

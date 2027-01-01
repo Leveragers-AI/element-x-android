@@ -73,6 +73,7 @@ fun anAttachmentsPreviewState(
     mediaOptimizationSelectorState: MediaOptimizationSelectorState = aMediaOptimisationSelectorState(),
     displayFileTooLargeError: Boolean = false,
     currentIndex: Int = 0,
+    cameraSession: CameraSessionState? = null,
 ) = AttachmentsPreviewState(
     attachments = persistentListOf(
         Attachment.Media(
@@ -88,6 +89,7 @@ fun anAttachmentsPreviewState(
     mediaOptimizationSelectorState = mediaOptimizationSelectorState,
     displayFileTooLargeError = displayFileTooLargeError,
     currentIndex = currentIndex,
+    cameraSession = cameraSession,
     eventSink = {}
 )
 
@@ -97,6 +99,7 @@ fun anAttachmentsPreviewGalleryState(
     sendActionState: SendActionState = SendActionState.Idle,
     mediaOptimizationSelectorState: MediaOptimizationSelectorState = aMediaOptimisationSelectorState(),
     currentIndex: Int = 0,
+    cameraSession: CameraSessionState? = null,
 ) = AttachmentsPreviewState(
     attachments = persistentListOf(
         Attachment.Media(
@@ -118,7 +121,18 @@ fun anAttachmentsPreviewGalleryState(
     mediaOptimizationSelectorState = mediaOptimizationSelectorState,
     displayFileTooLargeError = false,
     currentIndex = currentIndex,
+    cameraSession = cameraSession,
     eventSink = {}
+)
+
+fun aCameraSessionState(
+    maxPhotos: Int = 10,
+    canUndoRemoval: Boolean = false,
+    displayDiscardConfirmation: Boolean = false,
+) = CameraSessionState(
+    maxPhotos = maxPhotos,
+    canUndoRemoval = canUndoRemoval,
+    displayDiscardConfirmation = displayDiscardConfirmation,
 )
 
 fun aMediaUploadInfo(
