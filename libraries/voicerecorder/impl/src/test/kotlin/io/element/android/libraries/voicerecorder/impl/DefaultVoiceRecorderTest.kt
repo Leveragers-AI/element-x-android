@@ -17,6 +17,7 @@ import io.element.android.libraries.core.mimetype.MimeTypes
 import io.element.android.libraries.voicerecorder.api.VoiceRecorderState
 import io.element.android.libraries.voicerecorder.impl.audio.Audio
 import io.element.android.libraries.voicerecorder.impl.audio.AudioConfig
+import io.element.android.libraries.voicerecorder.impl.audio.FakeAudioFileJoiner
 import io.element.android.libraries.voicerecorder.impl.audio.FakeAudioLevelCalculator
 import io.element.android.libraries.voicerecorder.impl.audio.FakeAudioReaderFactory
 import io.element.android.libraries.voicerecorder.impl.audio.FakeEncoder
@@ -31,14 +32,12 @@ import kotlinx.coroutines.test.runTest
 import org.junit.BeforeClass
 import org.junit.Test
 import java.io.File
-import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
-import kotlin.time.TestTimeSource
 
 class DefaultVoiceRecorderTest {
     private val fakeFileSystem = FakeFileSystem()
-    private val timeSource = TestTimeSource()
+    private val audioFileJoiner = FakeAudioFileJoiner(fakeFileSystem)
     private val audioReaderFactory = FakeAudioReaderFactory(audio = AUDIO)
 
     @Test
@@ -56,34 +55,27 @@ class DefaultVoiceRecorderTest {
             assertThat(awaitItem()).isEqualTo(VoiceRecorderState.Idle)
 
             voiceRecorder.startRecord()
-            assertThat(awaitItem()).isEqualTo(VoiceRecorderState.Recording(0.seconds, listOf(1.0f)))
-            timeSource += 1.seconds
+            assertThat(awaitItem()).isEqualTo(VoiceRecorderState.Recording(1.seconds, listOf(1.0f)))
             assertThat(awaitItem()).isEqualTo(VoiceRecorderState.Recording(1.seconds, emptyList()))
-            timeSource += 1.seconds
             assertThat(awaitItem()).isEqualTo(VoiceRecorderState.Recording(2.seconds, listOf(1.0f, 1.0f)))
         }
     }
 
     @Test
-    fun `when elapsed time reaches 30 minutes, it stops recording`() = runTest {
+    fun `when the recording reaches 30 minutes, it stops, and can't be resumed`() = runTest {
+        val untilLimit = VoiceMessageConfig.maxVoiceMessageDuration - 1.seconds
+        audioReaderFactory.audio = listOf(anAudio(untilLimit), anAudio(1.seconds), anAudio(1.seconds))
         val voiceRecorder = createDefaultVoiceRecorder()
         voiceRecorder.state.test {
             assertThat(awaitItem()).isEqualTo(VoiceRecorderState.Idle)
 
             voiceRecorder.startRecord()
-            assertThat(awaitItem()).isEqualTo(VoiceRecorderState.Recording(0.minutes, listOf(1.0f)))
-            timeSource += VoiceMessageConfig.maxVoiceMessageDuration
-            assertThat(awaitItem()).isEqualTo(VoiceRecorderState.Recording(VoiceMessageConfig.maxVoiceMessageDuration, emptyList()))
-            timeSource += 1.milliseconds
+            assertThat(awaitItem()).isEqualTo(VoiceRecorderState.Recording(untilLimit, listOf(1.0f)))
+            assertThat(awaitItem()).isEqualTo(VoiceRecorderState.Recording(VoiceMessageConfig.maxVoiceMessageDuration, listOf(1.0f, 1.0f)))
+            assertThat(awaitItem()).isEqualTo(aFinishedState(duration = VoiceMessageConfig.maxVoiceMessageDuration))
 
-            assertThat(awaitItem()).isEqualTo(
-                VoiceRecorderState.Finished(
-                    file = File(FILE_PATH),
-                    mimeType = MimeTypes.Ogg,
-                    waveform = List(100) { 1f },
-                    duration = VoiceMessageConfig.maxVoiceMessageDuration,
-                )
-            )
+            voiceRecorder.startRecord()
+            expectNoEvents()
         }
     }
 
@@ -94,19 +86,10 @@ class DefaultVoiceRecorderTest {
             assertThat(awaitItem()).isEqualTo(VoiceRecorderState.Idle)
 
             voiceRecorder.startRecord()
-            skipItems(1)
-            timeSource += 5.seconds
-            skipItems(2)
+            skipItems(3)
             voiceRecorder.stopRecord()
-            assertThat(awaitItem()).isEqualTo(
-                VoiceRecorderState.Finished(
-                    file = File(FILE_PATH),
-                    mimeType = MimeTypes.Ogg,
-                    waveform = List(100) { 1f },
-                    duration = 5.seconds,
-                )
-            )
-            assertThat(fakeFileSystem.files[File(FILE_PATH)]).isEqualTo(ENCODED_DATA)
+            assertThat(awaitItem()).isEqualTo(aFinishedState(duration = 2.seconds))
+            assertThat(fakeFileSystem.files).containsExactly(File(FILE_PATH), ENCODED_DATA)
         }
     }
 
@@ -115,11 +98,9 @@ class DefaultVoiceRecorderTest {
         val voiceRecorder = createDefaultVoiceRecorder()
         voiceRecorder.state.test {
             voiceRecorder.startRecord()
-            skipItems(2)
-            timeSource += 5.seconds
-            skipItems(2)
+            skipItems(4)
             voiceRecorder.stopRecord()
-            assertThat((awaitItem() as VoiceRecorderState.Finished).duration).isEqualTo(5.seconds)
+            assertThat(awaitItem()).isEqualTo(aFinishedState(duration = 2.seconds))
 
             voiceRecorder.stopRecord()
             expectNoEvents()
@@ -136,19 +117,100 @@ class DefaultVoiceRecorderTest {
             voiceRecorder.startRecord()
             assertThat(audioReaderFactory.createdCount).isEqualTo(1)
 
-            skipItems(1)
-            timeSource += 5.seconds
+            skipItems(3)
+            voiceRecorder.stopRecord()
+            assertThat(awaitItem()).isEqualTo(aFinishedState(duration = 2.seconds))
+            expectNoEvents()
+        }
+    }
+
+    @Test
+    fun `when resumed, the recording goes on, and all of it is in one file`() = runTest {
+        val voiceRecorder = createDefaultVoiceRecorder()
+        voiceRecorder.state.test {
+            voiceRecorder.startRecord()
+            skipItems(4)
+            voiceRecorder.stopRecord()
+            val firstPause = awaitItem() as VoiceRecorderState.Finished
+
+            voiceRecorder.startRecord()
+            assertThat(awaitItem()).isEqualTo(VoiceRecorderState.Recording(2.seconds, listOf(1.0f, 1.0f)))
+            assertThat(awaitItem()).isEqualTo(VoiceRecorderState.Recording(3.seconds, listOf(1.0f, 1.0f, 1.0f)))
             skipItems(2)
             voiceRecorder.stopRecord()
-            assertThat(awaitItem()).isEqualTo(
-                VoiceRecorderState.Finished(
-                    file = File(FILE_PATH),
-                    mimeType = MimeTypes.Ogg,
-                    waveform = List(100) { 1f },
-                    duration = 5.seconds,
-                )
-            )
-            expectNoEvents()
+            val secondPause = awaitItem() as VoiceRecorderState.Finished
+            assertThat(secondPause.duration).isEqualTo(4.seconds)
+            assertThat(fakeFileSystem.files[secondPause.file]).isEqualTo(ENCODED_DATA.repeat(2))
+
+            voiceRecorder.startRecord()
+            skipItems(4)
+            voiceRecorder.stopRecord()
+            val thirdPause = awaitItem() as VoiceRecorderState.Finished
+            assertThat(thirdPause.duration).isEqualTo(6.seconds)
+            assertThat(fakeFileSystem.files[thirdPause.file]).isEqualTo(ENCODED_DATA.repeat(3))
+
+            // The player knows a recording by its path
+            assertThat(setOf(firstPause.file, secondPause.file, thirdPause.file)).hasSize(3)
+            // The parts, and the last file only
+            assertThat(fakeFileSystem.files).hasSize(4)
+
+            voiceRecorder.deleteRecording()
+            assertThat(awaitItem()).isEqualTo(VoiceRecorderState.Idle)
+            assertThat(fakeFileSystem.files).isEmpty()
+
+            voiceRecorder.startRecord()
+            assertThat(awaitItem()).isEqualTo(VoiceRecorderState.Recording(1.seconds, listOf(1.0f)))
+        }
+    }
+
+    @Test
+    fun `when nothing is heard after resuming, the recording stays as it was`() = runTest {
+        val voiceRecorder = createDefaultVoiceRecorder()
+        voiceRecorder.state.test {
+            voiceRecorder.startRecord()
+            skipItems(4)
+            voiceRecorder.stopRecord()
+            val recording = awaitItem()
+
+            audioReaderFactory.audio = emptyList()
+            voiceRecorder.startRecord()
+            assertThat(awaitItem()).isInstanceOf(VoiceRecorderState.Recording::class.java)
+            voiceRecorder.stopRecord()
+            assertThat(awaitItem()).isEqualTo(recording)
+            assertThat(fakeFileSystem.files.keys).containsExactly(File(FILE_PATH))
+        }
+    }
+
+    @Test
+    fun `when the parts can't be joined, what was recorded before the pause is kept`() = runTest {
+        val voiceRecorder = createDefaultVoiceRecorder()
+        voiceRecorder.state.test {
+            voiceRecorder.startRecord()
+            skipItems(4)
+            voiceRecorder.stopRecord()
+            val recording = awaitItem()
+
+            audioFileJoiner.isFailing = true
+            voiceRecorder.startRecord()
+            skipItems(4)
+            voiceRecorder.stopRecord()
+            assertThat(awaitItem()).isEqualTo(recording)
+            assertThat(fakeFileSystem.files).containsExactly(File(FILE_PATH), ENCODED_DATA)
+        }
+    }
+
+    @Test
+    fun `when cancelled after a pause, it deletes everything`() = runTest {
+        val voiceRecorder = createDefaultVoiceRecorder()
+        voiceRecorder.state.test {
+            voiceRecorder.startRecord()
+            skipItems(4)
+            voiceRecorder.stopRecord()
+            voiceRecorder.startRecord()
+            skipItems(5)
+            voiceRecorder.stopRecord(cancelled = true)
+            assertThat(awaitItem()).isEqualTo(VoiceRecorderState.Idle)
+            assertThat(fakeFileSystem.files).isEmpty()
         }
     }
 
@@ -170,9 +232,9 @@ class DefaultVoiceRecorderTest {
         val fileConfig = VoiceRecorderBindingContainer.providesVoiceFileConfig()
         return DefaultVoiceRecorder(
             dispatchers = testCoroutineDispatchers(),
-            timeSource = timeSource,
             audioReaderFactory = audioReaderFactory,
             encoder = FakeEncoder(fakeFileSystem),
+            audioFileJoiner = audioFileJoiner,
             config = AudioConfig(
                 format = audioFormat,
                 // 24 kbps
@@ -196,9 +258,22 @@ class DefaultVoiceRecorderTest {
         private const val ENCODED_DATA = "[32767, 32767, 32767][32767, 32767, 32767]"
         private const val MAX_AMP = Short.MAX_VALUE
         private val AUDIO = listOf(
-            Audio.Data(3, shortArrayOf(MAX_AMP, MAX_AMP, MAX_AMP)),
+            anAudio(1.seconds),
             Audio.Error(-1),
-            Audio.Data(3, shortArrayOf(MAX_AMP, MAX_AMP, MAX_AMP)),
+            anAudio(1.seconds),
+        )
+
+        private fun anAudio(duration: Duration) = Audio.Data(
+            readSize = (duration.inWholeSeconds * SampleRate.HZ).toInt(),
+            // The start of it is enough
+            buffer = shortArrayOf(MAX_AMP, MAX_AMP, MAX_AMP),
+        )
+
+        private fun aFinishedState(duration: Duration) = VoiceRecorderState.Finished(
+            file = File(FILE_PATH),
+            mimeType = MimeTypes.Ogg,
+            waveform = List(100) { 1f },
+            duration = duration,
         )
 
         @BeforeClass

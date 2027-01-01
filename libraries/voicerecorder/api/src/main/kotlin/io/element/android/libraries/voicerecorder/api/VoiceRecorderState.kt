@@ -22,7 +22,7 @@ sealed interface VoiceRecorderState {
     /**
      * The recorder is currently recording.
      *
-     * @property elapsedTime The elapsed time since the recording started.
+     * @property elapsedTime How much sound is recorded: pauses don't count.
      * @property levels The current audio levels of the recording as a fraction of 1. All values are between 0 and 1.
      */
     data class Recording(
@@ -31,7 +31,7 @@ sealed interface VoiceRecorderState {
     ) : VoiceRecorderState
 
     /**
-     * The recorder has finished recording.
+     * The recorder has finished recording, until it is resumed.
      *
      * @property file The recorded file.
      * @property mimeType The mime type of the file.

@@ -25,6 +25,7 @@ import dev.zacsweers.metro.AssistedFactory
 import dev.zacsweers.metro.AssistedInject
 import dev.zacsweers.metro.ContributesBinding
 import im.vector.app.features.analytics.plan.Composer
+import io.element.android.appconfig.VoiceMessageConfig
 import io.element.android.features.messages.api.MessageComposerContext
 import io.element.android.features.messages.api.leveragers.FailedVoiceMessage
 import io.element.android.features.messages.api.timeline.voicemessages.composer.VoiceMessageComposerEvent
@@ -116,6 +117,11 @@ class DefaultVoiceMessageComposerPresenter(
             player.setMedia(recording.file.path)
         }
 
+        LaunchedEffect(status.failure) {
+            // Leveragers: the composer tells it, no need for an alert once the room is left.
+            if (status.failure != null) voiceMessage.onFailureReported()
+        }
+
         LaunchedEffect(permissionState.permissionGranted) {
             if (permissionState.permissionGranted) {
                 val event = pendingEvent
@@ -143,6 +149,8 @@ class DefaultVoiceMessageComposerPresenter(
 
         fun handleVoiceMessageRecorderEvent(event: VoiceMessageRecorderEvent) {
             pendingEvent = null
+            // Leveragers: what is being sent can't change any more.
+            if (voiceMessage.status.value.isSending) return
             when (event) {
                 VoiceMessageRecorderEvent.Start -> {
                     Timber.v("Voice message record button pressed")
@@ -179,11 +187,8 @@ class DefaultVoiceMessageComposerPresenter(
         }
 
         fun sendVoiceMessage(inReplyToEventId: EventId?) {
-            val finishedState = recorderState as? VoiceRecorderState.Finished
-            if (finishedState == null) {
-                val exception = VoiceMessageException.FileException("No file to send")
-                analyticsService.trackError(exception)
-                Timber.e(exception)
+            if (voiceRecorder.state.value is VoiceRecorderState.Idle) {
+                trackMissingRecording()
                 return
             }
             if (!voiceMessage.startSending()) {
@@ -192,10 +197,16 @@ class DefaultVoiceMessageComposerPresenter(
             player.pause()
             analyticsService.captureComposerEvent()
             sessionCoroutineScope.launch {
+                // Leveragers: a voice message can be sent without pausing it first.
+                if (voiceRecorder.state.value is VoiceRecorderState.Recording) {
+                    finishRecording().join()
+                }
+                val recording = voiceRecorder.state.value as? VoiceRecorderState.Finished
+                    ?: return@launch trackMissingRecording()
                 val result = sendMessage(
-                    file = finishedState.file,
-                    mimeType = finishedState.mimeType,
-                    waveform = finishedState.waveform,
+                    file = recording.file,
+                    mimeType = recording.mimeType,
+                    waveform = recording.waveform,
                     inReplyToEventId = inReplyToEventId,
                 )
                 // Signing out is not a failure to tell the user about.
@@ -224,7 +235,8 @@ class DefaultVoiceMessageComposerPresenter(
                         sendVoiceMessage(inReplyToEventId)
                     }
                 }
-                VoiceMessageComposerEvent.DeleteVoiceMessage -> if (!status.isSending) {
+                VoiceMessageComposerEvent.DeleteVoiceMessage -> if (!voiceMessage.status.value.isSending) {
+                    voiceMessage.onDeleted()
                     player.pause()
                     localCoroutineScope.deleteRecording()
                 }
@@ -235,9 +247,6 @@ class DefaultVoiceMessageComposerPresenter(
                     permissionState.eventSink(PermissionsEvent.OpenSystemSettingAndCloseDialog)
                 }
                 is VoiceMessageComposerEvent.LifecycleEvent -> handleLifecycleEvent(event.event)
-                VoiceMessageComposerEvent.DismissSendFailureDialog -> {
-                    voiceMessage.onFailureReported()
-                }
             }
         }
 
@@ -253,13 +262,13 @@ class DefaultVoiceMessageComposerPresenter(
                 is VoiceRecorderState.Finished ->
                     previewState(
                         playerState = playerState,
-                        recorderState = recorderState,
-                        isSending = status.isSending
+                        recorderState = state,
+                        isSending = status.isSending,
+                        hasFailed = status.hasFailed,
                     )
                 VoiceRecorderState.Idle -> VoiceMessageState.Idle
             },
             showPermissionRationaleDialog = permissionState.showDialog,
-            showSendFailureDialog = status.failure != null,
             keepScreenOn = keepScreenOn,
             eventSink = ::handleEvent,
         )
@@ -268,18 +277,20 @@ class DefaultVoiceMessageComposerPresenter(
     @Composable
     private fun previewState(
         playerState: VoiceMessageComposerPlayer.State,
-        recorderState: VoiceRecorderState,
+        recorderState: VoiceRecorderState.Finished,
         isSending: Boolean,
+        hasFailed: Boolean,
     ): VoiceMessageState {
         val showCursor by remember(playerState.isStopped, isSending) { derivedStateOf { !playerState.isStopped && !isSending } }
         val playerTime by remember(playerState, recorderState) { derivedStateOf { displayTime(playerState, recorderState) } }
         val waveform by remember(recorderState) { derivedStateOf { recorderState.finishedWaveform() } }
 
-        val recorderDuration = (recorderState as VoiceRecorderState.Finished).duration
-        val duration = playerState.durationMs?.milliseconds ?: recorderDuration
+        val duration = playerState.durationMs?.milliseconds ?: recorderState.duration
 
         return VoiceMessageState.Preview(
             isSending = isSending,
+            hasFailed = hasFailed,
+            canResume = !isSending && !hasFailed && recorderState.duration < VoiceMessageConfig.maxVoiceMessageDuration,
             isPlaying = playerState.isPlaying,
             showCursor = showCursor,
             playbackProgress = playerState.progress,
@@ -295,7 +306,7 @@ class DefaultVoiceMessageComposerPresenter(
         try {
             audioFocus.requestAudioFocus(AudioFocusRequester.RecordVoiceMessage) {
                 // something else grabbed focus (phone call, etc) - finish gracefully
-                // so the user keeps their partial recording
+                // so the user keeps their partial recording, and can resume it
                 sessionCoroutineScope.finishRecording()
             }
             voiceRecorder.startRecord()
@@ -341,6 +352,12 @@ class DefaultVoiceMessageComposerPresenter(
         voiceRecorder.deleteRecording()
 
         return result
+    }
+
+    private fun trackMissingRecording() {
+        val exception = VoiceMessageException.FileException("No file to send")
+        analyticsService.trackError(exception)
+        Timber.e(exception)
     }
 
     private fun AnalyticsService.captureComposerEvent() =

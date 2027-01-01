@@ -26,7 +26,11 @@ class FakeFileSystem {
         val content = files[file]
             ?: error("File ${file.path} does not exist")
 
-        files[file] = content + buffer.sliceArray(0 until readSize).contentToString()
+        files[file] = content + buffer.take(readSize).toString()
+    }
+
+    fun joinFiles(parts: List<File>, output: File) {
+        files[output] = parts.joinToString(separator = "") { files.getValue(it) }
     }
 
     fun deleteFile(file: File) {

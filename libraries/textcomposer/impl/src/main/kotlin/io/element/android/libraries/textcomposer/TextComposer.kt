@@ -286,42 +286,22 @@ fun TextComposer(
                             )
                         }
                     )
-                    is VoiceMessageState.Recording -> EndButtonParams(
-                        endButtonContentDescriptionResId = CommonStrings.a11y_voice_message_stop_recording,
+                    // Leveragers: a voice message can be sent without pausing it first.
+                    is VoiceMessageState.Recording,
+                    is VoiceMessageState.Preview -> EndButtonParams(
+                        endButtonContentDescriptionResId = CommonStrings.action_send_voice_message,
                         endButtonClick = {
-                            performHapticFeedback()
-                            onVoiceRecorderEvent.invoke(VoiceMessageRecorderEvent.Stop)
+                            if (!voiceMessageState.isSending()) {
+                                onSendVoiceMessage()
+                            }
                         },
                         endButtonContent = @Composable {
-                            VoiceMessageRecorderButtonIcon(
-                                isRecording = true,
+                            SendButtonIcon(
+                                canSendMessage = !voiceMessageState.isSending(),
+                                isEditing = false,
                             )
-                        }
+                        },
                     )
-                    is VoiceMessageState.Preview -> if (voiceMessageState.isSending) {
-                        EndButtonParams(
-                            endButtonContentDescriptionResId = CommonStrings.common_sending,
-                            endButtonClick = {},
-                            endButtonContent = @Composable {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(24.dp),
-                                )
-                            }
-                        )
-                    } else {
-                        EndButtonParams(
-                            endButtonContentDescriptionResId = CommonStrings.action_send_voice_message,
-                            endButtonClick = {
-                                onSendVoiceMessage()
-                            },
-                            endButtonContent = @Composable {
-                                SendButtonIcon(
-                                    canSendMessage = true,
-                                    isEditing = composerMode.isEditing,
-                                )
-                            },
-                        )
-                    }
                 }
             else -> EndButtonParams(
                 endButtonContentDescriptionResId = CommonStrings.action_send_message,
@@ -384,6 +364,7 @@ fun TextComposer(
                     playbackProgress = voiceMessageState.playbackProgress,
                     time = voiceMessageState.time,
                     duration = voiceMessageState.duration,
+                    hasFailed = voiceMessageState.hasFailed,
                     onPlayClick = onPlayVoiceMessageClick,
                     onPauseClick = onPauseVoiceMessageClick,
                     onSeek = onSeekVoiceMessage,
@@ -488,11 +469,15 @@ private fun StandardLayout(
     val isFloating = LeveragersConfig.HAS_FLOATING_COMPOSER
     val buttonSize = if (isFloating) FLOATING_COMPOSER_BUTTON_SIZE else 48.dp
     val buttonVerticalPadding = if (isFloating) 2.dp else 5.dp
-    // Leveragers: the voice message button stays next to the send button, except while editing: recording drops the edit.
-    val showsVoiceMessageButton = isFloating &&
-        canSendTextMessage &&
-        voiceMessageState is VoiceMessageState.Idle &&
-        (composerMode is MessageComposerMode.Normal || composerMode is MessageComposerMode.Reply)
+    val showsVoiceMessageButton = when (voiceMessageState) {
+        // Leveragers: the voice message button stays next to the send button, except while editing: recording drops the edit.
+        VoiceMessageState.Idle -> isFloating &&
+            canSendTextMessage &&
+            (composerMode is MessageComposerMode.Normal || composerMode is MessageComposerMode.Reply)
+        is VoiceMessageState.Recording -> true
+        is VoiceMessageState.Preview -> voiceMessageState.canResume
+    }
+    val doubleTapGuard = rememberDoubleTapGuard(voiceMessageState.endButtonKey())
     val textPlacement = when {
         !isFloating || voiceMessageState !is VoiceMessageState.Idle || composerMode is MessageComposerMode.Attachment -> TextPlacement.BetweenButtons
         composerMode is MessageComposerMode.Special -> TextPlacement.AboveButtons
@@ -542,7 +527,7 @@ private fun StandardLayout(
                         modifier = Modifier
                             .padding(top = buttonVerticalPadding, bottom = buttonVerticalPadding, start = 3.dp, end = endPadding)
                             .size(buttonSize),
-                        onClick = {
+                        onClick = doubleTapGuard.guard {
                             if (voiceMessageState is VoiceMessageState.Idle) {
                                 onAddAttachment()
                             } else {
@@ -569,8 +554,16 @@ private fun StandardLayout(
                             )
                         } else {
                             when (voiceMessageState) {
-                                is VoiceMessageState.Preview ->
-                                    VoiceMessageDeleteButtonIcon(enabled = !voiceMessageState.isSending)
+                                is VoiceMessageState.Preview -> if (voiceMessageState.isSending) {
+                                    val sending = stringResource(CommonStrings.common_sending)
+                                    CircularProgressIndicator(
+                                        modifier = Modifier
+                                            .size(24.dp)
+                                            .semantics { contentDescription = sending },
+                                    )
+                                } else {
+                                    VoiceMessageDeleteButtonIcon(enabled = true)
+                                }
                                 is VoiceMessageState.Recording ->
                                     VoiceMessageDeleteButtonIcon(enabled = true)
                             }
@@ -608,7 +601,13 @@ private fun StandardLayout(
             }
             if (showsVoiceMessageButton) {
                 val hapticFeedback = LocalHapticFeedback.current
-                val voiceButtonContentDescription = stringResource(CommonStrings.a11y_voice_message_record)
+                val isRecording = voiceMessageState is VoiceMessageState.Recording
+                val isPaused = voiceMessageState is VoiceMessageState.Preview
+                val voiceButtonContentDescription = when {
+                    isRecording -> stringResource(R.string.voice_message_pause)
+                    isPaused -> stringResource(R.string.voice_message_resume)
+                    else -> stringResource(CommonStrings.a11y_voice_message_record)
+                }
                 IconButton(
                     modifier = Modifier
                         .padding(vertical = buttonVerticalPadding)
@@ -617,12 +616,12 @@ private fun StandardLayout(
                             contentDescription = voiceButtonContentDescription
                             onClick(null, null)
                         },
-                    onClick = {
+                    onClick = doubleTapGuard.guard {
                         hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onVoiceRecorderEvent(VoiceMessageRecorderEvent.Start)
+                        onVoiceRecorderEvent(if (isRecording) VoiceMessageRecorderEvent.Stop else VoiceMessageRecorderEvent.Start)
                     },
                 ) {
-                    VoiceMessageRecorderButtonIcon(isRecording = false)
+                    VoiceMessageRecorderButtonIcon(isRecording = isRecording, isPaused = isPaused)
                 }
             }
             // To avoid loosing keyboard focus, the IconButton has to be defined here and has to be always enabled.
@@ -635,7 +634,7 @@ private fun StandardLayout(
                         contentDescription = endButtonContentDescription
                         onClick(null, null)
                     },
-                onClick = endButtonParams.endButtonClick,
+                onClick = doubleTapGuard.guard(endButtonParams.endButtonClick),
                 content = endButtonParams.endButtonContent,
             )
         }
@@ -816,6 +815,8 @@ private fun AddEmojiButton(onClick: () -> Unit) {
 // Leveragers: the floating composer capsule.
 private val FLOATING_COMPOSER_BUTTON_SIZE = 40.dp
 private val FLOATING_COMPOSER_CORNER_RADIUS = 24.dp
+
+private fun VoiceMessageState.isSending() = this is VoiceMessageState.Preview && isSending
 
 private fun VoiceMessageState.endButtonKey() = when (this) {
     is VoiceMessageState.Idle -> "Idle"
@@ -1060,6 +1061,8 @@ internal fun TextComposerVoicePreview() = ElementPreview {
             ),
             VoiceMessageState.Preview(
                 isSending = false,
+                hasFailed = false,
+                canResume = true,
                 isPlaying = false,
                 showCursor = false,
                 waveform = WaveFormSamples.realisticWaveForm,
@@ -1069,6 +1072,8 @@ internal fun TextComposerVoicePreview() = ElementPreview {
             ),
             VoiceMessageState.Preview(
                 isSending = false,
+                hasFailed = false,
+                canResume = true,
                 isPlaying = true,
                 showCursor = true,
                 waveform = WaveFormSamples.realisticWaveForm,
@@ -1078,6 +1083,19 @@ internal fun TextComposerVoicePreview() = ElementPreview {
             ),
             VoiceMessageState.Preview(
                 isSending = true,
+                hasFailed = false,
+                canResume = false,
+                isPlaying = false,
+                showCursor = false,
+                waveform = WaveFormSamples.realisticWaveForm,
+                time = 61.seconds,
+                duration = 61.seconds,
+                playbackProgress = 0.0f,
+            ),
+            VoiceMessageState.Preview(
+                isSending = false,
+                hasFailed = true,
+                canResume = false,
                 isPlaying = false,
                 showCursor = false,
                 waveform = WaveFormSamples.realisticWaveForm,
@@ -1106,6 +1124,8 @@ internal fun TextComposerVoiceNotEncryptedPreview() = ElementPreview {
             ),
             VoiceMessageState.Preview(
                 isSending = false,
+                hasFailed = false,
+                canResume = true,
                 isPlaying = false,
                 showCursor = false,
                 waveform = WaveFormSamples.realisticWaveForm,
@@ -1115,6 +1135,8 @@ internal fun TextComposerVoiceNotEncryptedPreview() = ElementPreview {
             ),
             VoiceMessageState.Preview(
                 isSending = false,
+                hasFailed = false,
+                canResume = true,
                 isPlaying = true,
                 showCursor = true,
                 waveform = WaveFormSamples.realisticWaveForm,
@@ -1124,6 +1146,8 @@ internal fun TextComposerVoiceNotEncryptedPreview() = ElementPreview {
             ),
             VoiceMessageState.Preview(
                 isSending = true,
+                hasFailed = false,
+                canResume = false,
                 isPlaying = false,
                 showCursor = false,
                 waveform = WaveFormSamples.realisticWaveForm,

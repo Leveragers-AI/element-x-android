@@ -114,7 +114,7 @@ class VoiceMessageComposerPlayer(
     }
 
     /**
-     * Seek to a given position in the current media.
+     * Seek to a given position in the current media, and play from there.
      *
      * Call [setMedia] before calling this method.
      *
@@ -134,6 +134,8 @@ class VoiceMessageComposerPlayer(
             val duration = mediaState.duration ?: return@launch
             val positionMs = (duration * position).toLong()
             mediaPlayer.seekTo(positionMs)
+            // Leveragers: touching the waveform is enough to listen.
+            mediaPlayer.play()
         }.apply {
             invokeOnCompletion {
                 seekingTo.value = null

@@ -11,7 +11,7 @@ package io.element.android.libraries.voicerecorder.impl.audio
 import io.element.android.libraries.core.coroutine.CoroutineDispatchers
 
 class FakeAudioReaderFactory(
-    private val audio: List<Audio>
+    var audio: List<Audio>
 ) : AudioReader.Factory {
     var createdCount: Int = 0
         private set

@@ -23,9 +23,18 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.element.android.compound.theme.ElementTheme
@@ -37,7 +46,7 @@ import io.element.android.libraries.designsystem.preview.PreviewsDayNight
 import io.element.android.libraries.designsystem.theme.components.Icon
 import io.element.android.libraries.designsystem.theme.components.IconButton
 import io.element.android.libraries.designsystem.theme.components.Text
-import io.element.android.libraries.ui.strings.CommonStrings
+import io.element.android.libraries.textcomposer.R
 import io.element.android.libraries.ui.utils.time.formatShort
 import kotlinx.collections.immutable.ImmutableList
 import kotlin.time.Duration
@@ -56,6 +65,7 @@ internal fun VoiceMessagePreview(
     onSeek: (Float) -> Unit,
     modifier: Modifier = Modifier,
     playbackProgress: Float = 0f,
+    hasFailed: Boolean = false,
 ) {
     Row(
         modifier = modifier
@@ -82,18 +92,36 @@ internal fun VoiceMessagePreview(
             overflow = TextOverflow.Ellipsis,
         )
         Spacer(modifier = Modifier.width(12.dp))
-        WaveformPlaybackView(
-            modifier = Modifier
-                .weight(1f)
-                .height(26.dp),
-            playbackProgress = playbackProgress,
-            showCursor = showCursor,
-            waveform = waveform,
-            isPlaying = isPlaying,
-            durationMs = duration.inWholeMilliseconds,
-            seekEnabled = true,
-            onSeek = onSeek,
-        )
+        if (hasFailed && !isPlaying) {
+            Text(
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics { liveRegion = LiveRegionMode.Polite },
+                text = stringResource(R.string.voice_message_not_sent),
+                color = ElementTheme.colors.textCriticalPrimary,
+                style = ElementTheme.typography.fontBodySmMedium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        } else {
+            var width by remember { mutableStateOf(0.dp) }
+            val density = LocalDensity.current
+            WaveformPlaybackView(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(26.dp)
+                    .onSizeChanged { width = with(density) { it.width.toDp() } },
+                playbackProgress = playbackProgress,
+                showCursor = showCursor,
+                waveform = waveform,
+                isPlaying = isPlaying,
+                durationMs = duration.inWholeMilliseconds,
+                seekEnabled = isInteractive,
+                onSeek = onSeek,
+                // Leveragers: over the whole width, even on a wide screen.
+                linePadding = if (waveform.isEmpty()) 2.dp else (width / waveform.size - 2.dp).coerceAtLeast(2.dp),
+            )
+        }
     }
 }
 
@@ -129,7 +157,7 @@ private fun PlayerButton(
 @Composable
 private fun PauseIcon() = Icon(
     imageVector = CompoundIcons.PauseSolid(),
-    contentDescription = stringResource(id = CommonStrings.a11y_pause),
+    contentDescription = stringResource(id = R.string.voice_message_stop_listening),
     modifier = Modifier
         .size(20.dp)
         .padding(2.dp),
@@ -138,7 +166,7 @@ private fun PauseIcon() = Icon(
 @Composable
 private fun PlayIcon() = Icon(
     imageVector = CompoundIcons.PlaySolid(),
-    contentDescription = stringResource(id = CommonStrings.a11y_play),
+    contentDescription = stringResource(id = R.string.voice_message_listen),
     modifier = Modifier
         .size(20.dp)
         .padding(2.dp),
@@ -178,6 +206,16 @@ internal fun VoiceMessagePreviewPreview() = ElementPreview {
             showCursor = false,
             waveform = WaveFormSamples.longRealisticWaveForm,
         )
+        AVoiceMessagePreview(
+            isInteractive = true,
+            isPlaying = false,
+            time = 10.seconds,
+            duration = 10.seconds,
+            playbackProgress = 0.0f,
+            showCursor = false,
+            waveform = WaveFormSamples.longRealisticWaveForm,
+            hasFailed = true,
+        )
     }
 }
 
@@ -190,6 +228,7 @@ private fun AVoiceMessagePreview(
     playbackProgress: Float,
     showCursor: Boolean,
     waveform: ImmutableList<Float>,
+    hasFailed: Boolean = false,
 ) {
     VoiceMessagePreview(
         isInteractive = isInteractive,
@@ -199,6 +238,7 @@ private fun AVoiceMessagePreview(
         playbackProgress = playbackProgress,
         showCursor = showCursor,
         waveform = waveform,
+        hasFailed = hasFailed,
         onPlayClick = {},
         onPauseClick = {},
         onSeek = {},

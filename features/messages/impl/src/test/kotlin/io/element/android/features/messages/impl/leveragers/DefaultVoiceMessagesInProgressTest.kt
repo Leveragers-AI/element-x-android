@@ -80,7 +80,10 @@ class DefaultVoiceMessagesInProgressTest {
             leaveRoom()
         }
         createVoiceMessageComposerPresenter().visit {
-            assertThat(lastState().preview().isSending).isFalse()
+            val state = lastState()
+            assertThat(state.preview().isSending).isFalse()
+            // Paused, hence it can go on
+            assertThat(state.preview().canResume).isTrue()
         }
     }
 
@@ -172,7 +175,7 @@ class DefaultVoiceMessagesInProgressTest {
         createVoiceMessageComposerPresenter().visit {
             val state = lastState()
             assertThat(state.preview().isSending).isFalse()
-            assertThat(state.showSendFailureDialog).isFalse()
+            assertThat(state.preview().hasFailed).isTrue()
             state.eventSink(VoiceMessageComposerEvent.SendVoiceMessage)
             assertThat(lastState().voiceMessageState).isEqualTo(VoiceMessageState.Idle)
             assertThat(mediaSender.sendCount).isEqualTo(2)
@@ -186,11 +189,9 @@ class DefaultVoiceMessagesInProgressTest {
             presenter.visit {
                 recordAndSend()
                 mediaSender.result.complete(Result.failure(Exception()))
-                val state = lastState()
-                assertThat(state.showSendFailureDialog).isTrue()
-                state.eventSink(VoiceMessageComposerEvent.DismissSendFailureDialog)
-                assertThat(lastState().showSendFailureDialog).isFalse()
+                assertThat(lastState().preview().hasFailed).isTrue()
             }
+            // Not once it's left either
             assertThat(awaitItem()).isNull()
             expectNoEvents()
         }

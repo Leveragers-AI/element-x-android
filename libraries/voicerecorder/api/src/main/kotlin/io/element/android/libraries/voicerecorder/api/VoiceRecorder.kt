@@ -17,7 +17,7 @@ import kotlinx.coroutines.flow.StateFlow
  */
 interface VoiceRecorder {
     /**
-     * Start a recording.
+     * Start a recording, or resume the one which was stopped: it goes on after what is already recorded.
      *
      * Call [stopRecord] to stop the recording and release resources.
      */

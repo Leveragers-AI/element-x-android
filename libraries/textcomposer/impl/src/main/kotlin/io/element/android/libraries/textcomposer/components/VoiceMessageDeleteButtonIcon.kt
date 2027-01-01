@@ -32,7 +32,8 @@ fun VoiceMessageDeleteButtonIcon(
         imageVector = CompoundIcons.Delete(),
         contentDescription = stringResource(CommonStrings.a11y_delete),
         tint = if (enabled) {
-            ElementTheme.colors.iconCriticalPrimary
+            // Leveragers: the red is for what is being recorded, and for failures.
+            ElementTheme.colors.iconSecondary
         } else {
             ElementTheme.colors.iconDisabled
         },
