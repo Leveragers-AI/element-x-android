@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,10 +59,6 @@ internal fun VoiceMessagePreview(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(
-                color = ElementTheme.colors.bgSubtleSecondary,
-                shape = MaterialTheme.shapes.medium,
-            )
             .padding(start = 8.dp, end = 20.dp, top = 6.dp, bottom = 6.dp)
             .heightIn(26.dp),
         verticalAlignment = Alignment.CenterVertically,

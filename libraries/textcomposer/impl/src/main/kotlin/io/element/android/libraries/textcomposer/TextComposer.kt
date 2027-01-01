@@ -508,8 +508,7 @@ private fun StandardLayout(
             modifier = if (isFloating) {
                 Modifier
                     .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp)
-                    .clip(RoundedCornerShape(FLOATING_COMPOSER_CORNER_RADIUS))
-                    .background(ElementTheme.colors.bgSubtleSecondary)
+                    .floatingCapsule()
             } else {
                 Modifier
             },
@@ -810,6 +809,19 @@ private fun AddEmojiButton(onClick: () -> Unit) {
                 tint = ElementTheme.colors.iconSecondary,
             )
         }
+    }
+}
+
+/** Leveragers: the floating capsule, white with a thin outline as on the iPhone and on the web. The dark theme keeps its grey. */
+@Composable
+private fun Modifier.floatingCapsule(): Modifier {
+    val shape = RoundedCornerShape(FLOATING_COMPOSER_CORNER_RADIUS)
+    return if (ElementTheme.isLightTheme) {
+        clip(shape)
+            .background(Color.White)
+            .border(width = 1.dp, color = ElementTheme.colors.borderInteractiveSecondary, shape = shape)
+    } else {
+        clip(shape).background(ElementTheme.colors.bgSubtleSecondary)
     }
 }
 

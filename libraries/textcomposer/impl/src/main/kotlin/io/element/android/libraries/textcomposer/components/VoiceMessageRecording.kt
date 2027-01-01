@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -49,10 +48,6 @@ internal fun VoiceMessageRecording(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(
-                color = ElementTheme.colors.bgSubtleSecondary,
-                shape = MaterialTheme.shapes.medium,
-            )
             .padding(start = 12.dp, end = 20.dp, top = 8.dp, bottom = 8.dp)
             .heightIn(26.dp),
         verticalAlignment = Alignment.CenterVertically,
