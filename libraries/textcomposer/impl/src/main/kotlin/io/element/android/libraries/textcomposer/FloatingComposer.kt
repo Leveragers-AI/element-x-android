@@ -7,7 +7,6 @@
 
 package io.element.android.libraries.textcomposer
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -19,15 +18,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -56,23 +52,8 @@ private const val SURELY_SEVERAL_LINES = 200
 /** Wide enough for a shorter text to be on one line. */
 private const val ONE_LINE_WIDTH = 32_000
 
-private val FLOATING_COMPOSER_CORNER_RADIUS = 24.dp
-
 /** Between the text above the buttons and the edges of the capsule. */
 private val aboveButtonsMargin = 8.dp
-
-/** Leveragers: the capsule of the floating composer, white with a thin outline as on the iPhone and on the web. The dark theme keeps its grey. */
-@Composable
-internal fun Modifier.floatingCapsule(): Modifier {
-    val shape = RoundedCornerShape(FLOATING_COMPOSER_CORNER_RADIUS)
-    return if (ElementTheme.isLightTheme) {
-        clip(shape)
-            .background(Color.White)
-            .border(width = 1.dp, color = ElementTheme.colors.borderInteractiveSecondary, shape = shape)
-    } else {
-        clip(shape).background(ElementTheme.colors.bgSubtleSecondary)
-    }
-}
 
 /**
  * Leveragers: places the text field of the floating composer above the buttons that surround it, over the whole width, or leaves it

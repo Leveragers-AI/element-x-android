@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -811,8 +812,22 @@ private fun AddEmojiButton(onClick: () -> Unit) {
     }
 }
 
+/** Leveragers: the floating capsule, white with a thin outline as on the iPhone and on the web. The dark theme keeps its grey. */
+@Composable
+private fun Modifier.floatingCapsule(): Modifier {
+    val shape = RoundedCornerShape(FLOATING_COMPOSER_CORNER_RADIUS)
+    return if (ElementTheme.isLightTheme) {
+        clip(shape)
+            .background(Color.White)
+            .border(width = 1.dp, color = ElementTheme.colors.borderInteractiveSecondary, shape = shape)
+    } else {
+        clip(shape).background(ElementTheme.colors.bgSubtleSecondary)
+    }
+}
+
 // Leveragers: the floating composer capsule.
 private val FLOATING_COMPOSER_BUTTON_SIZE = 40.dp
+private val FLOATING_COMPOSER_CORNER_RADIUS = 24.dp
 
 private fun VoiceMessageState.endButtonKey() = when (this) {
     is VoiceMessageState.Idle -> "Idle"
