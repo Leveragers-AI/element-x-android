@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -508,8 +507,7 @@ private fun StandardLayout(
             modifier = if (isFloating) {
                 Modifier
                     .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp)
-                    .clip(RoundedCornerShape(FLOATING_COMPOSER_CORNER_RADIUS))
-                    .background(ElementTheme.colors.bgSubtleSecondary)
+                    .floatingCapsule()
             } else {
                 Modifier
             },
@@ -815,7 +813,6 @@ private fun AddEmojiButton(onClick: () -> Unit) {
 
 // Leveragers: the floating composer capsule.
 private val FLOATING_COMPOSER_BUTTON_SIZE = 40.dp
-private val FLOATING_COMPOSER_CORNER_RADIUS = 24.dp
 
 private fun VoiceMessageState.endButtonKey() = when (this) {
     is VoiceMessageState.Idle -> "Idle"
