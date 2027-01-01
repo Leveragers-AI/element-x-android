@@ -13,7 +13,9 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.core.content.FileProvider
 import dev.zacsweers.metro.AppScope
@@ -25,6 +27,9 @@ import io.element.android.libraries.mediapickers.api.PickerLauncher
 import io.element.android.libraries.mediapickers.api.PickerProvider
 import io.element.android.libraries.mediapickers.api.PickerType
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @ContributesBinding(AppScope::class)
 class DefaultPickerProvider(
@@ -145,11 +150,11 @@ class DefaultPickerProvider(
         return if (LocalInspectionMode.current) {
             NoOpPickerLauncher { onResult(null) }
         } else {
-            val tmpFile = remember { getTemporaryFile("photo.jpg") }
-            val tmpFileUri = remember(tmpFile) { getTemporaryUri(tmpFile) }
-            rememberPickerLauncher(type = PickerType.Camera.Photo(tmpFileUri)) { success ->
-                onResult(if (success) tmpFileUri else null)
-            }
+            rememberCameraLauncher(
+                type = PickerType.Camera.Photo(Uri.EMPTY),
+                newDestination = { getTemporaryUri(getTemporaryFile("photo-${captureTime()}.jpg")) },
+                onResult = onResult,
+            )
         }
     }
 
@@ -162,14 +167,49 @@ class DefaultPickerProvider(
         return if (LocalInspectionMode.current) {
             NoOpPickerLauncher { onResult(null) }
         } else {
-            val tmpFile = remember { getTemporaryFile("video.mp4") }
-            val tmpFileUri = remember(tmpFile) { getTemporaryUri(tmpFile) }
-            rememberPickerLauncher(type = PickerType.Camera.Video(tmpFileUri)) { success ->
-                // Execute callback
-                onResult(if (success) tmpFileUri else null)
+            rememberCameraLauncher(
+                type = PickerType.Camera.Video(Uri.EMPTY),
+                newDestination = { getTemporaryUri(getTemporaryFile("video-${captureTime()}.mp4")) },
+                onResult = onResult,
+            )
+        }
+    }
+
+    /**
+     * Leveragers: each capture goes to a file of its own. With a single file, a second photo would replace the first one,
+     * which is still waiting to be sent. The destination survives the app being killed while the camera is open.
+     */
+    @Composable
+    private fun rememberCameraLauncher(
+        type: PickerType<Uri, Boolean>,
+        newDestination: () -> Uri,
+        onResult: (Uri?) -> Unit,
+    ): PickerLauncher<Uri, Boolean> {
+        val destination = rememberSaveable { mutableStateOf<Uri?>(null) }
+        val launcher = rememberPickerLauncher(type = type) { success ->
+            val uri = destination.value
+            if (success) {
+                onResult(uri)
+            } else {
+                // Some camera apps create the file before the photo is taken.
+                uri?.let { context.contentResolver.delete(it, null, null) }
+                onResult(null)
+            }
+        }
+        return remember(launcher) {
+            object : PickerLauncher<Uri, Boolean> {
+                override fun launch() = launch(newDestination())
+
+                override fun launch(customInput: Uri) {
+                    destination.value = customInput
+                    launcher.launch(customInput)
+                }
             }
         }
     }
+
+    /** Names the captures, to the millisecond. */
+    private fun captureTime(): String = SimpleDateFormat("yyyyMMdd-HHmmss-SSS", Locale.US).format(Date())
 
     private fun getTemporaryFile(
         filename: String,

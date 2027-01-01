@@ -332,4 +332,11 @@ object LeveragersConfig {
      * composer stays closed until the agent is in the room. Without that list, room creation is unchanged.
      */
     const val OFFERS_AGENT_CHOICE = true
+
+    /**
+     * How many photos can be taken one after the other, then sent together, from the screen shown before sending a photo
+     * taken in a conversation, as in the iOS app. Each one is a message of its own: the gallery of Element
+     * (`FeatureFlags.SendGalleryMessages`) must stay off, our server does not read it. 1: Element's screen, a single photo.
+     */
+    const val MAX_PHOTOS_IN_A_ROW = 10
 }

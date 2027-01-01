@@ -1041,7 +1041,10 @@ class MessageComposerPresenterTest : RobolectricTest() {
             typingNoticeResult = { Result.success(Unit) }
         )
         val permissionPresenter = FakePermissionsPresenter().apply { setPermissionGranted() }
-        val onPreviewAttachmentLambda = lambdaRecorder { _: ImmutableList<Attachment>, _: EventId? -> }
+        val onPreviewAttachmentLambda = lambdaRecorder { attachments: ImmutableList<Attachment>, _: EventId? ->
+            // Other photos can be added to this one from the preview
+            assertThat((attachments.single() as Attachment.Media).isFromCamera).isTrue()
+        }
         val navigator = FakeMessagesNavigator(
             onPreviewAttachmentLambda = onPreviewAttachmentLambda
         )

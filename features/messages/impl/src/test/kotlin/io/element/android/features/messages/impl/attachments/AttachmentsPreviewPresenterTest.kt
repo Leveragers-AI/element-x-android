@@ -12,9 +12,11 @@ package io.element.android.features.messages.impl.attachments
 
 import android.net.Uri
 import androidx.core.net.toUri
+import app.cash.turbine.TurbineTestContext
 import com.google.common.truth.Truth.assertThat
 import io.element.android.features.messages.impl.attachments.preview.AttachmentsPreviewEvent
 import io.element.android.features.messages.impl.attachments.preview.AttachmentsPreviewPresenter
+import io.element.android.features.messages.impl.attachments.preview.AttachmentsPreviewState
 import io.element.android.features.messages.impl.attachments.preview.OnDoneListener
 import io.element.android.features.messages.impl.attachments.preview.SendActionState
 import io.element.android.features.messages.impl.attachments.preview.imageeditor.AttachmentImageEditor
@@ -49,6 +51,7 @@ import io.element.android.libraries.matrix.api.room.JoinedRoom
 import io.element.android.libraries.matrix.api.room.draft.ComposerDraft
 import io.element.android.libraries.matrix.api.room.draft.ComposerDraftType
 import io.element.android.libraries.matrix.api.timeline.Timeline
+import io.element.android.libraries.matrix.test.AN_EVENT_ID
 import io.element.android.libraries.matrix.test.AN_EXCEPTION
 import io.element.android.libraries.matrix.test.A_CAPTION
 import io.element.android.libraries.matrix.test.A_THREAD_ID
@@ -56,6 +59,8 @@ import io.element.android.libraries.matrix.test.media.FakeMediaUploadHandler
 import io.element.android.libraries.matrix.test.permalink.FakeMentionLinkBuilder
 import io.element.android.libraries.matrix.test.room.FakeJoinedRoom
 import io.element.android.libraries.matrix.test.timeline.FakeTimeline
+import io.element.android.libraries.mediapickers.api.PickerProvider
+import io.element.android.libraries.mediapickers.test.FakePickerProvider
 import io.element.android.libraries.mediaupload.api.MediaOptimizationConfig
 import io.element.android.libraries.mediaupload.api.MediaPreProcessor
 import io.element.android.libraries.mediaupload.api.MediaSenderFactory
@@ -67,7 +72,12 @@ import io.element.android.libraries.mediaviewer.api.aVideoMediaInfo
 import io.element.android.libraries.mediaviewer.api.anApkMediaInfo
 import io.element.android.libraries.mediaviewer.api.anImageMediaInfo
 import io.element.android.libraries.mediaviewer.api.local.LocalMedia
+import io.element.android.libraries.mediaviewer.test.FakeLocalMediaFactory
 import io.element.android.libraries.mediaviewer.test.viewer.aLocalMedia
+import io.element.android.libraries.permissions.api.PermissionsPresenter
+import io.element.android.libraries.permissions.api.aPermissionsState
+import io.element.android.libraries.permissions.test.FakePermissionsPresenter
+import io.element.android.libraries.permissions.test.FakePermissionsPresenterFactory
 import io.element.android.libraries.preferences.api.store.VideoCompressionPreset
 import io.element.android.tests.testutils.WarmUpRule
 import io.element.android.tests.testutils.awaitLastSequentialItem
@@ -1406,6 +1416,258 @@ class AttachmentsPreviewPresenterTest : RobolectricTest() {
         }
     }
 
+    @Test
+    fun `present - photos can only be added to one taken with the camera`() = runTest {
+        createAttachmentsPreviewPresenter().test {
+            assertThat(awaitItem().cameraSession).isNull()
+            cancelAndIgnoreRemainingEvents()
+        }
+        createCameraPreviewPresenter().test {
+            val cameraSession = awaitItem().cameraSession!!
+            assertThat(cameraSession.maxPhotos).isEqualTo(10)
+            assertThat(cameraSession.canUndoRemoval).isFalse()
+            assertThat(cameraSession.displayDiscardConfirmation).isFalse()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `present - a photo taken from the screen is added and displayed`() = runTest {
+        val picker = FakePickerProvider()
+        createCameraPreviewPresenter(pickerProvider = picker).test {
+            val state = takePhotos(picker, count = 1)
+            assertThat(state.uris()).containsExactly(firstPhotoUri, aPhotoUri(1)).inOrder()
+            assertThat(state.currentIndex).isEqualTo(1)
+            // Both are ready to be sent
+            val readyState = consumeItemsUntilPredicate { it.preparedCount() == 2 }.last()
+            assertThat(readyState.attachments).hasSize(2)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `present - closing the camera without a photo changes nothing`() = runTest {
+        val picker = FakePickerProvider()
+        createCameraPreviewPresenter(pickerProvider = picker).test {
+            val state = consumeItemsUntilPredicate { it.preparedCount() == 1 }.last()
+            picker.givenResult(null)
+            state.eventSink(AttachmentsPreviewEvent.AddPhoto)
+            advanceUntilIdle()
+            expectNoEvents()
+        }
+    }
+
+    @Test
+    fun `present - the camera waits for the permission`() = runTest {
+        val picker = FakePickerProvider().apply { givenResult(aPhotoUri(1)) }
+        val permissionsPresenter = FakePermissionsPresenter()
+        createCameraPreviewPresenter(pickerProvider = picker, permissionsPresenter = permissionsPresenter).test {
+            val state = consumeItemsUntilPredicate { it.preparedCount() == 1 }.last()
+            state.eventSink(AttachmentsPreviewEvent.AddPhoto)
+            advanceUntilIdle()
+            assertThat(state.attachments).hasSize(1)
+            permissionsPresenter.setPermissionGranted()
+            consumeItemsUntilPredicate { it.attachments.size == 2 }
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `present - no more than ten photos`() = runTest {
+        val picker = FakePickerProvider()
+        createCameraPreviewPresenter(pickerProvider = picker).test {
+            val state = takePhotos(picker, count = 9)
+            assertThat(state.attachments).hasSize(10)
+            picker.givenResult(aPhotoUri(10))
+            state.eventSink(AttachmentsPreviewEvent.AddPhoto)
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().attachments).hasSize(10)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `present - a removed photo can be restored at its place`() = runTest {
+        val picker = FakePickerProvider()
+        val deletedUris = mutableListOf<Uri?>()
+        createCameraPreviewPresenter(
+            pickerProvider = picker,
+            temporaryUriDeleter = FakeTemporaryUriDeleter { deletedUris += it },
+        ).test {
+            takePhotos(picker, count = 2).eventSink(AttachmentsPreviewEvent.RemoveAttachment(1))
+            val removedState = consumeItemsUntilPredicate { it.cameraSession?.canUndoRemoval == true }.last()
+            assertThat(removedState.uris()).containsExactly(firstPhotoUri, aPhotoUri(2)).inOrder()
+            assertThat(removedState.currentIndex).isEqualTo(1)
+            removedState.eventSink(AttachmentsPreviewEvent.UndoRemoval)
+            val restoredState = consumeItemsUntilPredicate { it.attachments.size == 3 && it.currentIndex == 1 }.last()
+            assertThat(restoredState.uris()).containsExactly(firstPhotoUri, aPhotoUri(1), aPhotoUri(2)).inOrder()
+            assertThat(restoredState.cameraSession?.canUndoRemoval).isFalse()
+            advanceUntilIdle()
+            assertThat(deletedUris).isEmpty()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `present - a removed photo is deleted once it can no longer be restored`() = runTest {
+        val picker = FakePickerProvider()
+        val deletedUris = mutableListOf<Uri?>()
+        createCameraPreviewPresenter(
+            pickerProvider = picker,
+            temporaryUriDeleter = FakeTemporaryUriDeleter { deletedUris += it },
+        ).test {
+            takePhotos(picker, count = 1).eventSink(AttachmentsPreviewEvent.RemoveAttachment(1))
+            val removedState = consumeItemsUntilPredicate { it.cameraSession?.canUndoRemoval == true }.last()
+            assertThat(removedState.currentIndex).isEqualTo(0)
+            assertThat(deletedUris).isEmpty()
+            advanceTimeBy(7.seconds)
+            val lastState = consumeItemsUntilPredicate { it.cameraSession?.canUndoRemoval == false }.last()
+            assertThat(deletedUris).containsExactly(aPhotoUri(1))
+            // The last one is not removed
+            lastState.eventSink(AttachmentsPreviewEvent.RemoveAttachment(0))
+            advanceUntilIdle()
+            assertThat(deletedUris).hasSize(1)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `present - leaving several photos asks for a confirmation`() = runTest {
+        val picker = FakePickerProvider()
+        val deletedUris = mutableListOf<Uri?>()
+        val onDoneListener = lambdaRecorder<Unit> { }
+        createCameraPreviewPresenter(
+            pickerProvider = picker,
+            temporaryUriDeleter = FakeTemporaryUriDeleter { deletedUris += it },
+            onDoneListener = { onDoneListener() },
+        ).test {
+            takePhotos(picker, count = 1).eventSink(AttachmentsPreviewEvent.CancelAndDismiss)
+            val askingState = consumeItemsUntilPredicate { it.cameraSession?.displayDiscardConfirmation == true }.last()
+            askingState.eventSink(AttachmentsPreviewEvent.KeepMedia)
+            val keptState = consumeItemsUntilPredicate { it.cameraSession?.displayDiscardConfirmation == false }.last()
+            assertThat(keptState.attachments).hasSize(2)
+            onDoneListener.assertions().isNeverCalled()
+            keptState.eventSink(AttachmentsPreviewEvent.CancelAndDismiss)
+            consumeItemsUntilPredicate { it.cameraSession?.displayDiscardConfirmation == true }
+            keptState.eventSink(AttachmentsPreviewEvent.ConfirmDiscard)
+            advanceUntilIdle()
+            onDoneListener.assertions().isCalledOnce()
+            assertThat(deletedUris).containsExactly(firstPhotoUri, aPhotoUri(1))
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `present - leaving a single photo does not ask for a confirmation`() = runTest {
+        val onDoneListener = lambdaRecorder<Unit> { }
+        createCameraPreviewPresenter(onDoneListener = { onDoneListener() }).test {
+            awaitItem().eventSink(AttachmentsPreviewEvent.CancelAndDismiss)
+            advanceUntilIdle()
+            onDoneListener.assertions().isCalledOnce()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `present - photos are sent one by one, the first one with the caption and the reply`() = runTest {
+        val picker = FakePickerProvider()
+        val sent = mutableListOf<Pair<String?, EventId?>>()
+        val deletedUris = mutableListOf<Uri?>()
+        val onDoneListener = lambdaRecorder<Unit> { }
+        createCameraPreviewPresenter(
+            pickerProvider = picker,
+            inReplyToEventId = AN_EVENT_ID,
+            temporaryUriDeleter = FakeTemporaryUriDeleter { deletedUris += it },
+            onDoneListener = { onDoneListener() },
+            // No gallery: its lambda is not set
+            timeline = FakeTimeline().apply {
+                sendFileLambda = { _, _, caption, _, inReplyTo ->
+                    sent += caption to inReplyTo
+                    Result.success(FakeMediaUploadHandler())
+                }
+            },
+        ).test {
+            val state = takePhotos(picker, count = 2)
+            state.textEditorState.setMarkdown(A_CAPTION)
+            state.eventSink(AttachmentsPreviewEvent.SendAttachment)
+            consumeItemsUntilPredicate { it.sendActionState == SendActionState.Done }
+            advanceUntilIdle()
+            assertThat(sent).containsExactly(A_CAPTION to AN_EVENT_ID, null to null, null to null).inOrder()
+            assertThat(deletedUris).containsExactly(firstPhotoUri, aPhotoUri(1), aPhotoUri(2))
+            onDoneListener.assertions().isCalledOnce()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `present - trying again after a failure does not send the first photos twice`() = runTest {
+        val picker = FakePickerProvider()
+        val attempts = mutableListOf<Pair<String?, EventId?>>()
+        createCameraPreviewPresenter(
+            pickerProvider = picker,
+            inReplyToEventId = AN_EVENT_ID,
+            onDoneListener = { },
+            timeline = FakeTimeline().apply {
+                sendFileLambda = { _, _, caption, _, inReplyTo ->
+                    attempts += caption to inReplyTo
+                    // The second one fails, once
+                    if (attempts.size == 2) Result.failure(AN_EXCEPTION) else Result.success(FakeMediaUploadHandler())
+                }
+            },
+        ).test {
+            val state = takePhotos(picker, count = 2)
+            state.textEditorState.setMarkdown(A_CAPTION)
+            state.eventSink(AttachmentsPreviewEvent.SendAttachment)
+            val failureState = consumeItemsUntilPredicate { it.sendActionState is SendActionState.Failure }.last()
+            assertThat(failureState.uris()).containsExactly(aPhotoUri(1), aPhotoUri(2)).inOrder()
+            assertThat(failureState.preparedCount()).isEqualTo(2)
+            failureState.eventSink(AttachmentsPreviewEvent.SendAttachment)
+            consumeItemsUntilPredicate { it.sendActionState == SendActionState.Done }
+            // Sent, failed, then the two which were left
+            assertThat(attempts).containsExactly(A_CAPTION to AN_EVENT_ID, null to null, null to null, null to null).inOrder()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    private val firstPhotoUri = "content://camera/0".toUri()
+
+    private fun aPhotoUri(index: Int) = "content://camera/$index".toUri()
+
+    private fun AttachmentsPreviewState.uris() = attachments.map { (it as Attachment.Media).localMedia.uri }
+
+    private fun AttachmentsPreviewState.preparedCount() = sendActionState.mediaUploadInfoList()?.size
+
+    /** Adds [count] photos to the first one, then waits for the screen to display the last of them. */
+    private suspend fun TurbineTestContext<AttachmentsPreviewState>.takePhotos(
+        picker: FakePickerProvider,
+        count: Int,
+    ): AttachmentsPreviewState {
+        var state = awaitItem()
+        for (index in 1..count) {
+            picker.givenResult(aPhotoUri(index))
+            state.eventSink(AttachmentsPreviewEvent.AddPhoto)
+            state = consumeItemsUntilPredicate { it.attachments.size == index + 1 && it.currentIndex == index }.last()
+        }
+        return state
+    }
+
+    private fun TestScope.createCameraPreviewPresenter(
+        pickerProvider: FakePickerProvider = FakePickerProvider(),
+        permissionsPresenter: PermissionsPresenter = FakePermissionsPresenter(aPermissionsState(showDialog = false, permissionGranted = true)),
+        temporaryUriDeleter: TemporaryUriDeleter = FakeTemporaryUriDeleter {},
+        timeline: FakeTimeline = FakeTimeline(),
+        inReplyToEventId: EventId? = null,
+        onDoneListener: OnDoneListener = OnDoneListener { lambdaError() },
+    ) = createAttachmentsPreviewPresenter(
+        attachments = listOf(aMediaAttachment(aLocalMedia(uri = firstPhotoUri), isFromCamera = true)),
+        room = FakeJoinedRoom(liveTimeline = timeline),
+        pickerProvider = pickerProvider,
+        permissionsPresenter = permissionsPresenter,
+        temporaryUriDeleter = temporaryUriDeleter,
+        inReplyToEventId = inReplyToEventId,
+        onDoneListener = onDoneListener,
+    )
+
     /** A pre-processor that writes a real file into the directory it is given. */
     private fun aFilePreProcessor(onFileCreated: (File) -> Unit) = FakeMediaPreProcessor(
         processLambda = { into ->
@@ -1471,6 +1733,9 @@ class AttachmentsPreviewPresenterTest : RobolectricTest() {
         outgoingFiles: OutgoingFiles = OutgoingFiles(temporaryFolder.root),
         temporaryUriDeleter: TemporaryUriDeleter = FakeTemporaryUriDeleter {},
         draftService: ComposerDraftService = FakeComposerDraftService(),
+        inReplyToEventId: EventId? = null,
+        pickerProvider: PickerProvider = FakePickerProvider(),
+        permissionsPresenter: PermissionsPresenter = FakePermissionsPresenter(),
     ): AttachmentsPreviewPresenter {
         return AttachmentsPreviewPresenter(
             attachments = attachments.toImmutableList(),
@@ -1495,13 +1760,16 @@ class AttachmentsPreviewPresenterTest : RobolectricTest() {
             mediaOptimizationSelectorPresenterFactory = mediaOptimizationSelectorPresenterFactory,
             videoCompressionPresetSelector = videoCompressionPresetSelector,
             timelineMode = timelineMode,
-            inReplyToEventId = null,
+            inReplyToEventId = inReplyToEventId,
             mediaOptimizationConfigProvider = mediaOptimizationConfigProvider,
             unsentCaption = UnsentCaption(
                 room = room,
                 draftService = draftService,
                 messageComposerContext = FakeMessageComposerContext(),
             ),
+            pickerProvider = pickerProvider,
+            localMediaFactory = FakeLocalMediaFactory(mockMediaUrl),
+            permissionsPresenterFactory = FakePermissionsPresenterFactory(permissionsPresenter),
         )
     }
 

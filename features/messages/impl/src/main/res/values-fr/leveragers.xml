@@ -83,4 +83,13 @@
 
     <!-- Menu of a message: marks the room as unread, this message being the first unread one. -->
     <string name="screen_room_mark_as_unread_from_here">"Marquer comme non lu à partir d'ici"</string>
+
+    <!-- Screen shown before sending, photos taken one after the other; %1$d: how many can be sent at once. -->
+    <string name="leveragers_media_preview_add_photo">"Ajouter une photo"</string>
+    <string name="leveragers_media_preview_limit_reached">"%1$d au maximum"</string>
+    <string name="leveragers_media_preview_removed">"Retiré de l’envoi"</string>
+    <string name="leveragers_media_preview_discard_title">"Tout abandonner ?"</string>
+    <string name="leveragers_media_preview_discard_message">"Ces photos et vidéos ne sont pas enregistrées sur votre appareil."</string>
+    <string name="leveragers_media_preview_discard_confirm">"Abandonner"</string>
+    <string name="leveragers_media_preview_discard_keep">"Garder"</string>
 </resources>
