@@ -82,9 +82,14 @@ class DefaultVoiceMessagesInProgress(
 
 /** The voice message of one conversation. Its own recorder holds the recording. */
 class VoiceMessageInProgress(val recorder: VoiceRecorder) {
-    /** The failure is the one of the last sending, until the user has been told. */
+    /**
+     * @property isSending whether it's being sent, hence can't change any more.
+     * @property hasFailed whether the last sending failed: the composer says so until another one, or until the voice message is deleted.
+     * @property failure the same one, until the user has been told.
+     */
     data class Status(
         val isSending: Boolean = false,
+        val hasFailed: Boolean = false,
         val failure: FailedVoiceMessage? = null,
     )
 
@@ -98,14 +103,16 @@ class VoiceMessageInProgress(val recorder: VoiceRecorder) {
     val failureToReport: Flow<FailedVoiceMessage?> = combine(_status, displayCount) { status, count -> status.failure.takeIf { count == 0 } }
 
     /** Returns false if it's already being sent. */
-    fun startSending(): Boolean = !_status.getAndUpdate { it.copy(isSending = true) }.isSending
+    fun startSending(): Boolean = !_status.getAndUpdate { if (it.isSending) it else Status(isSending = true) }.isSending
 
-    fun onSendingFinished(failure: FailedVoiceMessage?) = _status.update { it.copy(isSending = false, failure = failure) }
+    fun onSendingFinished(failure: FailedVoiceMessage?) = _status.update { Status(hasFailed = failure != null, failure = failure) }
 
     /** Whatever the outcome, even cancelled along the way: the voice message, if still there, can be sent again. */
     fun onSendingStopped() = _status.update { it.copy(isSending = false) }
 
     fun onFailureReported() = _status.update { it.copy(failure = null) }
+
+    fun onDeleted() = _status.update { Status() }
 
     fun onDisplayed() = displayCount.update { it + 1 }
 

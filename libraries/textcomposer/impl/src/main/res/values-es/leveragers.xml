@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Leveragers: texts of the voice message being recorded, the same as in the iOS app (see LEVERAGERS.md).
+  -->
+<resources>
+    <string name="voice_message_pause">"Pausar"</string>
+    <string name="voice_message_resume">"Reanudar la grabación"</string>
+    <string name="voice_message_listen">"Escuchar"</string>
+    <string name="voice_message_stop_listening">"Dejar de escuchar"</string>
+    <string name="voice_message_not_sent">"No enviado. Inténtalo de nuevo."</string>
+</resources>

@@ -24,17 +24,19 @@ fun aVoiceMessageComposerState(
     voiceMessageState: VoiceMessageState = VoiceMessageState.Idle,
     keepScreenOn: Boolean = false,
     showPermissionRationaleDialog: Boolean = false,
-    showSendFailureDialog: Boolean = false,
 ) = VoiceMessageComposerState(
     voiceMessageState = voiceMessageState,
     showPermissionRationaleDialog = showPermissionRationaleDialog,
-    showSendFailureDialog = showSendFailureDialog,
     keepScreenOn = keepScreenOn,
     eventSink = {},
 )
 
-fun aVoiceMessagePreviewState() = VoiceMessageState.Preview(
+fun aVoiceMessagePreviewState(
+    hasFailed: Boolean = false,
+) = VoiceMessageState.Preview(
     isSending = false,
+    hasFailed = hasFailed,
+    canResume = !hasFailed,
     isPlaying = false,
     showCursor = false,
     playbackProgress = 0f,

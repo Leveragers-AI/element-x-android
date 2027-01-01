@@ -15,8 +15,13 @@ class FakeVoiceFileManager(
     private val config: VoiceFileConfig,
     private val fileId: String,
 ) : VoiceFileManager {
+    private var createdCount = 0
+
+    /** The first one has the given id, the next ones a number after it. */
     override fun createFile(): File {
-        val file = File("${config.cacheSubdir}/$fileId.${config.fileExt}")
+        createdCount++
+        val suffix = if (createdCount == 1) "" else "-$createdCount"
+        val file = File("${config.cacheSubdir}/$fileId$suffix.${config.fileExt}")
         fakeFileSystem.createFile(file)
         return file
     }

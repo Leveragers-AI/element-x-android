@@ -15,6 +15,7 @@ import androidx.lifecycle.Lifecycle
 import app.cash.turbine.TurbineTestContext
 import com.google.common.truth.Truth.assertThat
 import im.vector.app.features.analytics.plan.Composer
+import io.element.android.appconfig.VoiceMessageConfig
 import io.element.android.features.messages.api.timeline.voicemessages.composer.VoiceMessageComposerEvent
 import io.element.android.features.messages.api.timeline.voicemessages.composer.VoiceMessageComposerState
 import io.element.android.features.messages.impl.leveragers.DefaultVoiceMessagesInProgress
@@ -50,6 +51,7 @@ import io.element.android.libraries.voicerecorder.api.VoiceRecorder
 import io.element.android.libraries.voicerecorder.test.FakeVoiceRecorder
 import io.element.android.services.analytics.test.FakeAnalyticsService
 import io.element.android.tests.testutils.WarmUpRule
+import io.element.android.tests.testutils.consumeItemsUntilPredicate
 import io.element.android.tests.testutils.lambda.any
 import io.element.android.tests.testutils.lambda.lambdaRecorder
 import io.element.android.tests.testutils.lambda.value
@@ -363,7 +365,7 @@ class DefaultVoiceMessageComposerPresenterTest {
     }
 
     @Test
-    fun `present - seek recording`() = runTest {
+    fun `present - seek recording plays from there`() = runTest {
         val presenter = createDefaultVoiceMessageComposerPresenter()
         presenter.test {
             awaitItem().eventSink(VoiceMessageComposerEvent.RecorderEvent(VoiceMessageRecorderEvent.Start))
@@ -372,25 +374,18 @@ class DefaultVoiceMessageComposerPresenterTest {
             assertThat(awaitItem().voiceMessageState).isEqualTo(
                 aPreviewState(playbackProgress = 0.5f, time = 0.seconds, showCursor = true)
             )
-            assertThat(awaitItem().voiceMessageState).isEqualTo(
-                aPreviewState(playbackProgress = 0.5f, time = 0.seconds, showCursor = true, duration = PLAYER_DURATION)
+            // The fake player plays one second at once
+            val playingState = consumeItemsUntilPredicate { it.preview().run { isPlaying && playbackProgress != 0.5f } }.last()
+            assertThat(playingState.voiceMessageState).isEqualTo(
+                aPreviewState(isPlaying = true, playbackProgress = 0.6f, time = 6.seconds, showCursor = true, duration = PLAYER_DURATION)
             )
-            awaitItem().apply {
-                assertThat(voiceMessageState).isEqualTo(
-                    aPreviewState(playbackProgress = 0.5f, time = 5.seconds, showCursor = true, duration = PLAYER_DURATION)
-                )
-                eventSink(VoiceMessageComposerEvent.PlayerEvent(VoiceMessagePlayerEvent.Seek(0.2f)))
-            }
-            assertThat(awaitItem().voiceMessageState).isEqualTo(
-                aPreviewState(playbackProgress = 0.2f, time = 5.seconds, showCursor = true, duration = PLAYER_DURATION)
-            )
-            val finalState = awaitItem().apply {
-                assertThat(voiceMessageState).isEqualTo(
-                    aPreviewState(playbackProgress = 0.2f, time = 2.seconds, showCursor = true, duration = PLAYER_DURATION)
-                )
-            }
 
-            testPauseAndDestroy(finalState)
+            playingState.eventSink(VoiceMessageComposerEvent.PlayerEvent(VoiceMessagePlayerEvent.Seek(0.2f)))
+            val finalState = consumeItemsUntilPredicate { it.preview().run { isPlaying && time == 3.seconds && playbackProgress != 0.2f } }.last()
+            assertThat(finalState.voiceMessageState).isEqualTo(
+                aPreviewState(isPlaying = true, playbackProgress = 0.3f, time = 3.seconds, showCursor = true, duration = PLAYER_DURATION)
+            )
+            cancelAndIgnoreRemainingEvents()
         }
     }
 
@@ -615,7 +610,7 @@ class DefaultVoiceMessageComposerPresenterTest {
     }
 
     @Test
-    fun `present - send failures are displayed as an error dialog`() = runTest {
+    fun `present - send failures are told until the next sending`() = runTest {
         val presenter = createDefaultVoiceMessageComposerPresenter()
         presenter.test {
             // Let sending fail due to media preprocessing error
@@ -623,22 +618,98 @@ class DefaultVoiceMessageComposerPresenterTest {
             awaitItem().eventSink(VoiceMessageComposerEvent.RecorderEvent(VoiceMessageRecorderEvent.Start))
             awaitItem().eventSink(VoiceMessageComposerEvent.RecorderEvent(VoiceMessageRecorderEvent.Stop))
             awaitItem().eventSink(VoiceMessageComposerEvent.SendVoiceMessage)
-
-            assertThat(awaitItem().voiceMessageState).isEqualTo(aPreviewState().toSendingState())
-
-            awaitItem().apply {
-                assertThat(voiceMessageState).isEqualTo(aPreviewState())
-                assertThat(showSendFailureDialog).isTrue()
-                eventSink(VoiceMessageComposerEvent.DismissSendFailureDialog)
-            }
-
-            val finalState = awaitItem().apply {
-                assertThat(voiceMessageState).isEqualTo(aPreviewState())
-                assertThat(showSendFailureDialog).isFalse()
-            }
-
+            val failedState = awaitFailure()
+            assertThat(failedState.voiceMessageState).isEqualTo(aPreviewState(hasFailed = true))
             sendVoiceMessageResult.assertions().isNeverCalled()
-            testPauseAndDestroy(finalState)
+
+            mediaPreProcessor.givenAudioResult()
+            failedState.eventSink(VoiceMessageComposerEvent.SendVoiceMessage)
+            val states = consumeItemsUntilPredicate { it.voiceMessageState == VoiceMessageState.Idle }
+            assertThat(states.map { it.voiceMessageState }).contains(aPreviewState(isSending = true))
+            sendVoiceMessageResult.assertions().isCalledOnce()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `present - a failure is forgotten along with the voice message`() = runTest {
+        val presenter = createDefaultVoiceMessageComposerPresenter()
+        presenter.test {
+            mediaPreProcessor.givenResult(Result.failure(Exception()))
+            awaitItem().eventSink(VoiceMessageComposerEvent.RecorderEvent(VoiceMessageRecorderEvent.Start))
+            awaitItem().eventSink(VoiceMessageComposerEvent.RecorderEvent(VoiceMessageRecorderEvent.Stop))
+            awaitItem().eventSink(VoiceMessageComposerEvent.SendVoiceMessage)
+            awaitFailure().eventSink(VoiceMessageComposerEvent.DeleteVoiceMessage)
+            advanceUntilIdle()
+            expectMostRecentItem().eventSink(VoiceMessageComposerEvent.RecorderEvent(VoiceMessageRecorderEvent.Start))
+            advanceUntilIdle()
+            expectMostRecentItem().eventSink(VoiceMessageComposerEvent.RecorderEvent(VoiceMessageRecorderEvent.Stop))
+            assertThat(awaitItem().voiceMessageState).isEqualTo(aPreviewState())
+        }
+    }
+
+    @Test
+    fun `present - resume recording stops listening to it first`() = runTest {
+        val mediaPlayer = FakeMediaPlayer()
+        val presenter = createDefaultVoiceMessageComposerPresenter(mediaPlayer = mediaPlayer)
+        presenter.test {
+            awaitItem().eventSink(VoiceMessageComposerEvent.RecorderEvent(VoiceMessageRecorderEvent.Start))
+            awaitItem().eventSink(VoiceMessageComposerEvent.RecorderEvent(VoiceMessageRecorderEvent.Stop))
+            awaitItem().eventSink(VoiceMessageComposerEvent.PlayerEvent(VoiceMessagePlayerEvent.Play))
+            val playingState = awaitItem()
+            assertThat(mediaPlayer.state.value.isPlaying).isTrue()
+
+            playingState.eventSink(VoiceMessageComposerEvent.RecorderEvent(VoiceMessageRecorderEvent.Start))
+            advanceUntilIdle()
+            assertThat(mediaPlayer.state.value.isPlaying).isFalse()
+            val resumedState = expectMostRecentItem()
+            assertThat(resumedState.voiceMessageState).isInstanceOf(VoiceMessageState.Recording::class.java)
+            startRecordResult.assertions().isCalledExactly(2)
+            requestAudioFocusResult.assertions().isCalledExactly(2)
+            deleteRecordingResult.assertions().isNeverCalled()
+
+            resumedState.eventSink(VoiceMessageComposerEvent.RecorderEvent(VoiceMessageRecorderEvent.Stop))
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().voiceMessageState).isInstanceOf(VoiceMessageState.Preview::class.java)
+            releaseAudioFocusResult.assertions().isCalledExactly(2)
+        }
+    }
+
+    @Test
+    fun `present - a recording which reached the time limit can't be resumed`() = runTest {
+        val voiceRecorder = FakeVoiceRecorder(
+            recordingDuration = VoiceMessageConfig.maxVoiceMessageDuration,
+            startRecordResult = { },
+            stopRecordResult = { },
+        )
+        val presenter = createDefaultVoiceMessageComposerPresenter(voiceRecorder = voiceRecorder)
+        presenter.test {
+            awaitItem().eventSink(VoiceMessageComposerEvent.RecorderEvent(VoiceMessageRecorderEvent.Start))
+            awaitItem().eventSink(VoiceMessageComposerEvent.RecorderEvent(VoiceMessageRecorderEvent.Stop))
+            assertThat((awaitItem().voiceMessageState as VoiceMessageState.Preview).canResume).isFalse()
+        }
+    }
+
+    @Test
+    fun `present - send while recording stops the microphone, and sends once`() = runTest {
+        val presenter = createDefaultVoiceMessageComposerPresenter()
+        presenter.test {
+            awaitItem().eventSink(VoiceMessageComposerEvent.RecorderEvent(VoiceMessageRecorderEvent.Start))
+            awaitItem().run {
+                assertThat(voiceMessageState).isInstanceOf(VoiceMessageState.Recording::class.java)
+                eventSink(VoiceMessageComposerEvent.SendVoiceMessage)
+                eventSink(VoiceMessageComposerEvent.SendVoiceMessage)
+                // Too late for both
+                eventSink(VoiceMessageComposerEvent.RecorderEvent(VoiceMessageRecorderEvent.Cancel))
+                eventSink(VoiceMessageComposerEvent.DeleteVoiceMessage)
+            }
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().voiceMessageState).isEqualTo(VoiceMessageState.Idle)
+            stopRecordResult.assertions().isCalledOnce().with(value(false))
+            releaseAudioFocusResult.assertions().isCalledOnce()
+            sendVoiceMessageResult.assertions().isCalledOnce()
+            // Once it's sent
+            deleteRecordingResult.assertions().isCalledOnce()
         }
     }
 
@@ -787,6 +858,12 @@ class DefaultVoiceMessageComposerPresenterTest {
         }
     }
 
+    private fun VoiceMessageComposerState.preview() = voiceMessageState as VoiceMessageState.Preview
+
+    private suspend fun TurbineTestContext<VoiceMessageComposerState>.awaitFailure() = consumeItemsUntilPredicate {
+        (it.voiceMessageState as? VoiceMessageState.Preview)?.hasFailed == true
+    }.last()
+
     private suspend fun TurbineTestContext<VoiceMessageComposerState>.testPauseAndDestroy(
         mostRecentState: VoiceMessageComposerState,
     ) {
@@ -858,6 +935,8 @@ class DefaultVoiceMessageComposerPresenterTest {
         isPlaying: Boolean = false,
         playbackProgress: Float = 0f,
         isSending: Boolean = false,
+        hasFailed: Boolean = false,
+        canResume: Boolean = !isSending && !hasFailed,
         time: Duration = RECORDING_DURATION,
         duration: Duration = RECORDING_DURATION,
         showCursor: Boolean = false,
@@ -866,6 +945,8 @@ class DefaultVoiceMessageComposerPresenterTest {
         isPlaying = isPlaying,
         playbackProgress = playbackProgress,
         isSending = isSending,
+        hasFailed = hasFailed,
+        canResume = canResume,
         time = time,
         duration = duration,
         showCursor = showCursor,
@@ -889,6 +970,8 @@ class DefaultVoiceMessageComposerPresenterTest {
         copy(
             isPlaying = false,
             isSending = true,
+            hasFailed = false,
+            canResume = false,
             showCursor = false,
             time = RECORDING_DURATION,
         )

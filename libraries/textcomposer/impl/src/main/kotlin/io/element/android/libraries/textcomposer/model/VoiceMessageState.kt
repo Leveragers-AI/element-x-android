@@ -18,6 +18,10 @@ sealed interface VoiceMessageState {
 
     data class Preview(
         val isSending: Boolean,
+        // Leveragers: whether the last sending failed
+        val hasFailed: Boolean,
+        // Leveragers: whether the recording can go on
+        val canResume: Boolean,
         val isPlaying: Boolean,
         val showCursor: Boolean,
         val playbackProgress: Float,

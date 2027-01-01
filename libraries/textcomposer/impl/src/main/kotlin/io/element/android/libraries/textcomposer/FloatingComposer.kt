@@ -7,6 +7,7 @@
 
 package io.element.android.libraries.textcomposer
 
+import android.os.SystemClock
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -51,6 +53,8 @@ private const val SURELY_SEVERAL_LINES = 200
 
 /** Wide enough for a shorter text to be on one line. */
 private const val ONE_LINE_WIDTH = 32_000
+
+private const val DOUBLE_TAP_MILLIS = 500L
 
 /** Between the text above the buttons and the edges of the capsule. */
 private val aboveButtonsMargin = 8.dp
@@ -93,6 +97,33 @@ internal fun Modifier.aboveButtons(
     } else {
         val placeable = measurable.measure(constraints)
         layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
+    }
+}
+
+/**
+ * Leveragers: ignores the second tap of a double tap, as the button under the finger is another one by then.
+ *
+ * @param buttons what the buttons are for. They take no tap just after it has changed.
+ */
+@Composable
+internal fun rememberDoubleTapGuard(buttons: String): DoubleTapGuard {
+    val guard = remember { DoubleTapGuard(buttons) }
+    SideEffect { guard.onButtonsDisplayed(buttons) }
+    return guard
+}
+
+internal class DoubleTapGuard(private var buttons: String) {
+    private var changedAt: Long? = null
+
+    fun onButtonsDisplayed(buttons: String) {
+        if (buttons == this.buttons) return
+        this.buttons = buttons
+        changedAt = SystemClock.elapsedRealtime()
+    }
+
+    fun guard(onClick: () -> Unit): () -> Unit = {
+        val changedAt = changedAt
+        if (changedAt == null || SystemClock.elapsedRealtime() - changedAt > DOUBLE_TAP_MILLIS) onClick()
     }
 }
 

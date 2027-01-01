@@ -73,8 +73,7 @@ open class MessagesStatePreviewParam : PreviewParameterProvider<MessagesState> {
             ),
             aMessagesState(
                 voiceMessageComposerState = aVoiceMessageComposerState(
-                    voiceMessageState = aVoiceMessagePreviewState(),
-                    showSendFailureDialog = true
+                    voiceMessageState = aVoiceMessagePreviewState(hasFailed = true),
                 ),
             ),
             aMessagesState(

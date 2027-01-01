@@ -26,6 +26,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runAndroidComposeUiTest
 import androidx.compose.ui.unit.DpRect
@@ -45,6 +46,8 @@ import kotlinx.collections.immutable.persistentListOf
 import org.junit.Test
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowSystemClock
+import java.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 private const val SHORT_TEXT = "Bonjour"
@@ -118,29 +121,97 @@ class FloatingComposerTest : RobolectricTest() {
 
         voiceMessageState = VoiceMessageState.Recording(duration = 1.seconds, levels = persistentListOf(0.5f))
         waitForIdle()
-        onNodeWithContentDescription(getString(CommonStrings.a11y_voice_message_stop_recording)).performClick()
+        endDoubleTap()
+        onNodeWithContentDescription(getString(R.string.voice_message_pause)).performClick()
         assertThat(recorderEvents).containsExactly(VoiceMessageRecorderEvent.Start, VoiceMessageRecorderEvent.Stop).inOrder()
 
-        voiceMessageState = VoiceMessageState.Preview(
-            isSending = false,
-            isPlaying = false,
-            showCursor = false,
-            playbackProgress = 0f,
-            time = 0.seconds,
-            duration = 1.seconds,
-            waveform = persistentListOf(0.5f),
-        )
+        voiceMessageState = aPausedVoiceMessage()
         waitForIdle()
+        endDoubleTap()
         onNodeWithContentDescription(getString(CommonStrings.action_send_voice_message)).performClick()
         assertThat(sentVoiceMessages).isEqualTo(1)
         assertThat(sentMessages).isEqualTo(0)
 
         voiceMessageState = VoiceMessageState.Idle
         waitForIdle()
+        endDoubleTap()
         assertThat(editText().text.toString()).isEqualTo(MEDIUM_TEXT)
         onNodeWithContentDescription(getString(CommonStrings.action_send_message)).performClick()
         assertThat(sentMessages).isEqualTo(1)
     }
+
+    @Test
+    fun `a voice message is paused, resumed and sent without moving the finger, and a double tap only counts once`() =
+        runAndroidComposeUiTest<ComponentActivity> {
+            setComposer(SHORT_TEXT)
+            val resume = getString(R.string.voice_message_resume)
+            val pause = getString(R.string.voice_message_pause)
+            val place = recordBounds()
+            voiceMessageState = VoiceMessageState.Recording(duration = 1.seconds, levels = persistentListOf(0.5f))
+            waitForIdle()
+            assertThat(onNodeWithContentDescription(pause).getBoundsInRoot().left).isEqualTo(place.left)
+            onNodeWithContentDescription(pause).performClick()
+            onNodeWithContentDescription(getString(CommonStrings.a11y_delete), useUnmergedTree = true).performClick()
+            onNodeWithContentDescription(getString(CommonStrings.action_send_voice_message)).performClick()
+            assertThat(recorderEvents).isEmpty()
+            assertThat(sentVoiceMessages).isEqualTo(0)
+
+            endDoubleTap()
+            onNodeWithContentDescription(pause).performClick()
+            voiceMessageState = aPausedVoiceMessage()
+            waitForIdle()
+            assertThat(onNodeWithContentDescription(resume).getBoundsInRoot().left).isEqualTo(place.left)
+            onNodeWithContentDescription(resume).performClick()
+            assertThat(recorderEvents).containsExactly(VoiceMessageRecorderEvent.Stop)
+
+            endDoubleTap()
+            onNodeWithContentDescription(resume).performClick()
+            assertThat(recorderEvents).containsExactly(VoiceMessageRecorderEvent.Stop, VoiceMessageRecorderEvent.Start).inOrder()
+
+            // Straight from the recording
+            voiceMessageState = VoiceMessageState.Recording(duration = 2.seconds, levels = persistentListOf(0.5f))
+            waitForIdle()
+            endDoubleTap()
+            onNodeWithContentDescription(getString(CommonStrings.action_send_voice_message)).performClick()
+            assertThat(sentVoiceMessages).isEqualTo(1)
+        }
+
+    @Test
+    fun `a voice message being sent only shows it, and a failure can be listened to and sent again`() = runAndroidComposeUiTest<ComponentActivity> {
+        setComposer("")
+        voiceMessageState = aPausedVoiceMessage().copy(isSending = true, canResume = false)
+        waitForIdle()
+        endDoubleTap()
+        onNodeWithContentDescription(getString(CommonStrings.common_sending), useUnmergedTree = true).assertIsDisplayed()
+        onNodeWithContentDescription(getString(R.string.voice_message_resume)).assertDoesNotExist()
+        onNodeWithContentDescription(getString(CommonStrings.a11y_delete), useUnmergedTree = true).assertDoesNotExist()
+        onNodeWithContentDescription(getString(CommonStrings.action_send_voice_message)).performClick()
+        assertThat(sentVoiceMessages).isEqualTo(0)
+
+        voiceMessageState = aPausedVoiceMessage().copy(hasFailed = true, canResume = false)
+        waitForIdle()
+        endDoubleTap()
+        onNodeWithText(getString(R.string.voice_message_not_sent)).assertIsDisplayed()
+        onNodeWithContentDescription(getString(R.string.voice_message_resume)).assertDoesNotExist()
+        onNodeWithContentDescription(getString(R.string.voice_message_listen), useUnmergedTree = true).assertIsDisplayed()
+        onNodeWithContentDescription(getString(CommonStrings.a11y_delete), useUnmergedTree = true).assertIsDisplayed()
+        onNodeWithContentDescription(getString(CommonStrings.action_send_voice_message)).performClick()
+        assertThat(sentVoiceMessages).isEqualTo(1)
+    }
+
+    private fun endDoubleTap() = ShadowSystemClock.advanceBy(Duration.ofSeconds(1))
+
+    private fun aPausedVoiceMessage() = VoiceMessageState.Preview(
+        isSending = false,
+        hasFailed = false,
+        canResume = true,
+        isPlaying = false,
+        showCursor = false,
+        playbackProgress = 0f,
+        time = 1.seconds,
+        duration = 1.seconds,
+        waveform = persistentListOf(0.5f),
+    )
 
     private fun aReply() = aMessageComposerModeReply(InReplyToDetailsPreviewParam().values.first())
 
